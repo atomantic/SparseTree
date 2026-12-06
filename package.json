@@ -46,7 +46,7 @@
   "overrides": {
     "vite": "^8.0.1",
     "engine.io-client": {
-      "ws": "^8.21.0"
+      "ws": "^8.23.0"
     },
     "react": "^19.2.7",
     "react-dom": "^19.2.7"
@@ -57,7 +57,7 @@
     "@types/supertest": "^7.2.1",
     "@vitest/coverage-v8": "^5.1.2",
     "happy-dom": "^21.0.4",
-    "pm2": "^7.1.2",
+    "pm2": "^7.1.4",
     "sql.js": "^1.16.0",
     "supertest": "^7.3.2",
     "tsx": "^4.23.15",
