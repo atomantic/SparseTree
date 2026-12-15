@@ -92,6 +92,8 @@
 
 ## Security
 
+- Updated workspace dependencies (`@types/react`, `lucide-react`, `tsx`, `vite`) and added a scoped `pm2` `semver` override (`^7.8.6`) to resolve GHSA-rfgr-cjwv-66j6 (CVE-2026-137201), bringing `npm audit` to zero vulnerabilities.
+
 - **[issue-170] FamilySearch transport hardening** — Replaced the deprecated SDK/request chain with bounded native-fetch reads, isolated bearer tokens, and a fixed production API origin; retained the patched Socket.IO client required by AI Toolkit and added a production dependency audit gate.
 
 - **[issue-169] Network access boundary** — External listeners require a configured bearer token before API or AI Toolkit handlers run; development listeners default to loopback, and browser session tokens are no longer served over HTTP.
