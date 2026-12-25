@@ -1,4 +1,4 @@
-import { mkdir, rm } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -126,39 +126,50 @@ describePostgres('PostgreSQL favorites and discovery parity', () => {
     expect(await favoritesService.updateDbFavorite(DB_B, PERSON_C, 'Missing')).toBeNull();
   });
 
-  it('upserts one global favorite per canonical person and preserves concurrent enrichment', async () => {
-    await Promise.all(Array.from({ length: 4 }, (_, index) => favoritesService.setFavorite(
-      index % 2 ? PERSON_C : 'FS-C', `Global ${index}`, [`global-${index}`],
-    )));
-    expect(await store.queryOne('SELECT COUNT(*)::int AS count FROM person_augmentation')).toEqual({ count: 1 });
-    expect(await favoritesService.getFavorite(PERSON_C)).toMatchObject({ isFavorite: true, tags: expect.any(Array) });
+  it('lists legacy PostgreSQL and JSON favorites with scoped records taking precedence', async () => {
+    const favorite = { isFavorite: true, whyInteresting: 'Legacy', tags: ['legacy'], addedAt: '2026-09-27T05:00:00Z' };
+    await store.run(
+      'INSERT INTO person_augmentation (person_id, data) VALUES (@id, @data::jsonb)',
+      { id: PERSON_A, data: JSON.stringify({ favorite }) }
+    );
+    const augmentDir = path.join(fixture.directory, 'augment');
+    await mkdir(augmentDir);
+    await store.run(
+      'INSERT INTO person_augmentation (person_id, data) VALUES (@id, @data::jsonb)',
+      { id: PERSON_B, data: JSON.stringify({ photos: [] }) }
+    );
+    await writeFile(path.join(augmentDir, 'FS-B.json'), JSON.stringify({ favorite, photos: [] }));
+    await writeFile(path.join(augmentDir, 'FS-C.json'), JSON.stringify({ favorite, photos: [] }));
+    await writeFile(path.join(augmentDir, 'FS-UNKNOWN.json'), JSON.stringify({
+      favorite: { ...favorite, tags: 'invalid' }, photos: [],
+    }));
+    await favoritesService.setDbFavorite(DB_A, PERSON_C, 'Scoped');
 
-    await Promise.all([
-      favoritesService.setFavorite(PERSON_C, '', []),
-      augment.addPlatform(PERSON_C, 'wikipedia', 'https://example.test/person', undefined, { registerIdentity: false }),
-    ]);
-    const combined = await augment.getAugmentation(PERSON_C);
-    expect(combined).toMatchObject({ favorite: { isFavorite: true, whyInteresting: '', tags: [] },
-      platforms: [{ platform: 'wikipedia', url: 'https://example.test/person' }],
-    });
+    const first = await favoritesService.listFavorites(1, 1);
+    expect(first).toMatchObject({ total: 4, totalPages: 4, allTags: expect.arrayContaining(['legacy']) });
+    const { favorites } = await favoritesService.listFavorites();
+    expect(favorites).toEqual(expect.arrayContaining([
+      expect.objectContaining({ personId: PERSON_A, databases: [], favorite: expect.objectContaining({ whyInteresting: 'Legacy' }) }),
+      expect.objectContaining({ personId: PERSON_B, databases: [], favorite: expect.objectContaining({ whyInteresting: 'Legacy' }) }),
+      expect.objectContaining({ personId: PERSON_C, databases: [DB_A], favorite: expect.objectContaining({ whyInteresting: 'Scoped' }) }),
+      expect.objectContaining({ personId: 'FS-UNKNOWN', name: 'FS-UNKNOWN', databases: [] }),
+    ]));
 
-    await Promise.all([
-      favoritesService.updateFavorite('FS-C', 'Updated', []),
-      augment.addDescription(PERSON_C, '', 'local', 'en'),
-    ]);
-    expect(await augment.getAugmentation(PERSON_C)).toMatchObject({
-      favorite: { whyInteresting: 'Updated', tags: [] }, descriptions: [{ text: '', source: 'local' }],
-    });
-    await Promise.all([
-      favoritesService.removeFavorite(PERSON_C),
-      augment.addPhoto('FS-C', 'https://example.test/photo', 'local', false),
-    ]);
-    expect(await favoritesService.getFavorite('FS-C')).toBeNull();
-    expect(await augment.getAugmentation(PERSON_C)).toMatchObject({
-      platforms: [{ platform: 'wikipedia' }], descriptions: [{ text: '' }], photos: [{ isPrimary: false }],
-    });
-    expect(await favoritesService.updateFavorite(PERSON_C, 'Missing')).toBeNull();
-    expect(await favoritesService.removeFavorite('missing')).toBeNull();
+    await store.run(
+      'UPDATE person_augmentation SET data = @data::jsonb WHERE person_id = @id',
+      { id: PERSON_B, data: JSON.stringify({ photos: [], updatedAt: '2026-09-27T06:00:00.000Z' }) }
+    );
+    const afterRemoval = await favoritesService.listFavorites();
+    expect(afterRemoval.total).toBe(3);
+    expect(afterRemoval.favorites.map(({ personId }) => personId)).not.toContain(PERSON_B);
+
+    vi.mocked(databaseService.isPostgresEnabled).mockResolvedValue(false);
+    expect((await favoritesService.listFavorites()).favorites).toContainEqual(expect.objectContaining({
+      personId: 'FS-B', databases: [], favorite: { ...favorite, addedAt: '2026-09-27T05:00:00.000Z' },
+    }));
+    expect((await favoritesService.listFavorites()).favorites).toContainEqual(expect.objectContaining({
+      personId: 'FS-UNKNOWN', favorite: expect.objectContaining({ tags: [] }),
+    }));
   });
 
   it('paginates distinct people while including every database and one provider display row', async () => {
@@ -241,7 +252,11 @@ describePostgres('PostgreSQL favorites and discovery parity', () => {
 
     await favoritesService.setDbFavorite(DB_A, PERSON_C, 'First family');
     await favoritesService.setDbFavorite(DB_B, PERSON_C, 'Second family');
-    await favoritesService.setFavorite(PERSON_C, 'Global');
+    const favorite = { isFavorite: true, whyInteresting: 'Global', tags: [], addedAt: '2026-09-27T05:00:00Z' };
+    await store.run(
+      'INSERT INTO person_augmentation (person_id, data) VALUES (@id, @data::jsonb)',
+      { id: PERSON_C, data: JSON.stringify({ favorite }) }
+    );
     await aiDiscoveryService.dismissCandidate(DB_A, PERSON_C);
     expect((await store.run('DELETE FROM person WHERE person_id = @id', { id: PERSON_C })).rowCount).toBe(1);
     for (const table of ['favorite', 'discovery_dismissed', 'person_augmentation']) {
