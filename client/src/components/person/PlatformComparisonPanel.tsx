@@ -35,6 +35,7 @@ function StatusIcon({ status }: { status: ComparisonStatus }) {
 function StatusBadge({ status }: { status: ComparisonStatus }) {
   const badges: Record<ComparisonStatus, { text: string; className: string }> = {
     match: { text: 'Match', className: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' },
+    more_detail: { text: 'More detail', className: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400' },
     different: { text: 'Different', className: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400' },
     missing_local: { text: 'Missing locally', className: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400' },
     missing_provider: { text: 'Not on provider', className: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400' },
@@ -113,6 +114,10 @@ export function PlatformComparisonPanel({ dbId, personId }: PlatformComparisonPa
   // Get linked providers (those with data to compare)
   const linkedProviders = comparison.providers.filter(p => p.isLinked);
 
+  const hasMoreDetail = comparison.fields.some(field =>
+    linkedProviders.some(({ provider }) => field.providerValues[provider]?.status === 'more_detail')
+  );
+
   if (linkedProviders.length === 0) {
     return (
       <div className="bg-app-card rounded-lg border border-app-border p-4">
@@ -140,7 +145,7 @@ export function PlatformComparisonPanel({ dbId, personId }: PlatformComparisonPa
               {comparison.summary.differingFields} difference{comparison.summary.differingFields !== 1 ? 's' : ''}
             </span>
           )}
-          {comparison.summary.matchingFields > 0 && comparison.summary.differingFields === 0 && (
+          {comparison.summary.matchingFields > 0 && comparison.summary.differingFields === 0 && !hasMoreDetail && (
             <span className="px-2 py-0.5 bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 rounded text-xs">
               All fields match
             </span>

@@ -54,6 +54,16 @@ const PROVIDER_INFO: Record<string, { name: string; color: string; bgColor: stri
   linkedin: { name: 'LinkedIn', color: 'text-[#0A66C2] dark:text-[#5BA3E6]', bgColor: 'bg-[#0A66C2]/10' },
 };
 
+function providerValueColor(status: ComparisonStatus): string {
+  if (status === 'different') return 'text-amber-600 dark:text-amber-400';
+  if (status === 'more_detail') return 'text-blue-600 dark:text-blue-400';
+  return 'text-app-text';
+}
+
+function canApplyProviderStatus(status: ComparisonStatus): boolean {
+  return status === 'different' || status === 'missing_local' || status === 'more_detail';
+}
+
 function PhotoThumbnail({
   src,
   alt,
@@ -224,7 +234,7 @@ function MobileProviderCards({
     if (!pv.value && !localValue) return null;
 
     const isDifferent = pv.status === 'different';
-    const canUse = showUseButton && (pv.status === 'different' || pv.status === 'missing_local') && pv.value;
+    const canUse = showUseButton && canApplyProviderStatus(pv.status) && pv.value;
     const fieldKey = `${fieldName}-${provider}`;
     const isApplying = applyingField === fieldKey;
     const localUrl = getLocalUrl(fieldName);
@@ -242,7 +252,7 @@ function MobileProviderCards({
               )
             ) : (
               pv.value ? (
-                <span className={isDifferent ? 'text-amber-600 dark:text-amber-400' : 'text-app-text'}>
+                <span className={providerValueColor(pv.status)}>
                   {pv.url ? (
                     <a href={pv.url} target="_blank" rel="noopener noreferrer" className="hover:underline">
                       {pv.value}
@@ -251,6 +261,7 @@ function MobileProviderCards({
                     pv.value
                   )}
                   {isDifferent && <AlertCircle size={10} className="inline ml-1 text-amber-500" />}
+                  {pv.status === 'more_detail' && <span className="ml-1 text-[10px]">More detail</span>}
                 </span>
               ) : (
                 <span className="text-app-text-subtle">—</span>
@@ -740,17 +751,16 @@ export function ProviderDataTable({
   };
 
   // Render a provider field value, linking it when a URL is available
-  // Includes "Use" button for differing values
+  // Includes a "Use" button for actionable values
   const renderProviderValue = (provider: string, fieldName: string, showUseButton = true) => {
     const pv = getProviderValue(provider, fieldName);
     if (!pv.value) return '';
-    const colorClass = pv.status === 'different' ? 'text-amber-600 dark:text-amber-400' : 'text-app-text';
+    const colorClass = providerValueColor(pv.status);
     const isExternal = pv.url?.startsWith('http');
     const fieldKey = `${fieldName}-${provider}`;
     const isApplying = applyingField === fieldKey;
 
-    // Show "Use" button for differing or missing local values
-    const canUse = showUseButton && (pv.status === 'different' || pv.status === 'missing_local') && pv.value;
+    const canUse = showUseButton && canApplyProviderStatus(pv.status) && pv.value;
 
     return (
       <div className="flex flex-col gap-0.5">
@@ -759,6 +769,7 @@ export function ProviderDataTable({
         ) : (
           <span className={colorClass}>{pv.value}</span>
         )}
+        {pv.status === 'more_detail' && <span className={`text-[10px] ${colorClass}`}>More detail</span>}
         {canUse && (
           <button
             onClick={() => handleUseValue(fieldName, provider as BuiltInProvider, pv.value)}

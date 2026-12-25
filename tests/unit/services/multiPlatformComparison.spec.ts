@@ -39,6 +39,7 @@ const mocks = vi.hoisted(() => ({
     writeFileSync: vi.fn(),
     unlinkSync: vi.fn(),
   },
+  getCachedProviderData: vi.fn<(...args: unknown[]) => { scrapedData: Record<string, unknown> } | null>(() => null),
   downloadImage: vi.fn(),
   hasLocalPhoto: vi.fn(() => false),
   ensureDir: vi.fn(),
@@ -100,7 +101,7 @@ vi.mock('../../../server/src/utils/downloadImage.js', () => ({
 
 vi.mock('../../../server/src/utils/providerCache.js', () => ({
   getPhotoSuffix: vi.fn(() => '-ancestry'),
-  getCachedProviderData: vi.fn(() => null),
+  getCachedProviderData: mocks.getCachedProviderData,
 }));
 
 vi.mock('../../../server/src/utils/normalizePhotoUrl.js', () => ({
@@ -199,5 +200,57 @@ describe('multiPlatformComparisonService.getProviderData', () => {
 
     expect(mocks.hasLocalPhoto).toHaveBeenCalledWith('person-1', 'ancestry');
     expect(mocks.downloadImage).not.toHaveBeenCalled();
+  });
+});
+
+describe('multiPlatformComparisonService.compareAcrossPlatforms', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.augmentationService.getAugmentation.mockReturnValue({
+      platforms: [{ platform: 'ancestry', externalId: 'ancestry-1' }],
+    });
+    mocks.idMappingService.getExternalId.mockResolvedValue(null);
+  });
+
+  it.each([
+    ['place', 'Texas, United States', 'Dallas, Texas, United States', 'more_detail'],
+    ['place', 'Dallas, Texas, United States', 'Texas, USA', 'match'],
+    ['place', 'Ohio, United States', 'Dallas, Texas, United States', 'different'],
+    ['place', 'Texarkana', 'Texas', 'different'],
+    ['date', '1933', '29 August 1933', 'more_detail'],
+    ['date', '29 August 1933', '1933', 'match'],
+    ['date', '1933', 'August 1933', 'more_detail'],
+    ['date', '1933-08', '29 August 1933', 'more_detail'],
+    ['date', 'August 29, 1933', '1933-8', 'match'],
+    ['date', '29 August 1933', '1933-08-29', 'match'],
+    ['date', '1933-07', '29 August 1933', 'different'],
+    ['date', '1933', 'before 1933', 'different'],
+    ['date', 'before 1933', '1933', 'different'],
+    ['date', '1933-08', '1933-08-39', 'different'],
+  ] as const)('compares birth %s %s against %s as %s', async (kind, local, provider, status) => {
+    mocks.databaseService.getPerson.mockResolvedValue({ birth: { [kind]: local } });
+    mocks.getCachedProviderData.mockReturnValueOnce({ scrapedData: { birth: { [kind]: provider } } });
+
+    const comparison = await multiPlatformComparisonService.compareAcrossPlatforms('db-1', 'person-1');
+    const fieldName = kind === 'date' ? 'birthDate' : 'birthPlace';
+    expect(comparison.fields.find(field => field.fieldName === fieldName)?.providerValues.ancestry.status).toBe(status);
+    expect(comparison.summary.differingFields).toBe(status === 'different' ? 1 : 0);
+  });
+
+  it.each([
+    ['John Smith', 'John Adam Smith', 'more_detail'],
+    ['John Adam Smith', 'John Smith', 'match'],
+    ['John Smith', 'Mary John Smith', 'different'],
+    ['John Smith', 'Mary Smith', 'different'],
+    ['Mary John Smith', 'John Smith', 'different'],
+    ['John Adam Blake Smith', 'John Blake Adam Lee Smith', 'different'],
+    ['John Adam Smith', 'John Blake Adam Lee Smith', 'more_detail'],
+  ] as const)('compares name %s against %s as %s', async (local, provider, status) => {
+    mocks.databaseService.getPerson.mockResolvedValue({ name: local });
+    mocks.getCachedProviderData.mockReturnValueOnce({ scrapedData: { name: provider } });
+
+    const comparison = await multiPlatformComparisonService.compareAcrossPlatforms('db-1', 'person-1');
+    expect(comparison.fields.find(field => field.fieldName === 'name')?.providerValues.ancestry.status).toBe(status);
+    expect(comparison.summary.differingFields).toBe(status === 'different' ? 1 : 0);
   });
 });

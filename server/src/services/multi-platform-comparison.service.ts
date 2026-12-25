@@ -77,24 +77,22 @@ for (const provider of BUILT_IN_PROVIDERS) {
   ensureDir(path.join(PROVIDER_CACHE_DIR, provider));
 }
 
-// Field definitions for comparison
-const COMPARISON_FIELDS = [
-  { fieldName: 'name', label: 'Name' },
-  { fieldName: 'gender', label: 'Gender' },
-  { fieldName: 'birthDate', label: 'Birth Date' },
-  { fieldName: 'birthPlace', label: 'Birth Place', kind: 'place' as const },
-  { fieldName: 'deathDate', label: 'Death Date' },
-  { fieldName: 'deathPlace', label: 'Death Place', kind: 'place' as const },
-  { fieldName: 'alternateNames', label: 'Alternate Names', isArray: true },
-  { fieldName: 'fatherName', label: 'Father' },
-  { fieldName: 'motherName', label: 'Mother' },
-  { fieldName: 'childrenCount', label: 'Children' },
-  { fieldName: 'occupations', label: 'Occupations', isArray: true },
-];
+type ComparisonKind = 'place' | 'date' | 'name';
 
-const PLACE_FIELD_NAMES = new Set(
-  COMPARISON_FIELDS.filter(f => f.kind === 'place').map(f => f.fieldName)
-);
+// Field definitions for comparison
+const COMPARISON_FIELDS: { fieldName: string; label: string; kind?: ComparisonKind }[] = [
+  { fieldName: 'name', label: 'Name', kind: 'name' },
+  { fieldName: 'gender', label: 'Gender' },
+  { fieldName: 'birthDate', label: 'Birth Date', kind: 'date' },
+  { fieldName: 'birthPlace', label: 'Birth Place', kind: 'place' },
+  { fieldName: 'deathDate', label: 'Death Date', kind: 'date' },
+  { fieldName: 'deathPlace', label: 'Death Place', kind: 'place' },
+  { fieldName: 'alternateNames', label: 'Alternate Names' },
+  { fieldName: 'fatherName', label: 'Father', kind: 'name' },
+  { fieldName: 'motherName', label: 'Mother', kind: 'name' },
+  { fieldName: 'childrenCount', label: 'Children' },
+  { fieldName: 'occupations', label: 'Occupations' },
+];
 
 /**
  * Save provider data to cache
@@ -337,53 +335,28 @@ const MONTH_TO_NUM: Record<string, number> = {
 };
 
 /**
- * Try to parse a date string into { year, month, day } components.
- * Handles: "1979-07-31", "31 JUL 1979", "31 July 1979", "July 31, 1979", etc.
- * Returns null if the string doesn't look like a parseable date.
+ * Parse supported date formats to YYYY, YYYY-MM or YYYY-MM-DD,
+ * preserving the precision of the original value.
  */
-function parseDateComponents(value: string): { year: number; month: number; day: number } | null {
-  const trimmed = value.trim();
+function parseComparisonDate(value: string): string | null {
+  const iso = /^(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?$/.exec(value);
+  const dayFirst = /^(\d{1,2}) ([a-z]+) (\d{4})$/.exec(value);
+  const monthFirst = /^([a-z]+)(?: (\d{1,2}),?)? (\d{4})$/.exec(value);
 
-  // ISO format: YYYY-MM-DD
-  const isoMatch = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-  if (isoMatch) {
-    return { year: Number(isoMatch[1]), month: Number(isoMatch[2]), day: Number(isoMatch[3]) };
-  }
+  const year = iso?.[1] ?? dayFirst?.[3] ?? monthFirst?.[3];
+  if (!year) return null;
+  const monthName = dayFirst?.[2] ?? monthFirst?.[1];
+  const month = monthName ? MONTH_TO_NUM[monthName] : Number(iso?.[2]);
+  const day = iso?.[3] ?? dayFirst?.[1] ?? monthFirst?.[2];
 
-  // DD MON YYYY or DD MONTH YYYY (e.g., "31 JUL 1979", "31 July 1979")
-  const dmy = trimmed.match(/^(\d{1,2})\s+([a-z]+)\s+(\d{4})$/i);
-  if (dmy) {
-    const month = MONTH_TO_NUM[dmy[2].toLowerCase()];
-    if (month) return { year: Number(dmy[3]), month, day: Number(dmy[1]) };
-  }
+  if (!monthName && !iso?.[2]) return year;
+  if (!(month >= 1 && month <= 12)) return null;
+  const yearMonth = `${year}-${String(month).padStart(2, '0')}`;
+  if (!day) return yearMonth;
 
-  // MONTH DD, YYYY (e.g., "July 31, 1979")
-  const mdy = trimmed.match(/^([a-z]+)\s+(\d{1,2}),?\s+(\d{4})$/i);
-  if (mdy) {
-    const month = MONTH_TO_NUM[mdy[1].toLowerCase()];
-    if (month) return { year: Number(mdy[3]), month, day: Number(mdy[2]) };
-  }
-
-  return null;
-}
-
-/**
- * Normalize a value for comparison (lowercase, trim, remove extra spaces).
- * For date-like values, parses to a canonical YYYY-MM-DD form so that
- * "1979-07-31" and "31 JUL 1979" are treated as identical.
- */
-function normalizeForComparison(value: string | null): string {
-  if (!value) return '';
-  const basic = value.trim().replace(/\s+/g, ' ');
-
-  // Try to parse as a date — if successful, use canonical form
-  const dateComponents = parseDateComponents(basic);
-  if (dateComponents) {
-    const { year, month, day } = dateComponents;
-    return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-  }
-
-  return basic.toLowerCase();
+  const date = `${yearMonth}-${day.padStart(2, '0')}`;
+  const parsed = new Date(`${date}T00:00:00Z`);
+  return parsed.getUTCDate() === Number(day) ? date : null;
 }
 
 /**
@@ -419,65 +392,55 @@ function namesMatch(localName: string, providerName: string): boolean {
   return false;
 }
 
+function nameContains(fullName: string, shortName: string): boolean {
+  const full = fullName.split(' ');
+  const short = shortName.split(' ');
+  if (short.length < 2 || full.length <= short.length
+    || full[0] !== short[0] || full.at(-1) !== short.at(-1)) {
+    return false;
+  }
+
+  let next = 1;
+  for (let i = 1; i < full.length - 1 && next < short.length - 1; i++) {
+    if (full[i] === short[next]) next++;
+  }
+  return next === short.length - 1;
+}
+
+function normalizeComparisonValue(value: string | null, kind?: ComparisonKind): string {
+  if (kind === 'place') return normalizePlace(value);
+  return value?.trim().replace(/\s+/g, ' ').toLowerCase() ?? '';
+}
+
 /**
- * Determine comparison status between local and provider values.
- * For place fields, country/state alias differences ("USA" vs "United States",
- * "TX" vs "Texas") are normalized away before comparing.
+ * A provider refinement adds precision to a compatible value. A provider
+ * value with less precision still matches because the local value has it.
  */
 function getComparisonStatus(
   localValue: string | null,
   providerValue: string | null,
-  kind?: 'place'
+  kind?: ComparisonKind
 ): ComparisonStatus {
-  const normalizedLocal = kind === 'place'
-    ? normalizePlace(localValue)
-    : normalizeForComparison(localValue);
-  const normalizedProvider = kind === 'place'
-    ? normalizePlace(providerValue)
-    : normalizeForComparison(providerValue);
+  const local = normalizeComparisonValue(localValue, kind);
+  const provider = normalizeComparisonValue(providerValue, kind);
 
-  if (!normalizedLocal && !normalizedProvider) {
-    return 'match'; // Both empty is considered a match
-  }
+  if (local === provider) return 'match';
+  if (!local) return 'missing_local';
+  if (!provider) return 'missing_provider';
 
-  if (!normalizedLocal) {
-    return 'missing_local';
-  }
-
-  if (!normalizedProvider) {
-    return 'missing_provider';
-  }
-
-  // Check for exact match
-  if (normalizedLocal === normalizedProvider) {
-    return 'match';
-  }
-
-  // Place-aware containment: only treat as a match when the shorter side is a
-  // proper trailing suffix of the longer one (e.g. "Texas, United States"
-  // inside "Dallas, Texas, United States"). Plain substring containment
-  // produces false positives like "Texas" matching "Texarkana".
   if (kind === 'place') {
-    if (placeContains(normalizedLocal, normalizedProvider)) {
-      return 'match';
+    if (placeContains(local, provider)) return 'match';
+    if (placeContains(provider, local)) return 'more_detail';
+  } else if (kind === 'date') {
+    const localDate = parseComparisonDate(local);
+    const providerDate = parseComparisonDate(provider);
+    if (localDate && providerDate) {
+      if (localDate === providerDate || localDate.startsWith(`${providerDate}-`)) return 'match';
+      if (providerDate.startsWith(`${localDate}-`)) return 'more_detail';
     }
-    if (placeContains(normalizedProvider, normalizedLocal)) {
-      return 'different';
-    }
-    return 'different';
-  }
-
-  // Check if local contains the provider value (provider is less specific)
-  // This is still a match since there's nothing more detailed to use
-  if (normalizedLocal.includes(normalizedProvider)) {
-    return 'match';
-  }
-
-  // If provider contains local value but is longer, provider has more detail
-  // Mark as 'different' so user can choose to use the more specific value
-  // e.g., local "1933" vs provider "29 August 1933"
-  if (normalizedProvider.includes(normalizedLocal)) {
-    return 'different';
+  } else if (kind === 'name') {
+    if (nameContains(local, provider)) return 'match';
+    if (nameContains(provider, local)) return 'more_detail';
   }
 
   return 'different';
@@ -978,7 +941,7 @@ export const multiPlatformComparisonService = {
         const status = getComparisonStatus(
           localValue,
           value,
-          PLACE_FIELD_NAMES.has(fieldDef.fieldName) ? 'place' : undefined
+          fieldDef.kind
         );
         providerValues[providerName] = {
           value,
