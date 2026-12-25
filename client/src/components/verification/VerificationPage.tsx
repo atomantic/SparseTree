@@ -44,7 +44,7 @@ function PersonVitals({ dbId, person }: { dbId: string; person: PersonWithId }) 
 type QueueState =
   | { status: 'loading' }
   | { status: 'error'; message: string }
-  | { status: 'ready'; item: VerificationItem | null; progress: VerificationGeneration[] };
+  | { status: 'ready'; item: VerificationItem | null; progress: VerificationGeneration[] | null };
 
 function VerificationQueue({ dbId }: { dbId: string }) {
   const [queue, setQueue] = useState<QueueState>({ status: 'loading' });
@@ -54,22 +54,30 @@ function VerificationQueue({ dbId }: { dbId: string }) {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [progressOpen, setProgressOpen] = useState(false);
+  const [notice, setNotice] = useState('');
   const submitting = useRef(false);
   const subjectHeading = useRef<HTMLHeadingElement>(null);
   const item = queue.status === 'ready' ? queue.item : null;
+  const cursor = item?.cursor;
 
   useEffect(() => {
     const controller = new AbortController();
     const signal = controller.signal;
-    verificationApi.overview(dbId, after, signal)
-      .then(({ item, progress }) => { if (!signal.aborted) setQueue({ status: 'ready', item, progress }); })
+    const load = progressOpen
+      ? verificationApi.overview(dbId, after, signal)
+      : verificationApi.next(dbId, after, signal).then(item => ({ item, progress: null }));
+    load.then(({ item, progress }) => { if (!signal.aborted) setQueue({ status: 'ready', item, progress }); })
       .catch(error => { if (!signal.aborted) setQueue({ status: 'error', message: error.message }); });
     return () => controller.abort();
-  }, [dbId, after, attempt]);
+  }, [dbId, after, attempt, progressOpen]);
 
   useEffect(() => {
-    if (item) subjectHeading.current?.focus();
-  }, [item]);
+    if (cursor) {
+      setNote('');
+      setSaveError('');
+      subjectHeading.current?.focus();
+    }
+  }, [cursor]);
 
   const reload = () => {
     setQueue({ status: 'loading' });
@@ -80,6 +88,7 @@ function VerificationQueue({ dbId }: { dbId: string }) {
     if (!item || submitting.current) return;
     submitting.current = true;
     setSaveError('');
+    setNotice('');
     setSaving(true);
     try {
       if (decision === 'skip') setAfter(item.cursor);
@@ -88,7 +97,14 @@ function VerificationQueue({ dbId }: { dbId: string }) {
       setQueue({ status: 'loading' });
       setAttempt(count => count + 1);
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : 'Could not save the decision.');
+      if (error instanceof Error && 'status' in error && error.status === 404) {
+        setNotice('This subject is no longer available. Your decision was not saved.');
+        setNote('');
+        setQueue({ status: 'loading' });
+        setAttempt(count => count + 1);
+      } else {
+        setSaveError(error instanceof Error ? error.message : 'Could not save the decision.');
+      }
     } finally {
       submitting.current = false;
       setSaving(false);
@@ -104,13 +120,13 @@ function VerificationQueue({ dbId }: { dbId: string }) {
     }
   };
 
-  const remaining = queue.status === 'ready'
-    ? queue.progress.reduce((total, generation) => total + generation.total - generation.decided, 0)
-    : 0;
+  const progress = queue.status === 'ready' ? queue.progress : null;
+  const mayHaveSkipped = Boolean(after) && (!progress || progress.some(({ decided, total }) => decided < total));
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-4 text-app-text sm:p-6">
       <h1 className="text-2xl font-bold">Verification Queue</h1>
+      {notice && <p role="status">{notice}</p>}
       {queue.status === 'loading' && <p role="status">Loading verification queue…</p>}
       {queue.status === 'error' && (
         <div className="space-y-3">
@@ -118,25 +134,23 @@ function VerificationQueue({ dbId }: { dbId: string }) {
           <button className={button} onClick={reload}>Retry</button>
         </div>
       )}
-      {queue.status === 'ready' && (
-        <>
-          {queue.progress.length > 0 && (
-            <details className="rounded-lg border border-app-border px-4" open={progressOpen} onToggle={event => setProgressOpen(event.currentTarget.open)}>
-              <summary className="min-h-[44px] cursor-pointer py-3 font-medium">Progress by generation</summary>
-              <ul className="space-y-1 pb-4 text-sm">
-                {queue.progress.map(({ generation, decided, total }) => (
-                  <li key={generation}>Generation {generation} · {decided} of {total} decided</li>
-                ))}
-              </ul>
-            </details>
-          )}
-          {!item && (
-            <div className="space-y-3">
-              <p role="status">{remaining && after ? 'You reached the end of this pass.' : 'No subjects are awaiting verification.'}</p>
-              {!!remaining && after && <button className={button} onClick={() => { setAfter(undefined); reload(); }}>Return to skipped subjects</button>}
-            </div>
-          )}
-        </>
+      {queue.status !== 'error' && (
+        <details className="rounded-lg border border-app-border px-4" open={progressOpen} onToggle={event => setProgressOpen(event.currentTarget.open)}>
+          <summary className="min-h-[44px] cursor-pointer py-3 font-medium">Progress by generation</summary>
+          {progressOpen && (progress ? (
+            <ul className="space-y-1 pb-4 text-sm">
+              {progress.map(({ generation, decided, total }) => (
+                <li key={generation}>Generation {generation} · {decided} of {total} decided</li>
+              ))}
+            </ul>
+          ) : <p className="pb-4 text-sm" role="status">Loading progress…</p>)}
+        </details>
+      )}
+      {queue.status === 'ready' && !item && (
+        <div className="space-y-3">
+          <p role="status">{mayHaveSkipped ? 'You reached the end of this pass.' : 'No subjects are awaiting verification.'}</p>
+          {mayHaveSkipped && <button className={button} onClick={() => { setAfter(undefined); reload(); }}>Return to skipped subjects</button>}
+        </div>
       )}
       {item && (
         <article className="space-y-4">

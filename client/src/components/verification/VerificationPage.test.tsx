@@ -6,7 +6,7 @@ import { verificationApi } from '../../services/verification-api';
 import { VerificationPage } from './VerificationPage';
 
 vi.mock('../../services/verification-api', () => ({
-  verificationApi: { overview: vi.fn(), decide: vi.fn() },
+  verificationApi: { next: vi.fn(), overview: vi.fn(), decide: vi.fn() },
 }));
 
 const root: VerificationItem = {
@@ -32,34 +32,64 @@ afterEach(() => {
 });
 
 it('keeps skips in the current visit and resumes at the first undecided subject on reopening', async () => {
-  vi.mocked(verificationApi.overview).mockImplementation(async (_dbId, after) => ({
-    item: after ? null : root,
-    progress: [{ generation: 0, decided: 0, total: 1 }],
-  }));
+  vi.mocked(verificationApi.next).mockImplementation(async (_dbId, after) => after ? null : root);
   const { unmount } = openQueue();
   await screen.findByRole('heading', { name: 'Root Person' });
   const note = screen.getByRole('textbox', { name: 'Note (optional)' });
   fireEvent.keyDown(note, { key: '4' });
-  expect(verificationApi.overview).toHaveBeenCalledTimes(1);
+  expect(verificationApi.next).toHaveBeenCalledTimes(1);
   fireEvent.keyDown(window, { key: '4' });
-  expect(verificationApi.overview).toHaveBeenCalledTimes(1);
+  expect(verificationApi.next).toHaveBeenCalledTimes(1);
   fireEvent.keyDown(screen.getByRole('button', { name: /^Skip/ }), { key: '4' });
   await screen.findByRole('button', { name: 'Return to skipped subjects' });
-  expect(verificationApi.overview).toHaveBeenLastCalledWith('db', root.cursor, expect.any(AbortSignal));
+  expect(verificationApi.next).toHaveBeenLastCalledWith('db', root.cursor, expect.any(AbortSignal));
   expect(verificationApi.decide).not.toHaveBeenCalled();
 
   unmount();
   openQueue();
   await screen.findByRole('heading', { name: 'Root Person' });
-  expect(verificationApi.overview).toHaveBeenLastCalledWith('db', undefined, expect.any(AbortSignal));
+  expect(verificationApi.next).toHaveBeenLastCalledWith('db', undefined, expect.any(AbortSignal));
 });
 
 it('shows the PostgreSQL requirement and retries the queue after an outage', async () => {
-  vi.mocked(verificationApi.overview)
+  vi.mocked(verificationApi.next)
     .mockRejectedValueOnce(new Error('Guided verification requires PostgreSQL.'))
-    .mockResolvedValueOnce({ item: root, progress: [] });
+    .mockResolvedValueOnce(root);
   openQueue();
   expect((await screen.findByRole('alert')).textContent).toContain('requires PostgreSQL');
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   await screen.findByRole('heading', { name: 'Root Person' });
+});
+
+it('requests a consistent progress snapshot only when the progress panel opens', async () => {
+  vi.mocked(verificationApi.next).mockResolvedValue(root);
+  vi.mocked(verificationApi.overview).mockResolvedValue({
+    item: root,
+    progress: [{ generation: 0, decided: 0, total: 1 }],
+  });
+  openQueue();
+  await screen.findByRole('heading', { name: 'Root Person' });
+  expect(verificationApi.overview).not.toHaveBeenCalled();
+  const panel = screen.getByText('Progress by generation').closest('details')!;
+  panel.open = true;
+  fireEvent(panel, new Event('toggle'));
+  await screen.findByText('Generation 0 · 0 of 1 decided');
+  expect(verificationApi.overview).toHaveBeenCalledWith('db', undefined, expect.any(AbortSignal));
+});
+
+it('preserves the note on transient failure and reloads when the subject disappears', async () => {
+  vi.mocked(verificationApi.next).mockResolvedValueOnce(root).mockResolvedValueOnce(null);
+  vi.mocked(verificationApi.decide)
+    .mockRejectedValueOnce(new Error('Connection lost'))
+    .mockRejectedValueOnce(Object.assign(new Error('Removed'), { status: 404 }));
+  openQueue();
+  const note = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Note (optional)' });
+  fireEvent.change(note, { target: { value: 'Draft' } });
+  fireEvent.click(screen.getByRole('button', { name: /^Confirm/ }));
+  await screen.findByText('Connection lost');
+  expect(note.value).toBe('Draft');
+  fireEvent.click(screen.getByRole('button', { name: /^Confirm/ }));
+  await screen.findByText('This subject is no longer available. Your decision was not saved.');
+  await screen.findByText('No subjects are awaiting verification.');
+  expect(verificationApi.next).toHaveBeenCalledTimes(2);
 });

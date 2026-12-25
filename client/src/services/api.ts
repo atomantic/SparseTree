@@ -59,7 +59,7 @@ export async function fetchJson<T>(url: string, options?: RequestInit & { signal
   const data = await response.json();
 
   if (!response.ok || !data.success) {
-    throw new Error(data.error || 'Request failed');
+    throw Object.assign(new Error(data.error || 'Request failed'), { status: response.status });
   }
 
   return data.data;
