@@ -76,10 +76,14 @@ export function createJsonDatabase(
       if (!ids.length) return [];
       if (dbId !== undefined) {
         const db = await getDatabase(dbId);
+        const unresolved = new Set(ids.filter(id => !Object.hasOwn(db, id)));
         const canonicalKeys = new Map<string, string>();
-        for (const [key, person] of Object.entries(db)) {
-          if (person.canonicalId && !canonicalKeys.has(person.canonicalId)) {
-            canonicalKeys.set(person.canonicalId, key);
+        if (unresolved.size) {
+          for (const key in db) {
+            if (!Object.hasOwn(db, key)) continue;
+            const { canonicalId } = db[key];
+            if (canonicalId && unresolved.delete(canonicalId)) canonicalKeys.set(canonicalId, key);
+            if (!unresolved.size) break;
           }
         }
         return ids.flatMap(id => {

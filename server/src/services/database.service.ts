@@ -99,6 +99,8 @@ export function createDatabaseService(
       return value;
     }, json.getPerson),
     getPersonsBatch: read(async (ids: string[], dbId?: string) => {
+      // PostgreSQL follows global canonical edges, as getPerson does. Check the
+      // database ID so a JSON-only tree can still use its own snapshot.
       if (ids.length && dbId !== undefined && !await postgres.resolveDbId(dbId)) {
         throw new DatabaseNotFoundError(`Database ${dbId} not found`);
       }
