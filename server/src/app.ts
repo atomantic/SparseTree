@@ -7,7 +7,7 @@ import { createAccessBoundary, resolveAccessConfig } from './middleware/accessBo
 import { apiNotFound } from './middleware/apiNotFound.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { requestLogger } from './middleware/requestLogger.js';
-import { requestTimeout } from './middleware/requestTimeout.js';
+import { requestTimeout, resolveRouterTimeout } from './middleware/requestTimeout.js';
 import { aiDiscoveryRouter } from './routes/ai-discovery.routes.js';
 import { ancestryHintsRouter } from './routes/ancestry-hints.routes.js';
 import { ancestryTreeRouter } from './routes/ancestry-tree.routes.js';
@@ -67,7 +67,9 @@ export const createApp = ({
   // Gate every toolkit/API handler before parsing bodies or initializing work.
   app.use(createAccessBoundary(access.token));
   app.use(express.json());
-  app.use(requestTimeout);
+  app.use((req, res, next) => {
+    requestTimeout(resolveRouterTimeout(req.path))(req, res, next);
+  });
   app.use(requestLogger);
 
   (aiToolkit ?? initAIToolkit(null)).mountRoutes(app);

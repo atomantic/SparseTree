@@ -2,7 +2,7 @@ import type { Database, DatabaseInfo, OnThisDayEvent, Person, PersonWithId } fro
 import type { createPostgresService } from '../db/postgres.service.js';
 import { buildLifespan } from '../utils/lifespan.js';
 import { parseYear } from '../utils/parseYear.js';
-import { createOverrideApplier } from '../utils/applyOverrides.js';
+import { applyOverrideFields, createOverrideApplier, loadOverridesBatch } from '../utils/applyOverrides.js';
 import { getPostgresTreeStats } from './postgres-database-stats.js';
 import { matchesAnniversary, sortAnniversaries } from './database-stats.js';
 
@@ -184,6 +184,7 @@ export function createPostgresDatabase(
     // `personIds`, so the caller's ordering (e.g. search's `ORDER BY display_name`)
     // is preserved; ids with no matching row are skipped.
     const rowById = new Map(persons.map((r) => [r.person_id, r]));
+    const overridesByPerson = await loadOverridesBatch(personIds, store);
 
     // Assemble PersonWithId results
     const results: PersonWithId[] = [];
@@ -243,7 +244,7 @@ export function createPostgresDatabase(
       };
 
       // Apply local overrides
-      await applyOverrides(person, pid);
+      applyOverrideFields(person, overridesByPerson.get(pid) ?? []);
       person.lifespan = buildLifespan(parseYear(person.birth?.date), parseYear(person.death?.date));
       person.location = person.birth?.place ?? person.death?.place;
 

@@ -23,10 +23,10 @@ const validateGedcomContent = (content: string, res: Response): boolean => {
 /**
  * Export database to GEDCOM format
  */
-router.get('/export/:dbId', (req: Request<{ dbId: string }>, res: Response) => {
+router.get('/export/:dbId', async (req: Request<{ dbId: string }>, res: Response) => {
   const { dbId } = req.params;
 
-  const gedcom = gedcomService.exportToGedcom(dbId);
+  const gedcom = await gedcomService.exportToGedcom(dbId);
 
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="${dbId}.ged"`);
@@ -36,7 +36,7 @@ router.get('/export/:dbId', (req: Request<{ dbId: string }>, res: Response) => {
 /**
  * Import GEDCOM file (expects JSON body with content and dbName)
  */
-router.post('/import', (req: Request, res: Response) => {
+router.post('/import', async (req: Request, res: Response) => {
   const { content, dbName } = req.body as { content: string; dbName: string };
   if (!requireGedcomContent(content, res)) return;
 
@@ -47,7 +47,7 @@ router.post('/import', (req: Request, res: Response) => {
 
   if (!validateGedcomContent(content, res)) return;
 
-  const result = gedcomService.importGedcom(content, dbName);
+  const result = await gedcomService.importGedcom(content, dbName);
 
   res.json({
     success: true,

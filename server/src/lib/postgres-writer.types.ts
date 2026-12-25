@@ -64,6 +64,8 @@ export interface PostgresRebuildOptions {
   databaseId?: string;
   canonicalIds?: CanonicalIds;
   isSample?: boolean;
+  /** External-id namespace. Omitted calls stay `familysearch`. */
+  source?: string;
 }
 
 export interface PostgresRebuildResult {
