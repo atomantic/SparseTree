@@ -250,10 +250,6 @@ const createFavoritesAdapter = (db: SqliteTestDatabase) => {
       return this.setDbFavorite(dbId, personId, whyInteresting, tags);
     },
     async removeDbFavorite(dbId: string, personId: string) { return db.prepare('DELETE FROM favorite WHERE db_id = ? AND person_id = ?').run(dbId, personId).changes > 0; },
-    async getFavorite(personId: string) { return this.getDbFavorite('test-db', personId); },
-    async setFavorite(personId: string, why: string, tags: string[] = []) { return this.setDbFavorite('test-db', personId, why, tags); },
-    async updateFavorite(personId: string, why: string, tags: string[] = []) { return this.updateDbFavorite('test-db', personId, why, tags); },
-    async removeFavorite(personId: string) { return this.removeDbFavorite('test-db', personId); },
   };
 };
 

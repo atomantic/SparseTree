@@ -4,6 +4,7 @@ import type { FavoriteData, FavoriteWithPerson, FavoritesList, PersonAugmentatio
 import { augmentationService } from './augmentation.service.js';
 import { databaseService } from './database.service.js';
 import { PRESET_TAGS } from './favorites.constants.js';
+import { readLegacyFavoriteFiles } from './legacy-favorites.js';
 import {
   getAllTagsPostgres,
   getDbFavoritePostgres,
@@ -14,7 +15,7 @@ import {
   removeDbFavoritePostgres,
   setDbFavoritePostgres,
 } from './favorites-postgres.service.js';
-import { DATA_DIR, AUGMENT_DIR, PHOTOS_DIR, ensureDir, findLocalPhoto, localPhotoRoute } from '../utils/paths.js';
+import { DATA_DIR, AUGMENT_DIR, PHOTOS_DIR, ensureDir, findLocalPhoto, localPhotoRoute, requireFileId, resolveInside } from '../utils/paths.js';
 
 export { PRESET_TAGS };
 
@@ -47,21 +48,14 @@ export function getPhotoUrl(
  * Get path to db-scoped favorites directory
  */
 function getDbFavoritesDir(dbId: string): string {
-  return path.join(FAVORITES_DIR, dbId);
+  return resolveInside(FAVORITES_DIR, requireFileId(dbId));
 }
 
 /**
  * Get path to db-scoped favorite file
  */
 function getDbFavoritePath(dbId: string, personId: string): string {
-  return path.join(getDbFavoritesDir(dbId), `${personId}.json`);
-}
-
-/**
- * Ensure db favorites directory exists
- */
-function ensureDbFavoritesDir(dbId: string): void {
-  ensureDir(getDbFavoritesDir(dbId));
+  return resolveInside(getDbFavoritesDir(dbId), `${requireFileId(personId)}.json`);
 }
 
 export const favoritesService = {
@@ -71,12 +65,12 @@ export const favoritesService = {
    * Get favorite status for a person in a specific database
    */
   async getDbFavorite(dbId: string, personId: string): Promise<FavoriteData | null> {
+    const favPath = getDbFavoritePath(dbId, personId);
     if (await databaseService.isPostgresEnabled()) {
       return getDbFavoritePostgres(dbId, personId);
     }
 
     // Fall back to JSON
-    const favPath = getDbFavoritePath(dbId, personId);
     if (!fs.existsSync(favPath)) return null;
     let data: FavoriteData;
     try { data = JSON.parse(fs.readFileSync(favPath, 'utf-8')); } catch { return null; }
@@ -87,15 +81,16 @@ export const favoritesService = {
    * Set a person as favorite in a specific database
    */
   async setDbFavorite(dbId: string, personId: string, whyInteresting: string, tags: string[] = []): Promise<FavoriteData> {
+    const favPath = getDbFavoritePath(dbId, personId);
     if (await databaseService.isPostgresEnabled()) {
       const result = await setDbFavoritePostgres(dbId, personId, whyInteresting, tags);
-      ensureDbFavoritesDir(dbId);
-      fs.writeFileSync(getDbFavoritePath(dbId, personId), JSON.stringify(result, null, 2));
+      ensureDir(path.dirname(favPath));
+      fs.writeFileSync(favPath, JSON.stringify(result, null, 2));
       return result;
     }
 
     // JSON only
-    ensureDbFavoritesDir(dbId);
+    ensureDir(path.dirname(favPath));
 
     const favorite: FavoriteData = {
       isFavorite: true,
@@ -104,7 +99,7 @@ export const favoritesService = {
       addedAt: new Date().toISOString(),
     };
 
-    fs.writeFileSync(getDbFavoritePath(dbId, personId), JSON.stringify(favorite, null, 2));
+    fs.writeFileSync(favPath, JSON.stringify(favorite, null, 2));
     return favorite;
   },
 
@@ -123,6 +118,7 @@ export const favoritesService = {
    * Remove a person from favorites in a specific database
    */
   async removeDbFavorite(dbId: string, personId: string): Promise<boolean> {
+    const favPath = getDbFavoritePath(dbId, personId);
     let removed = false;
 
     if (await databaseService.isPostgresEnabled()) {
@@ -130,7 +126,6 @@ export const favoritesService = {
     }
 
     // Also remove JSON file
-    const favPath = getDbFavoritePath(dbId, personId);
     if (fs.existsSync(favPath)) {
       fs.unlinkSync(favPath);
       removed = true;
@@ -238,60 +233,6 @@ export const favoritesService = {
     return Array.from(allTags).sort();
   },
 
-  // ============ GLOBAL/LEGACY FAVORITES (keeping for backwards compatibility and global view) ============
-
-  /**
-   * Get favorite status for a person (legacy - checks global augmentation)
-   */
-  async getFavorite(personId: string): Promise<FavoriteData | null> {
-    const augmentation = await augmentationService.getAugmentation(personId);
-    if (!augmentation?.favorite?.isFavorite) return null;
-    return augmentation.favorite;
-  },
-
-  /**
-   * Set a person as favorite (legacy - stores in global augmentation)
-   */
-  async setFavorite(personId: string, whyInteresting: string, tags: string[] = []): Promise<PersonAugmentation> {
-    return augmentationService.updateAugmentation(personId, existing => {
-      existing.favorite = {
-        isFavorite: true,
-        whyInteresting,
-        tags,
-        addedAt: new Date().toISOString(),
-      };
-    });
-  },
-
-  /**
-   * Update favorite details (legacy)
-   */
-  async updateFavorite(personId: string, whyInteresting: string, tags: string[] = []): Promise<PersonAugmentation | null> {
-    const existing = await augmentationService.getAugmentation(personId);
-    if (!existing?.favorite) return null;
-
-    let updated = false;
-    const result = await augmentationService.updateAugmentation(personId, current => {
-      if (!current.favorite) return;
-      current.favorite.whyInteresting = whyInteresting;
-      current.favorite.tags = tags;
-      updated = true;
-    });
-    return updated ? result : null;
-  },
-
-  /**
-   * Remove a person from favorites (legacy)
-   */
-  async removeFavorite(personId: string): Promise<PersonAugmentation | null> {
-    const existing = await augmentationService.getAugmentation(personId);
-    if (!existing) return null;
-
-    return augmentationService.updateAugmentation(personId, current => {
-      delete current.favorite;
-    });
-  },
-
   /**
    * List all favorites across all databases (aggregated view)
    * Uses PostgreSQL joins when the query store is available
@@ -343,6 +284,21 @@ export const favoritesService = {
           });
         }
       }
+    }
+
+    // Database-scoped favorites take precedence over the old unscoped record.
+    const scopedIds = new Set(allFavorites.map(({ personId }) => personId));
+    for (const { personId, augmentation, favorite } of await readLegacyFavoriteFiles()) {
+      if (scopedIds.has(personId)) continue;
+      favorite.tags?.forEach(tag => allTags.add(tag));
+      allFavorites.push({
+        personId,
+        name: personId,
+        lifespan: '',
+        photoUrl: getPhotoUrl(personId, augmentation),
+        favorite,
+        databases: [],
+      });
     }
 
     // Sort by addedAt descending

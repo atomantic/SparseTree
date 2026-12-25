@@ -1,12 +1,11 @@
 import { Page } from 'playwright';
 import fs from 'fs';
-import path from 'path';
 import { browserService, isFamilySearchAuthUrl } from './browser.service';
 import { idMappingService } from './id-mapping.service';
 import { checkForRedirect, type RedirectInfo } from './familysearch-redirect.service.js';
 import { isPlaceholderImage } from './scrapers/base.scraper.js';
 import { logger } from '../lib/logger.js';
-import { PHOTOS_DIR, SCRAPE_DIR } from '../utils/paths.js';
+import { PHOTOS_DIR, SCRAPE_DIR, requireFileId, resolveInside } from '../utils/paths.js';
 import { downloadImage } from '../utils/downloadImage.js';
 import { sanitizePersonId } from '../utils/validation.js';
 
@@ -108,16 +107,14 @@ async function handleLoginIfNeeded(page: Page, targetUrl: string, signal?: Abort
 export const scraperService = {
   getScrapedData(personId: string): ScrapedPersonData | null {
     const safeId = sanitizePersonId(personId);
-    const filePath = path.join(SCRAPE_DIR, `${safeId}.json`);
-    if (!path.resolve(filePath).startsWith(SCRAPE_DIR)) return null;
+    const filePath = resolveInside(SCRAPE_DIR, `${safeId}.json`);
     if (!fs.existsSync(filePath)) return null;
     return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
   },
 
   saveScrapedData(data: ScrapedPersonData): void {
     const safeId = sanitizePersonId(data.id);
-    const filePath = path.join(SCRAPE_DIR, `${safeId}.json`);
-    if (!path.resolve(filePath).startsWith(SCRAPE_DIR)) return;
+    const filePath = resolveInside(SCRAPE_DIR, `${safeId}.json`);
     fs.writeFileSync(filePath, JSON.stringify(data, null, 2));
   },
 
@@ -130,8 +127,7 @@ export const scraperService = {
     const safeId = sanitizePersonId(personId);
     const extensions = ['.jpg', '.png'];
     for (const ext of extensions) {
-      const filePath = path.join(PHOTOS_DIR, `${safeId}-familysearch${ext}`);
-      if (!path.resolve(filePath).startsWith(PHOTOS_DIR)) return false;
+      const filePath = resolveInside(PHOTOS_DIR, `${safeId}-familysearch${ext}`);
       if (fs.existsSync(filePath)) return true;
     }
     return false;
@@ -143,8 +139,7 @@ export const scraperService = {
 
     // First check for primary photo (user-selected, no suffix)
     for (const ext of extensions) {
-      const primaryPath = path.join(PHOTOS_DIR, `${safeId}${ext}`);
-      if (!path.resolve(primaryPath).startsWith(PHOTOS_DIR)) return null;
+      const primaryPath = resolveInside(PHOTOS_DIR, `${safeId}${ext}`);
       if (fs.existsSync(primaryPath)) return primaryPath;
     }
 
@@ -152,7 +147,7 @@ export const scraperService = {
     const suffixes = ['-familysearch', '-wiki', '-ancestry', '-wikitree', '-linkedin'];
     for (const suffix of suffixes) {
       for (const ext of extensions) {
-        const filePath = path.join(PHOTOS_DIR, `${safeId}${suffix}${ext}`);
+        const filePath = resolveInside(PHOTOS_DIR, `${safeId}${suffix}${ext}`);
         if (fs.existsSync(filePath)) return filePath;
       }
     }
@@ -280,7 +275,7 @@ export const scraperService = {
 
         const ext = data.photoUrl.includes('.png') ? 'png' : 'jpg';
         // Store photo with canonical ID and -familysearch suffix for consistency
-        const photoPath = path.join(PHOTOS_DIR, `${canonicalId}-familysearch.${ext}`);
+        const photoPath = resolveInside(PHOTOS_DIR, `${requireFileId(canonicalId)}-familysearch.${ext}`);
 
         signal?.throwIfAborted();
         await downloadImage(data.photoUrl, photoPath, signal).catch(err => {

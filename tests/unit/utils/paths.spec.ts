@@ -2,7 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { findLocalPhoto, getLocalPhotoSuffix, hasLocalPhoto, localPhotoRoute } from '../../../server/src/utils/paths.js';
+import {
+  findLocalPhoto, getLocalPhotoSuffix, hasLocalPhoto, InvalidPathError, localPhotoRoute, resolveInside,
+} from '../../../server/src/utils/paths.js';
 
 let photosDir: string;
 
@@ -20,7 +22,33 @@ function createPhoto(personId: string, suffix: string, extension: 'jpg' | 'png')
   return photoPath;
 }
 
+describe('resolveInside', () => {
+  it('resolves ordinary IDs to a nested child of the base', () => {
+    expect(resolveInside(photosDir + path.sep, 'db-1', 'ABCD-123.json'))
+      .toBe(path.join(photosDir, 'db-1', 'ABCD-123.json'));
+  });
+
+  it.each([
+    ['parent traversal', ['../record.json']],
+    ['nested traversal', ['nested', '../../record.json']],
+    ['the base itself', ['nested/..']],
+    ['a sibling with the same prefix', ['../photos-old/record.json']],
+  ])('rejects %s', (_description, segments) => {
+    const base = path.join(photosDir, 'photos');
+    expect(() => resolveInside(base, ...segments)).toThrow(InvalidPathError);
+  });
+
+  it('rejects an absolute path even if it points inside the base', () => {
+    expect(() => resolveInside(photosDir, path.join(photosDir, 'record.json')))
+      .toThrow(InvalidPathError);
+  });
+});
+
 describe('local photo resolution', () => {
+  it('rejects an ID containing a directory separator', () => {
+    expect(() => findLocalPhoto('family/person', ['generic'], photosDir)).toThrow(InvalidPathError);
+  });
+
   it('uses one hyphen between person IDs and provider suffixes', () => {
     const photoPath = createPhoto('person-1', '-familysearch', 'jpg');
 

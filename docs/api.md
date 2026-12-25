@@ -11,7 +11,6 @@ Backend runs on port 6374 by default. Application JSON endpoints use the envelop
 | GET | `/api/databases/:id` | Get database info |
 | PUT | `/api/databases/:id` | Update database (max generations) |
 | DELETE | `/api/databases/:id` | Delete database |
-| GET | `/api/databases/:id/refresh/events` | SSE: Refresh person count |
 
 ## Persons
 
@@ -19,6 +18,7 @@ Backend runs on port 6374 by default. Application JSON endpoints use the envelop
 |--------|------|-------------|
 | GET | `/api/persons/:dbId` | List persons (paginated) |
 | GET | `/api/persons/:dbId/:personId` | Get person details |
+| GET | `/api/persons/:dbId/:personId/family` | Get person details, available relatives keyed by relationship ID, and local photo availability |
 | GET | `/api/persons/:dbId/:personId/tree` | Get tree data for D3 |
 | GET | `/api/persons/:dbId/:personId/identities` | Get external IDs |
 | POST | `/api/persons/:dbId/:personId/link` | Link external identity |
@@ -52,10 +52,6 @@ Backend runs on port 6374 by default. Application JSON endpoints use the envelop
 |--------|------|-------------|
 | GET | `/api/favorites` | List all favorites |
 | GET | `/api/favorites/tags` | Get all tags |
-| GET | `/api/favorites/:personId` | Get favorite status |
-| POST | `/api/favorites/:personId` | Mark as favorite |
-| PUT | `/api/favorites/:personId` | Update favorite |
-| DELETE | `/api/favorites/:personId` | Remove from favorites |
 | GET | `/api/favorites/in-database/:dbId` | Get favorites in database |
 | GET | `/api/favorites/sparse-tree/:dbId` | Get sparse tree data |
 
@@ -169,3 +165,29 @@ Backend runs on port 6374 by default. Application JSON endpoints use the envelop
 |--------|------|-------------|
 | GET | `/api/export/:dbId/tsv` | Download as TSV |
 | GET | `/api/export/:dbId/json` | Download as JSON |
+
+## Guided verification
+
+Open **Verification Queue** in a database's sidebar section, or go to
+`/verify/:dbId`. Review the root (generation 0) and its ancestors in breadth-first
+order. Each person is followed by their parent links. Confirm, Reject, or Needs
+research saves an optional note and advances the queue. Reject records the
+decision. To remove a link, edit the relationship on the person page. With a decision button focused, keys
+`1`–`4` select Confirm, Reject, Needs research, or Skip. The queue resumes with
+the first undecided subject when reopened, including any subjects skipped during
+the previous visit.
+
+| Method | Endpoint | Behavior |
+|--------|----------|----------|
+| GET | `/api/verify/:dbId/next` | Next undecided subject with vitals, relatives and open audit issues, or `null`. Pass the item's `cursor` as `after` to skip past it for the current visit. Add `progress=true` to get `{ item, progress }` in one snapshot. |
+| GET | `/api/verify/:dbId/progress` | Generation rows with `generation`, `decided` and `total` counts. |
+| PUT | `/api/verify/:dbId/decisions` | Save or replace a decision and optional `note` of up to 4,000 characters. |
+| DELETE | `/api/verify/:dbId/decisions` | Clear a decision using the same subject fields in the JSON body. |
+
+The subject fields are `subjectType: "person"` with `personId`, or
+`subjectType: "parent_edge"` with child `personId` and `parentId`. The accepted
+`decision` values are `confirmed`, `rejected` and `needs_research`. Each counts
+toward decided progress. Decisions require an indexed PostgreSQL tree and
+survive provider rebuilds. A parent link that returns after being removed retains
+its previous decision while its canonical people are retained. Deleting a
+canonical person also clears decisions about that person and their links.

@@ -98,7 +98,14 @@ export function createDatabaseService(
       if (value) json.rememberPerson(value);
       return value;
     }, json.getPerson),
-    getPersonsBatch: read(postgres.getPersonsBatch, json.getPersonsBatch),
+    getPersonsBatch: read(async (ids: string[], dbId?: string) => {
+      // PostgreSQL follows global canonical edges, as getPerson does. Check the
+      // database ID so a JSON-only tree can still use its own snapshot.
+      if (ids.length && dbId !== undefined && !await postgres.resolveDbId(dbId)) {
+        throw new DatabaseNotFoundError(`Database ${dbId} not found`);
+      }
+      return postgres.getPersonsBatch(ids);
+    }, json.getPersonsBatch),
     getAncestorsLimited: read(postgres.getAncestorsLimited, json.getAncestorsLimited),
     listPersons: read(postgres.listPersons, json.listPersons),
     personExists: read(postgres.personExists, json.personExists),

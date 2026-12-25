@@ -2,9 +2,10 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { Briefcase, Users, ExternalLink, GitBranch, Loader2, User, BookOpen, Heart, TreeDeciduous, Calendar, MapPin, Check, X, Copy } from 'lucide-react';
 import toast from 'react-hot-toast';
-import type { PersonWithId, PathResult, DatabaseInfo, PersonAugmentation } from '@fsf/shared';
+import type { PersonFamily, PathResult, DatabaseInfo, PersonAugmentation } from '@fsf/shared';
 import { api, PersonOverrides, PersonClaim } from '../../services/api';
 import { FavoriteButton } from '../favorites/FavoriteButton';
+import { usePersonFamily } from '../../hooks/usePersonFamily';
 import { useSidebar } from '../../context/SidebarContext';
 import { EditableField } from '../ui/EditableField';
 import { EditableDate } from '../ui/EditableDate';
@@ -111,19 +112,17 @@ function InlineAddInput({ onAdd, onCancel, placeholder }: { onAdd: (value: strin
 
 // Compact family member card with photo
 interface FamilyMemberCardProps {
-  id: string;
-  person: PersonWithId | undefined;
+  person: PersonFamily['relatives'][string];
   dbId: string;
-  hasPhoto: boolean;
   gender?: 'male' | 'female';
 }
 
-function FamilyMemberCard({ id, person, dbId, hasPhoto, gender }: FamilyMemberCardProps) {
-  const displayName = person?.name || id.slice(0, 8);
+function FamilyMemberCard({ person, dbId, gender }: FamilyMemberCardProps) {
+  const { id, lifespan, hasPhoto } = person;
+  const displayName = person.name || id.slice(0, 8);
   const firstName = displayName.split(' ')[0];
-  const lifespan = person?.lifespan;
   // Use person's gender if available, otherwise use the passed gender prop
-  const effectiveGender = person?.gender || gender;
+  const effectiveGender = person.gender || gender;
 
   return (
     <Link
@@ -164,39 +163,20 @@ function FamilyMemberCard({ id, person, dbId, hasPhoto, gender }: FamilyMemberCa
   );
 }
 
-const NO_PHOTO = { exists: false };
-
-async function fetchPhotoStatus(personId: string) {
-  const [photoCheck, wikiPhotoCheck, ancestryPhotoCheck, wikiTreePhotoCheck, linkedInPhotoCheck] = await Promise.all([
-    api.hasPhoto(personId).catch(() => NO_PHOTO),
-    api.hasWikiPhoto(personId).catch(() => NO_PHOTO),
-    api.hasAncestryPhoto(personId).catch(() => NO_PHOTO),
-    api.hasWikiTreePhoto(personId).catch(() => NO_PHOTO),
-    api.hasLinkedInPhoto(personId).catch(() => NO_PHOTO),
-  ]);
-  return {
-    primary: photoCheck?.exists ?? false,
-    fs: (photoCheck as { exists: boolean; fsExists?: boolean })?.fsExists ?? false,
-    wiki: wikiPhotoCheck?.exists ?? false,
-    ancestry: ancestryPhotoCheck?.exists ?? false,
-    wikitree: wikiTreePhotoCheck?.exists ?? false,
-    linkedin: linkedInPhotoCheck?.exists ?? false,
-  };
-}
-
 export function PersonDetail() {
   const { dbId, personId } = useParams<{ dbId: string; personId: string }>();
+  if (!dbId || !personId) return null;
+
+  return <PersonDetailPage key={JSON.stringify([dbId, personId])} dbId={dbId} personId={personId} />;
+}
+
+function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }) {
   const navigate = useNavigate();
   const { refreshDatabases, expandDatabase } = useSidebar();
-  const [person, setPerson] = useState<PersonWithId | null>(null);
-  const [parentData, setParentData] = useState<Record<string, PersonWithId>>({});
-  const [spouseData, setSpouseData] = useState<Record<string, PersonWithId>>({});
-  const [childData, setChildData] = useState<Record<string, PersonWithId>>({});
-  const [familyPhotos, setFamilyPhotos] = useState<Record<string, boolean>>({});
+  const { family, error: familyError, reload } = usePersonFamily(dbId, personId);
   const [database, setDatabase] = useState<DatabaseInfo | null>(null);
   const [lineage, setLineage] = useState<PathResult | null>(null);
   const [augmentation, setAugmentation] = useState<PersonAugmentation | null>(null);
-  const [photoStatus, setPhotoStatus] = useState<Record<string, boolean>>({});
   const [photoVersion, setPhotoVersion] = useState(0); // For cache busting
   const [loading, setLoading] = useState(true);
   const [lineageLoading, setLineageLoading] = useState(false);
@@ -225,101 +205,10 @@ export function PersonDetail() {
   const [addingAlias, setAddingAlias] = useState(false);
   const [addingOccupation, setAddingOccupation] = useState(false);
 
-  // Refreshes person + all family data (parents, spouses, children, family photos).
-  // Called on initial load and after a relationship is linked.
-  const reloadPerson = useCallback(async (signal?: AbortSignal) => {
-    if (!dbId || !personId) return;
-
-    const personData = await api.getPerson(dbId, personId);
-    if (signal?.aborted) return;
-    setPerson(personData);
-
-    const validParentIds = personData.parents.filter((id): id is string => id != null);
-    const allFamilyIds: string[] = [
-      ...validParentIds,
-      ...(personData.spouses || []),
-      ...personData.children,
-    ];
-
-    // Fetch parent data
-    if (validParentIds.length > 0) {
-      const parentResults = await Promise.all(
-        validParentIds.map((pid: string) => api.getPerson(dbId, pid).catch(() => null))
-      );
-      if (signal?.aborted) return;
-      const parents: Record<string, PersonWithId> = {};
-      parentResults.forEach((p: PersonWithId | null, idx: number) => {
-        if (p) parents[validParentIds[idx]] = p;
-      });
-      setParentData(parents);
-    } else {
-      setParentData({});
-    }
-
-    // Fetch spouse data
-    if (personData.spouses && personData.spouses.length > 0) {
-      const spouseResults = await Promise.all(
-        personData.spouses.map((sid: string) => api.getPerson(dbId, sid).catch(() => null))
-      );
-      if (signal?.aborted) return;
-      const spouses: Record<string, PersonWithId> = {};
-      spouseResults.forEach((s: PersonWithId | null, idx: number) => {
-        if (s && personData.spouses) spouses[personData.spouses[idx]] = s;
-      });
-      setSpouseData(spouses);
-    } else {
-      setSpouseData({});
-    }
-
-    // Fetch children data
-    if (personData.children.length > 0) {
-      const childResults = await Promise.all(
-        personData.children.map((cid: string) => api.getPerson(dbId, cid).catch(() => null))
-      );
-      if (signal?.aborted) return;
-      const children: Record<string, PersonWithId> = {};
-      childResults.forEach((c: PersonWithId | null, idx: number) => {
-        if (c) children[personData.children[idx]] = c;
-      });
-      setChildData(children);
-    } else {
-      setChildData({});
-    }
-
-    // Check photos for all family members (batch)
-    if (allFamilyIds.length > 0) {
-      const photoChecks = await Promise.all(
-        allFamilyIds.map((id: string) => api.hasPhoto(id).then(r => ({ id, exists: r?.exists ?? false })).catch(() => ({ id, exists: false })))
-      );
-      if (signal?.aborted) return;
-      const photos: Record<string, boolean> = {};
-      photoChecks.forEach(({ id, exists }) => { photos[id] = exists; });
-      setFamilyPhotos(photos);
-    } else {
-      setFamilyPhotos({});
-    }
-  }, [dbId, personId]);
-
   useEffect(() => {
-    if (!dbId || !personId) return;
 
     const controller = new AbortController();
     const { signal } = controller;
-
-    setLoading(true);
-    setLineage(null);
-    setAugmentation(null);
-    setPhotoStatus({});
-    setParentData({});
-    setSpouseData({});
-    setChildData({});
-    setFamilyPhotos({});
-    setLinkingPlatform(null);
-    setLinkingLoading(false);
-    setCanonicalId(null);
-    setExternalIdentities([]);
-    setOverrides(null);
-    setClaims([]);
 
     // Load canonical ID and external identities
     api.getIdentities(dbId, personId).then(data => {
@@ -340,26 +229,14 @@ export function PersonDetail() {
 
     Promise.all([
       api.getDatabase(dbId),
-      api.getScrapedData(personId).catch(() => null),
       api.getAugmentation(personId).catch(() => null),
-      fetchPhotoStatus(personId),
     ])
-      .then(async ([dbData, _scraped, augment, photos]) => {
+      .then(([dbData, augment]) => {
         if (signal.aborted) return;
 
         setDatabase(dbData);
-        setPhotoStatus(photos);
         setAugmentation(augment);
-
-        // Load person + family data via shared helper
-        await reloadPerson(signal);
-        if (signal.aborted) return;
-
-        // Check for cached lineage
-        const cached = getCachedLineage(dbId, personId);
-        if (cached) {
-          setLineage(cached);
-        }
+        setLineage(getCachedLineage(dbId, personId));
       })
       .catch(err => {
         if (signal.aborted) return;
@@ -370,10 +247,10 @@ export function PersonDetail() {
       });
 
     return () => controller.abort();
-  }, [dbId, personId, reloadPerson]);
+  }, [dbId, personId]);
 
   const calculateLineage = async () => {
-    if (!dbId || !personId || !database?.rootId) return;
+    if (!database?.rootId) return;
     if (database.rootId === personId) return;
 
     setLineageLoading(true);
@@ -390,8 +267,6 @@ export function PersonDetail() {
   };
 
   const handleScrape = async () => {
-    if (!personId) return;
-
     setScrapeLoading(true);
 
     const data = await api.scrapePerson(personId)
@@ -401,7 +276,7 @@ export function PersonDetail() {
       });
 
     if (data) {
-      setPhotoStatus(prev => ({ ...prev, primary: !!data.photoPath }));
+      await refreshPhotoState();
       toast.success('Person data scraped successfully');
     }
 
@@ -409,16 +284,11 @@ export function PersonDetail() {
   };
 
   const handleLinkPlatform = async (platform: 'wikipedia' | 'ancestry' | 'wikitree' | 'linkedin', url: string) => {
-    if (!personId || !url.trim()) return;
+    if (!url.trim()) return;
 
     setLinkingLoading(true);
 
-    const linkFn = platform === 'wikipedia' ? api.linkWikipedia
-      : platform === 'ancestry' ? api.linkAncestry
-      : platform === 'linkedin' ? api.linkLinkedIn
-      : api.linkWikiTree;
-
-    const data = await linkFn(personId, url.trim())
+    const data = await api.linkPlatform(personId, platform, url.trim())
       .catch(err => {
         toast.error(err.message);
         return null;
@@ -426,19 +296,7 @@ export function PersonDetail() {
 
     if (data) {
       setAugmentation(data);
-      // Check for photo from the linked platform
-      const photoCheckFn = platform === 'wikipedia' ? api.hasWikiPhoto
-        : platform === 'ancestry' ? api.hasAncestryPhoto
-        : platform === 'linkedin' ? api.hasLinkedInPhoto
-        : api.hasWikiTreePhoto;
-      const photoExists = await photoCheckFn(personId).catch(() => ({ exists: false }));
-
-      const photoKey = platform === 'wikipedia' ? 'wiki'
-        : platform === 'ancestry' ? 'ancestry'
-        : platform === 'linkedin' ? 'linkedin'
-        : 'wikitree';
-      setPhotoStatus(prev => ({ ...prev, [photoKey]: photoExists?.exists ?? false }));
-
+      await refreshPhotoState();
       setLinkingPlatform(null);
       toast.success(`${platform.charAt(0).toUpperCase() + platform.slice(1)} linked successfully`);
     }
@@ -447,8 +305,6 @@ export function PersonDetail() {
   };
 
   const handleFetchPhotoFromPlatform = async (platform: string) => {
-    if (!personId) return;
-
     setFetchingPhotoFrom(platform);
 
     const data = await api.fetchPhotoFromPlatform(personId, platform)
@@ -467,8 +323,6 @@ export function PersonDetail() {
   };
 
   const handleMakeRoot = async () => {
-    if (!personId) return;
-
     setMakeRootLoading(true);
 
     const newRoot = await api.createRoot(personId).catch(err => {
@@ -490,8 +344,6 @@ export function PersonDetail() {
   };
 
   const handleSyncFromFamilySearch = async () => {
-    if (!dbId || !personId) return;
-
     setSyncLoading(true);
 
     const result = await api.syncFromFamilySearch(dbId, personId).catch(err => {
@@ -530,8 +382,6 @@ export function PersonDetail() {
         if (scrapeData.deathDate) parts.push(`Death: ${scrapeData.deathDate}`);
 
         if (scrapeData.photoPath) {
-          setPhotoStatus(prev => ({ ...prev, primary: true, fs: true }));
-          setPhotoVersion(Date.now()); // Bust browser cache to show new photo
           parts.push('Photo downloaded');
         }
 
@@ -542,14 +392,13 @@ export function PersonDetail() {
           toast('No additional data found on FamilySearch page', { icon: 'ℹ️' });
         }
       }
+      await refreshPhotoState();
     }
 
     setSyncLoading(false);
   };
 
   const handleProcessAncestryHints = async () => {
-    if (!dbId || !personId) return;
-
     setHintsProcessing(true);
 
     const result = await api.processAncestryHints(dbId, personId).catch(err => {
@@ -573,7 +422,6 @@ export function PersonDetail() {
   };
 
   const handleRefreshProvider = async (provider: 'ancestry' | 'wikitree' | 'familysearch') => {
-    if (!dbId || !personId) return;
     await api.refreshFromProvider(dbId, personId, provider).catch(() => null);
   };
 
@@ -582,7 +430,6 @@ export function PersonDetail() {
   // =============================================================================
 
   const refreshOverrides = useCallback(async () => {
-    if (!dbId || !personId) return;
     const [newOverrides, newClaims] = await Promise.all([
       api.getPersonOverrides(dbId, personId).catch(() => null),
       api.getPersonClaims(dbId, personId).catch(() => []),
@@ -593,13 +440,15 @@ export function PersonDetail() {
 
   // Refresh photo state after setting a new primary photo
   const refreshPhotoState = useCallback(async () => {
-    if (!personId) return;
-    setPhotoStatus(await fetchPhotoStatus(personId));
-    setPhotoVersion(Date.now());
-  }, [personId]);
+    try {
+      await reload();
+      setPhotoVersion(Date.now());
+    } catch {
+      toast.error('Failed to refresh photo status');
+    }
+  }, [reload]);
 
   const handleSavePersonField = useCallback(async (fieldName: string, value: string, originalValue: string | null) => {
-    if (!dbId || !personId) return;
     await api.setPersonOverride(dbId, personId, {
       entityType: 'person',
       fieldName,
@@ -607,14 +456,11 @@ export function PersonDetail() {
       originalValue,
     });
     await refreshOverrides();
-    // Refresh person data to show new values
-    const newPerson = await api.getPerson(dbId, personId);
-    if (newPerson) setPerson(newPerson);
+    await reload();
     toast.success('Saved');
-  }, [dbId, personId, refreshOverrides]);
+  }, [dbId, personId, refreshOverrides, reload]);
 
   const handleRevertPersonField = useCallback(async (fieldName: string) => {
-    if (!dbId || !personId) return;
     await api.revertPersonOverride(dbId, personId, {
       entityType: 'person',
       fieldName,
@@ -624,7 +470,6 @@ export function PersonDetail() {
   }, [dbId, personId, refreshOverrides]);
 
   const handleSaveVitalEventField = useCallback(async (eventType: string, fieldName: string, value: string, originalValue: string | null) => {
-    if (!dbId || !personId) return;
     await api.setPersonOverride(dbId, personId, {
       entityType: 'vital_event',
       fieldName: `${eventType}_${fieldName}`,
@@ -636,7 +481,6 @@ export function PersonDetail() {
   }, [dbId, personId, refreshOverrides]);
 
   const handleRevertVitalEventField = useCallback(async (eventType: string, fieldName: string) => {
-    if (!dbId || !personId) return;
     await api.revertPersonOverride(dbId, personId, {
       entityType: 'vital_event',
       fieldName: `${eventType}_${fieldName}`,
@@ -646,33 +490,24 @@ export function PersonDetail() {
   }, [dbId, personId, refreshOverrides]);
 
   const handleAddClaim = useCallback(async (predicate: string, value: string) => {
-    if (!dbId || !personId) return;
     await api.addPersonClaim(dbId, personId, predicate, value);
     await refreshOverrides();
-    // Refresh person data
-    const newPerson = await api.getPerson(dbId, personId);
-    if (newPerson) setPerson(newPerson);
+    await reload();
     toast.success('Added');
-  }, [dbId, personId, refreshOverrides]);
+  }, [dbId, personId, refreshOverrides, reload]);
 
   const handleDeleteClaim = useCallback(async (claimId: string) => {
-    if (!dbId || !personId) return;
     await api.deletePersonClaim(dbId, personId, claimId);
     await refreshOverrides();
-    // Refresh person data
-    const newPerson = await api.getPerson(dbId, personId);
-    if (newPerson) setPerson(newPerson);
+    await reload();
     toast.success('Deleted');
-  }, [dbId, personId, refreshOverrides]);
+  }, [dbId, personId, refreshOverrides, reload]);
 
   // Called when a field value is applied from provider data (e.g., "Use" button)
   const handleFieldApplied = useCallback(async () => {
     await refreshOverrides();
-    // Refresh person data to show the new value in the SparseTree row
-    if (!dbId || !personId) return;
-    const newPerson = await api.getPerson(dbId, personId);
-    if (newPerson) setPerson(newPerson);
-  }, [dbId, personId, refreshOverrides]);
+    await reload();
+  }, [refreshOverrides, reload]);
 
   // =============================================================================
   // HELPER FUNCTIONS FOR OVERRIDES
@@ -719,32 +554,26 @@ export function PersonDetail() {
       }));
   };
 
-  if (loading) {
+  const loadError = error || familyError;
+  if (loadError) {
+    return <div className="text-center py-8 text-app-error">Error: {loadError}</div>;
+  }
+
+  if (loading || !family) {
     return <div className="text-center py-8 text-app-text-muted">Loading person...</div>;
   }
 
-  if (error || !person) {
-    return <div className="text-center py-8 text-app-error">Error: {error || 'Person not found'}</div>;
-  }
+  const { person, relatives, photos: photoStatus } = family;
+  const hasRelative = (id: string) => Object.hasOwn(relatives, id);
+  const parents = person.parents.filter((id): id is string => id !== null && hasRelative(id));
+  const spouses = (person.spouses ?? []).filter(id => id !== personId && id !== person.id && hasRelative(id));
+  const children = person.children.filter(hasRelative);
 
   const isRoot = database?.rootId === personId;
   const generations = lineage ? lineage.path.length - 1 : 0;
   const relationship = isRoot ? 'Root Person (You)' : lineage ? getRelationshipLabel(generations) : null;
-  // Photo priority: Primary (user-selected) > Ancestry > WikiTree > LinkedIn > Wiki > FamilySearch
-  // Add cache-busting timestamp to force refresh after changing photos
-  const cacheBuster = photoVersion > 0 ? photoVersion : undefined;
-  // Photo priority: Primary > Ancestry > WikiTree > LinkedIn > Wiki
-  const photoUrl = photoStatus.primary
-    ? api.getPhotoUrl(personId!, cacheBuster)
-    : photoStatus.ancestry
-      ? api.getAncestryPhotoUrl(personId!, cacheBuster)
-      : photoStatus.wikitree
-        ? api.getWikiTreePhotoUrl(personId!, cacheBuster)
-        : photoStatus.linkedin
-          ? api.getLinkedInPhotoUrl(personId!, cacheBuster)
-          : photoStatus.wiki
-            ? api.getWikiPhotoUrl(personId!, cacheBuster)
-            : null;
+  const cacheBuster = photoVersion || undefined;
+  const photoUrl = photoStatus.primary ? api.getPhotoUrl(personId, cacheBuster) : null;
 
   // Get primary description from augmentation
   const wikiDescription = augmentation?.descriptions?.find(d => d.source === 'wikipedia')?.text;
@@ -810,7 +639,7 @@ export function PersonDetail() {
                   {person.gender === 'male' ? 'M' : 'F'}
                 </span>
               )}
-              <FavoriteButton dbId={dbId!} personId={personId!} personName={person.name} />
+              <FavoriteButton dbId={dbId} personId={personId} personName={person.name} />
             </div>
 
             {/* Lifespan */}
@@ -963,7 +792,7 @@ export function PersonDetail() {
             </div>
 
             {/* Cause of death + story */}
-            {!person.living && <CauseOfDeathSection personId={personId!} />}
+            {!person.living && <CauseOfDeathSection personId={personId} />}
 
             {/* Burial */}
             {(person.burial?.date || person.burial?.place) && (
@@ -982,11 +811,14 @@ export function PersonDetail() {
             )}
           </div>
 
+          {family.relativesUnavailable && (
+            <p role="status" className="mt-3 text-xs text-app-text-muted">Family members are temporarily unavailable.</p>
+          )}
           {/* Family - Parents/Spouses/Children as compact cards */}
           <div className="mt-3 pt-3 border-t border-app-border/50 grid grid-cols-1 md:grid-cols-3 gap-3">
             {/* Parents */}
             <div className="flex flex-wrap items-start gap-2 md:flex-col md:items-start md:gap-2 md:bg-app-bg/30 md:border md:border-app-border/50 md:rounded-lg md:p-2">
-              <div className="flex items-center justify-between gap-2 text-xs text-app-text-muted w-16 shrink-0 pt-2 md:w-full md:pt-0 md:pb-1 md:border-b md:border-app-border/40">
+              <div className="flex items-center justify-between gap-2 text-xs text-app-text-muted w-24 shrink-0 pt-2 md:w-full md:pt-0 md:pb-1 md:border-b md:border-app-border/40">
                 <div className="flex items-center gap-1">
                 <Users size={12} />
                 Parents
@@ -997,9 +829,8 @@ export function PersonDetail() {
                     className="text-[10px] text-app-accent hover:underline"
                     title="Add or link a parent"
                     onClick={() => {
-                      const knownGenders = person.parents
-                        .filter((id): id is string => id != null)
-                        .map(id => parentData[id]?.gender)
+                      const knownGenders = parents
+                        .map(id => relatives[id].gender)
                         .filter((g): g is 'male' | 'female' => g === 'male' || g === 'female');
                       const nextRole: RelationshipType =
                         knownGenders.includes('male') ? 'mother' : 'father';
@@ -1010,16 +841,14 @@ export function PersonDetail() {
                   </button>
                 )}
               </div>
-              {person.parents.some(id => id != null) ? (
+              {parents.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5 flex-1">
-                  {person.parents.map((parentId, idx) => parentId ? (
+                  {person.parents.map((parentId, idx) => parentId && hasRelative(parentId) ? (
                     <FamilyMemberCard
                       key={parentId}
-                      id={parentId}
-                      person={parentData[parentId]}
-                      dbId={dbId!}
-                      hasPhoto={familyPhotos[parentId] ?? false}
-                      gender={parentData[parentId]?.gender === 'male' ? 'male' : parentData[parentId]?.gender === 'female' ? 'female' : (idx === 0 ? 'male' : 'female')}
+                      person={relatives[parentId]}
+                      dbId={dbId}
+                      gender={idx === 0 ? 'male' : 'female'}
                     />
                   ) : null)}
                 </div>
@@ -1030,10 +859,10 @@ export function PersonDetail() {
 
             {/* Spouses - filter out self */}
             <div className="flex flex-wrap items-start gap-2 md:flex-col md:items-start md:gap-2 md:bg-app-bg/30 md:border md:border-app-border/50 md:rounded-lg md:p-2">
-              <div className="flex items-center justify-between gap-2 text-xs text-app-text-muted w-16 shrink-0 pt-2 md:w-full md:pt-0 md:pb-1 md:border-b md:border-app-border/40">
+              <div className="flex items-center justify-between gap-2 text-xs text-app-text-muted w-24 shrink-0 pt-2 md:w-full md:pt-0 md:pb-1 md:border-b md:border-app-border/40">
                 <div className="flex items-center gap-1">
                 <Heart size={12} />
-                Spouse{person.spouses?.filter(id => id !== personId).length && person.spouses.filter(id => id !== personId).length > 1 ? 's' : ''}
+                Spouse{spouses.length > 1 ? 's' : ''}
                 </div>
                 <button
                   type="button"
@@ -1044,15 +873,13 @@ export function PersonDetail() {
                   + Add
                 </button>
               </div>
-              {person.spouses && person.spouses.filter(id => id !== personId).length > 0 ? (
+              {spouses.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5 flex-1">
-                  {person.spouses.filter(id => id !== personId).map((spouseId) => (
+                  {spouses.map((spouseId) => (
                     <FamilyMemberCard
                       key={spouseId}
-                      id={spouseId}
-                      person={spouseData[spouseId]}
-                      dbId={dbId!}
-                      hasPhoto={familyPhotos[spouseId] ?? false}
+                      person={relatives[spouseId]}
+                      dbId={dbId}
                     />
                   ))}
                 </div>
@@ -1063,7 +890,7 @@ export function PersonDetail() {
 
             {/* Children */}
             <div className="flex flex-wrap items-start gap-2 md:flex-col md:items-start md:gap-2 md:bg-app-bg/30 md:border md:border-app-border/50 md:rounded-lg md:p-2">
-              <div className="flex items-center justify-between gap-2 text-xs text-app-text-muted w-16 shrink-0 pt-2 md:w-full md:pt-0 md:pb-1 md:border-b md:border-app-border/40">
+              <div className="flex items-center justify-between gap-2 text-xs text-app-text-muted w-24 shrink-0 pt-2 md:w-full md:pt-0 md:pb-1 md:border-b md:border-app-border/40">
                 <div className="flex items-center gap-1">
                 <Users size={12} />
                 Children
@@ -1077,15 +904,13 @@ export function PersonDetail() {
                   + Add
                 </button>
               </div>
-              {person.children.length > 0 ? (
+              {children.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5 flex-1">
-                  {person.children.map((childId) => (
+                  {children.map((childId) => (
                     <FamilyMemberCard
                       key={childId}
-                      id={childId}
-                      person={childData[childId]}
-                      dbId={dbId!}
-                      hasPhoto={familyPhotos[childId] ?? false}
+                      person={relatives[childId]}
+                      dbId={dbId}
                     />
                   ))}
                 </div>
@@ -1236,20 +1061,20 @@ export function PersonDetail() {
           </div>
 
           {/* Audit Issues */}
-          <PersonAuditIssues dbId={dbId!} personId={personId!} />
+          <PersonAuditIssues dbId={dbId} personId={personId} />
 
           {/* Provider Data Table */}
           <ProviderDataTable
-            dbId={dbId!}
-            personId={personId!}
+            dbId={dbId}
+            personId={personId}
             localData={{
               name: getPersonOverride('display_name')?.overrideValue ?? person.name,
               birthDate: buildVitalEventOverrides('birth').date?.value ?? person.birth?.date ?? undefined,
               birthPlace: buildVitalEventOverrides('birth').place?.value ?? person.birth?.place ?? undefined,
               deathDate: buildVitalEventOverrides('death').date?.value ?? person.death?.date ?? undefined,
               deathPlace: buildVitalEventOverrides('death').place?.value ?? person.death?.place ?? undefined,
-              fatherName: person.parents[0] ? (parentData[person.parents[0]]?.name || person.parents[0]) : undefined,
-              motherName: person.parents[1] ? (parentData[person.parents[1]]?.name || person.parents[1]) : undefined,
+              fatherName: person.parents[0] ? (relatives[person.parents[0]]?.name || person.parents[0]) : undefined,
+              motherName: person.parents[1] ? (relatives[person.parents[1]]?.name || person.parents[1]) : undefined,
               bio: getPersonOverride('bio')?.overrideValue ?? person.bio ?? undefined,
               occupations: buildClaimsListItems('occupation').map(c => c.value),
               alternateNames: buildClaimsListItems('alias').map(c => c.value),
@@ -1257,12 +1082,12 @@ export function PersonDetail() {
             }}
             externalId={externalIdentities.find(i => i.source === 'familysearch')?.externalId || person?.externalId}
             augmentation={augmentation}
-            hasPhoto={photoStatus.primary ?? false}
-            hasFsPhoto={photoStatus.fs ?? false}
-            hasWikiPhoto={photoStatus.wiki ?? false}
-            hasAncestryPhoto={photoStatus.ancestry ?? false}
-            hasWikiTreePhoto={photoStatus.wikitree ?? false}
-            hasLinkedInPhoto={photoStatus.linkedin ?? false}
+            hasPhoto={photoStatus.primary}
+            hasFsPhoto={photoStatus.familysearch}
+            hasWikiPhoto={photoStatus.wiki}
+            hasAncestryPhoto={photoStatus.ancestry}
+            hasWikiTreePhoto={photoStatus.wikitree}
+            hasLinkedInPhoto={photoStatus.linkedin}
             photoCacheBuster={cacheBuster}
             onSyncFromFamilySearch={handleSyncFromFamilySearch}
             onScrapePhoto={handleScrape}
@@ -1312,11 +1137,7 @@ export function PersonDetail() {
           dbId={dbId}
           personId={personId}
           onClose={() => setShowUploadDialog(false)}
-          onPhotoSynced={() => {
-            // Photo was uploaded and synced to local cache - update UI without re-downloading
-            setPhotoStatus(prev => ({ ...prev, fs: true }));
-            setPhotoVersion(Date.now()); // Bust browser cache to show the photo
-          }}
+          onPhotoSynced={refreshPhotoState}
         />
       )}
 
@@ -1340,13 +1161,13 @@ export function PersonDetail() {
       {/* Relationship linking modal */}
       <RelationshipModal
         open={relationshipModalType !== null}
-        dbId={dbId!}
-        personId={personId!}
+        dbId={dbId}
+        personId={personId}
         initialType={relationshipModalType ?? undefined}
         onClose={() => setRelationshipModalType(null)}
         onLinked={async () => {
           try {
-            await reloadPerson();
+            await reload();
             toast.success('Relationship linked');
           } catch (error) {
             toast.error('Failed to refresh person after linking relationship');

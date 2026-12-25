@@ -7,7 +7,6 @@ import { databaseService } from './database.service.js';
  */
 
 import * as fs from 'fs';
-import * as path from 'path';
 import {
   BUILT_IN_PROVIDERS,
   type IntegritySummary,
@@ -19,7 +18,8 @@ import {
 } from '@fsf/shared';
 import { postgresService } from '../db/postgres.service.js';
 import { logger } from '../lib/logger.js';
-import { PROVIDER_CACHE_DIR } from '../utils/paths.js';
+import { resolveProviderCacheFile } from '../utils/providerCache.js';
+import { InvalidPathError } from '../utils/paths.js';
 
 const ALL_PROVIDERS = BUILT_IN_PROVIDERS;
 
@@ -297,7 +297,13 @@ async function getStaleProviderData(dbId: string, days = 30): Promise<StaleRecor
   const stale: StaleRecord[] = [];
 
   for (const row of rows) {
-    const cachePath = path.join(PROVIDER_CACHE_DIR, row.source, `${row.external_id}.json`);
+    let cachePath: string;
+    try {
+      cachePath = resolveProviderCacheFile(row.source, row.external_id);
+    } catch (error) {
+      if (!(error instanceof InvalidPathError)) throw error;
+      continue;
+    }
     if (!fs.existsSync(cachePath)) continue;
 
     const raw = fs.readFileSync(cachePath, 'utf-8');

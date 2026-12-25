@@ -45,7 +45,7 @@ const mocks = vi.hoisted(() => ({
   ensureDir: vi.fn(),
 }));
 
-vi.mock('fs', () => ({ default: mocks.fs }));
+vi.mock('fs', () => ({ default: { ...mocks.fs, mkdirSync: vi.fn() } }));
 
 vi.mock('../../../server/src/services/browser.service.js', () => ({
   browserService: mocks.browserService,
@@ -88,7 +88,8 @@ vi.mock('../../../server/src/utils/applyOverrides.js', () => ({
   applyLocalOverrides: vi.fn(),
 }));
 
-vi.mock('../../../server/src/utils/paths.js', () => ({
+vi.mock('../../../server/src/utils/paths.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../server/src/utils/paths.js')>(),
   PHOTOS_DIR: '/tmp/sparsetree-test-photos',
   PROVIDER_CACHE_DIR: '/tmp/sparsetree-test-provider-cache',
   hasLocalPhoto: mocks.hasLocalPhoto,
@@ -99,7 +100,8 @@ vi.mock('../../../server/src/utils/downloadImage.js', () => ({
   downloadImage: mocks.downloadImage,
 }));
 
-vi.mock('../../../server/src/utils/providerCache.js', () => ({
+vi.mock('../../../server/src/utils/providerCache.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../server/src/utils/providerCache.js')>(),
   getPhotoSuffix: vi.fn(() => '-ancestry'),
   getCachedProviderData: mocks.getCachedProviderData,
 }));

@@ -28,6 +28,8 @@
 
 ## Added
 
+- Guided verification queue for recording person and parent-link decisions in PostgreSQL, with progress by generation and automatic resume.
+
 - Cause of Death: capture, search, and "unusual death" classification for ancestors. New `/deaths` page lists everyone with a recorded cause; inline editor on the person page edits cause + circumstance (writes through `local_override` so edits survive provider resyncs); manual "Mark unusual" toggle plus auto-classification against a seeded keyword list (drowned, slain, devoured, struck by lightning, etc., editable via `/api/deaths/keywords`). Sparse Tree page gains a `?source=unusual-deaths` toggle that renders a tree seeded from unusual-death ancestors instead of favorites — your "unusual cause of death tree."
 - On This Day: dashboard section showing ancestors with birth/death anniversaries on today's date
 - Tree auditor agent: BFS-walks family tree validating data integrity (impossible dates, parent age conflicts, placeholder names, unlinked providers)
@@ -40,8 +42,7 @@
 
 ## Changed
 
-- **[issue-290] Provider comparison highlights added detail** in blue for compatible names, dates, and places, with a Use action and separate conflict counts.
-
+- Person pages load family members and photo availability in a single request and refresh them after relationship and photo changes.
 - Update Yargs to 18.2.1, Vite to 8.4.2, and Lucide React to 1.89.0.
 - Update Vite to 8.3.8 and Lucide React to 1.72.0 for current build fixes and icons.
 
@@ -98,11 +99,14 @@
 - Search results now keep their alphabetical ordering. The batch person-loader (`getPersonsBatch`) re-orders rows back to the requested order, fixing a regression where SQLite's `WHERE person_id IN (...)` returned rows in table order and silently discarded the search query's `ORDER BY display_name` (so the default, unsorted search view appeared randomly ordered).
 - Platform comparison now treats equivalent place spellings as matches: "Dallas, Texas, USA" vs "Dallas, Texas, United States" (and U.S.A. / United States of America / state abbreviations like TX vs Texas, UK vs United Kingdom, etc.) — no longer flagged as `different`. Place containment is now suffix-based, so "Texas" no longer falsely matches "Texarkana"
 - Platform comparison now treats equivalent date formats as matches (e.g., "1979-07-31" vs "31 JUL 1979")
+- **[issue-290] Provider comparison highlights added detail** in blue for compatible names, dates, and places, with a Use action and separate conflict counts.
 - `isLegacyFormat` augmentation type guard no longer crashes on string/null input
 - DELETE database route no longer sends success response on error (headers-already-sent crash)
 - **[issue-281] Day-first dates keep the real year** — Lifespans now use the year from dates such as "3 May 1979" instead of the day, and `npx tsx scripts/rebuild.ts --all` corrects the stored date years.
 
 ## Security
+
+- **[issue-284] Data file path containment** — Favorites, database, photo, and provider-cache operations keep IDs within their intended data directories. The API returns HTTP 400 for invalid file identifiers.
 
 - Updated workspace dependencies (`@types/react`, `lucide-react`, `tsx`, `vite`) and added a scoped `pm2` `semver` override (`^7.8.6`) to resolve GHSA-rfgr-cjwv-66j6 (CVE-2026-137201), bringing `npm audit` to zero vulnerabilities.
 
@@ -114,6 +118,8 @@
 - SSRF guard on browser navigation: `browserService.navigateTo()` (and the `POST /api/browser/navigate` route) now reject any URL outside an allowlist of genealogy domains (`familysearch.org`, `ancestry.com`, `wikitree.com`, `23andme.com`, `wikipedia.org`, `wikimedia.org`, `linkedin.com`, `findagrave.com`, `geni.com` and their subdomains). Previously the authenticated CDP browser could be driven to arbitrary request-supplied URLs (cloud metadata endpoints, internal services). The guard validates the request-supplied URL; it intentionally does not chase redirect hops, since allowlisted genealogy sites legitimately redirect off-domain during auth (e.g. FamilySearch → Google SSO) — acceptable for a single-user private-network deployment. Allowlist + `isAllowedNavigationUrl()` live in `server/src/utils/validation.ts` with unit coverage in `tests/unit/utils/validation.spec.ts`.
 
 ## Removed
+
+- Removed the legacy per-person favorites API and unused PostgreSQL-era client and server code. The global favorites list still shows saved legacy records.
 
 - Remove the unused MSW development dependency and its transitive packages.
 

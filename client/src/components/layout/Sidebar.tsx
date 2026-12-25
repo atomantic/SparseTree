@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Home, Download, Bot, GitBranch, Search, Route, ChevronLeft, ChevronRight, ChevronDown, X, Menu, Database, Star, Network, Sun, Moon, Monitor, FileBarChart, LayoutDashboard, ShieldCheck, RefreshCw, Scan, Skull } from 'lucide-react';
+import { Home, Download, Bot, GitBranch, Search, Route, ChevronLeft, ChevronRight, ChevronDown, X, Menu, Database, Star, Network, Sun, Moon, Monitor, FileBarChart, LayoutDashboard, ShieldCheck, RefreshCw, Scan, Skull, ClipboardCheck } from 'lucide-react';
 import { useSidebar } from '../../context/SidebarContext';
 import { useTheme } from '../../context/ThemeContext';
 import { api } from '../../services/api';
@@ -37,6 +37,7 @@ const getDatabaseSubPages = (dbId: string, rootId: string): NavItem[] => [
   { path: `/favorites/sparse-tree/${dbId}`, label: 'Sparse Tree', icon: <Network size={18} /> },
   { path: `/db/${dbId}/favorites`, label: 'Favorites', icon: <Star size={18} /> },
   { path: `/db/${dbId}/integrity`, label: 'Data Integrity', icon: <ShieldCheck size={18} /> },
+  { path: `/verify/${dbId}`, label: 'Verification Queue', icon: <ClipboardCheck size={18} /> },
   { path: `/db/${dbId}/audit`, label: 'Tree Auditor', icon: <Scan size={18} /> },
   { path: `/db/${dbId}/ancestry-update`, label: 'Ancestry Update', icon: <RefreshCw size={18} /> },
 ];
@@ -251,6 +252,8 @@ export function Sidebar() {
 }
 
 function extractDbIdFromPath(pathname: string): string | null {
+  const verification = /^\/verify\/([^/]+)/.exec(pathname);
+  if (verification) return verification[1];
   // Match patterns like /tree/db-XXX, /search/db-XXX, /path/db-XXX, /person/db-XXX/YYY, /favorites/sparse-tree/db-XXX, /db/db-XXX/favorites
   const patterns = [
     /^\/tree\/(db-[^/]+)/,

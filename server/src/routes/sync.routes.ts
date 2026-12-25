@@ -4,8 +4,14 @@ import { familySearchUploadService } from '../services/familysearch-upload.servi
 import { ancestryUploadService } from '../services/ancestry-upload.service';
 import { familySearchRefreshService } from '../services/familysearch-refresh.service';
 import { multiPlatformComparisonService } from '../services/multi-platform-comparison.service';
+import { InvalidPathError } from '../utils/paths.js';
 
 const router = Router();
+
+function syncError(error: Error): { error: string } {
+  if (error instanceof InvalidPathError) throw error;
+  return { error: error.message };
+}
 
 /**
  * Get full multi-platform comparison for a person
@@ -17,7 +23,7 @@ router.get('/:dbId/:personId/multi-platform-compare', async (req: Request<{ dbId
   const { dbId, personId } = req.params;
 
   const comparison = await multiPlatformComparisonService.compareAcrossPlatforms(dbId, personId)
-    .catch(err => ({ error: err.message }));
+    .catch(syncError);
 
   if ('error' in comparison) {
     res.status(500).json({ success: false, error: comparison.error });
@@ -45,7 +51,7 @@ router.post('/:dbId/:personId/refresh-provider/:provider', async (req: Request<{
     dbId,
     personId,
     provider as BuiltInProvider
-  ).catch(err => ({ error: err.message }));
+  ).catch(syncError);
 
   if (!result || 'error' in result) {
     res.status(500).json({ success: false, error: result && 'error' in result ? result.error : 'No data returned from provider' });
@@ -62,7 +68,7 @@ router.get('/:dbId/:personId/compare-for-upload', async (req: Request<{ dbId: st
   const { dbId, personId } = req.params;
 
   const comparison = await familySearchUploadService.compareForUpload(dbId, personId)
-    .catch(err => ({ error: err.message }));
+    .catch(syncError);
 
   if ('error' in comparison) {
     res.status(500).json({ success: false, error: comparison.error });
@@ -84,7 +90,7 @@ router.post('/:dbId/:personId/refresh-from-familysearch', async (req: Request<{ 
   const result = await familySearchRefreshService.refreshPerson(dbId, personId)
     .catch(err => ({
       success: false,
-      error: err.message,
+      ...syncError(err),
     }));
 
   if (!result.success) {
@@ -111,7 +117,7 @@ router.post('/:dbId/:personId/upload-to-familysearch', async (req: Request<{ dbI
     .catch(err => ({
       success: false,
       uploaded: [],
-      errors: [{ field: '*', error: err.message }]
+      errors: [{ field: '*', ...syncError(err) }]
     }));
 
   res.json({ success: true, data: result });
@@ -124,7 +130,7 @@ router.get('/:dbId/:personId/compare-for-ancestry-upload', async (req: Request<{
   const { dbId, personId } = req.params;
 
   const comparison = await ancestryUploadService.compareForUpload(dbId, personId)
-    .catch(err => ({ error: err.message }));
+    .catch(syncError);
 
   if ('error' in comparison) {
     res.status(500).json({ success: false, error: comparison.error });
@@ -150,7 +156,7 @@ router.post('/:dbId/:personId/upload-to-ancestry', async (req: Request<{ dbId: s
     .catch(err => ({
       success: false,
       uploaded: [],
-      errors: [{ field: '*', error: err.message }]
+      errors: [{ field: '*', ...syncError(err) }]
     }));
 
   res.json({ success: true, data: result });

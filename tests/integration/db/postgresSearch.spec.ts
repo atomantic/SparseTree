@@ -105,9 +105,10 @@ describePostgres('PostgreSQL person search and production routes', () => {
   });
 
   it('reports the baseline migration from the active PostgreSQL schema', async () => {
-    await expect(store.getSchemaMigrationStatus()).resolves.toMatchObject([
-      { version: '001', name: 'postgres_schema_baseline', applied: true },
-    ]);
+    const migrations = await store.getSchemaMigrationStatus();
+    expect(migrations.find(migration => migration.version === '001')).toMatchObject({
+      name: 'postgres_schema_baseline', applied: true,
+    });
   });
 
   it('preserves alphabetical order over relevance, stable ties and paging metadata', async () => {

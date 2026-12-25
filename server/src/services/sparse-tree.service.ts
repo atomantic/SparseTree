@@ -1,12 +1,11 @@
 import fs from 'fs';
-import path from 'path';
 import type { SparseTreeNode, SparseTreeResult, FavoriteData, PersonAugmentation } from '@fsf/shared';
 import { databaseService } from './database.service.js';
 import { favoritesService } from './favorites.service.js';
 import { deathsService } from './deaths.service.js';
 import { postgresService } from '../db/postgres.service.js';
 import { idMappingService } from './id-mapping.service.js';
-import { AUGMENT_DIR, PHOTOS_DIR, findLocalPhoto, localPhotoRoute } from '../utils/paths.js';
+import { AUGMENT_DIR, PHOTOS_DIR, findLocalPhoto, localPhotoRoute, requireFileId, resolveInside } from '../utils/paths.js';
 import { batchFetchPersons } from '../utils/batchFetchPersons.js';
 
 // Path step with lineage information
@@ -80,7 +79,7 @@ function getPathLineage(path: PathStep[]): 'paternal' | 'maternal' | 'unknown' {
  * Get favorite data for a person
  */
 function getFavoriteData(personId: string): FavoriteData | null {
-  const filePath = path.join(AUGMENT_DIR, `${personId}.json`);
+  const filePath = resolveInside(AUGMENT_DIR, `${requireFileId(personId)}.json`);
   if (!fs.existsSync(filePath)) return null;
   let data: PersonAugmentation;
   try { data = JSON.parse(fs.readFileSync(filePath, 'utf-8')); } catch { return null; }

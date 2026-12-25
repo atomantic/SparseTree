@@ -4,14 +4,10 @@
  * File Size Guard
  *
  * Fails CI when any tracked god-file (or its successor) exceeds its line
- * limit. This is the regression alarm for the "Reverse god-file regression"
- * item in PLAN.md — once a file is split or shrunk, we lock in the win by
- * lowering its budget here.
+ * limit. Lower the budget here when a file is split or shrunk to catch regrowth.
  *
  * Add new entries to FILE_LIMITS as god-files are extracted into smaller
- * modules. The "limit" is intentionally a hair above the current line count
- * so an accidental ten-line drift trips the guard and forces a conversation
- * before it grows back into the four-figure range.
+ * modules. Keep limits close to the current line counts to catch unexpected growth.
  *
  * Usage:
  *   npx tsx scripts/check-file-sizes.ts          # fail on any over-limit file
@@ -46,8 +42,8 @@ export interface FileLimitResult {
 export const FILE_LIMITS: readonly FileLimit[] = [
   {
     path: 'client/src/components/person/PersonDetail.tsx',
-    limit: 1400,
-    note: 'extract usePersonData / usePersonOverrides hooks + sub-components',
+    limit: 1200,
+    note: 'extract usePersonOverrides and family card components',
   },
   {
     path: 'client/src/components/person/ProviderDataTable.tsx',
@@ -56,9 +52,10 @@ export const FILE_LIMITS: readonly FileLimit[] = [
   },
   {
     path: 'server/src/services/database.service.ts',
-    limit: 1650,
+    limit: 177,
     note: 'split along entity lines (person, edges, events, overrides)',
   },
+  { path: 'server/src/services/postgres-database.ts', limit: 461 },
   {
     path: 'server/src/services/auditor-agent.service.ts',
     limit: 210,
@@ -73,8 +70,7 @@ export const FILE_LIMITS: readonly FileLimit[] = [
   },
   {
     path: 'client/src/services/api.ts',
-    limit: 1290,
-    note: 'collapse per-platform link/photo helpers into generics',
+    limit: 980,
   },
   {
     path: 'client/src/components/ancestry-tree/views/VerticalFamilyView.tsx',
@@ -82,11 +78,11 @@ export const FILE_LIMITS: readonly FileLimit[] = [
   },
   {
     path: 'server/src/services/favorites.service.ts',
-    limit: 920,
+    limit: 470,
   },
   {
     path: 'server/src/routes/person.routes.ts',
-    limit: 1150,
+    limit: 1088,
     note: 'standardize on asyncHandler, drop ad-hoc .catch(next)',
   },
 ];

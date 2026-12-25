@@ -2,7 +2,6 @@ import { searchService as defaultSearchService } from '../services/search.servic
 import { databaseService as defaultDatabaseService } from '../services/database.service.js';
 import { Router, type Response } from 'express';
 import fs from 'fs';
-import path from 'path';
 import { relationshipService as defaultRelationshipService } from '../services/relationship.service.js';
 import { personService as defaultPersonService } from '../services/person.service.js';
 import { idMappingService as defaultIdMappingService } from '../services/id-mapping.service.js';
@@ -11,12 +10,13 @@ import { familySearchRefreshService as defaultFamilySearchRefreshService } from 
 import { augmentationService as defaultAugmentationService } from '../services/augmentation.service.js';
 import { postgresService as defaultPostgresService } from '../db/postgres.service.js';
 import { logger } from '../lib/logger.js';
-import { BUILT_IN_PROVIDERS, type BuiltInProvider } from '@fsf/shared';
-import { PHOTOS_DIR } from '../utils/paths.js';
+import { BUILT_IN_PROVIDERS, type BuiltInProvider, type PersonFamily } from '@fsf/shared';
+import { findLocalPhoto, hasLocalPhoto, InvalidPathError, PHOTOS_DIR, requireFileId, resolveInside, type PhotoSource } from '../utils/paths.js';
 import { resolveCanonicalOrFail as resolveCanonicalWithService } from '../utils/resolveCanonical.js';
 import { isCanonicalId } from '../utils/validation.js';
 import { getPhotoSuffix, getCachedProviderData } from '../utils/providerCache.js';
 
+const BROWSER_PHOTO_SOURCES = ['generic', 'familysearch', 'wiki', 'ancestry', 'wikitree', 'linkedin'] as const;
 const VALID_RELATIONSHIP_TYPES = ['father', 'mother', 'spouse', 'child'] as const;
 
 export interface PersonRouteServices {
@@ -107,6 +107,49 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
     res.json({ success: true, data });
   });
 
+  // GET /api/persons/:dbId/:personId/family - Get person, relatives and local photo availability
+  personRoutes.get('/:dbId/:personId/family', async (req, res) => {
+    const { dbId, personId } = req.params;
+    const person = await personService.getPerson(dbId, personId);
+    if (!person) return res.status(404).json({ success: false, error: 'Person not found' });
+
+    const ids = [...new Set([...person.parents, ...(person.spouses ?? []), ...person.children]
+      .filter((id): id is string => Boolean(id)))];
+    const relatives = await databaseService.getPersonsBatch(ids, dbId).catch((error: unknown) => {
+      logger.warn('person', `Could not load family members: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    });
+    // Photo URLs use the route ID, which can differ from the returned canonical ID.
+    const photoExists = (id: string, check: () => boolean) => {
+      if (!/^[\w:-]+$/.test(id)) return false;
+      try {
+        return check();
+      } catch (error) {
+        if (error instanceof InvalidPathError) return false;
+        throw error;
+      }
+    };
+    const hasPersonPhoto = (source: PhotoSource) => photoExists(personId, () => hasLocalPhoto(personId, source));
+    const familysearch = hasPersonPhoto('familysearch');
+    const wiki = hasPersonPhoto('wiki');
+    const ancestry = hasPersonPhoto('ancestry');
+    const wikitree = hasPersonPhoto('wikitree');
+    const linkedin = hasPersonPhoto('linkedin');
+    const data: PersonFamily = {
+      person,
+      relatives: Object.fromEntries((relatives ?? []).map(relative => {
+        const hasPhoto = photoExists(relative.id, () => Boolean(findLocalPhoto(relative.id, BROWSER_PHOTO_SOURCES)));
+        return [relative.id, { ...relative, hasPhoto }];
+      })),
+      photos: {
+        primary: familysearch || wiki || ancestry || wikitree || linkedin || hasPersonPhoto('generic'),
+        familysearch, wiki, ancestry, wikitree, linkedin,
+      },
+      ...(relatives === null && { relativesUnavailable: true }),
+    };
+    res.json({ success: true, data });
+  });
+
   // GET /api/persons/:dbId/:personId - Get single person
   personRoutes.get('/:dbId/:personId', async (req, res) => {
     // Services handle ID resolution internally (accepts both canonical ULID and external IDs)
@@ -164,6 +207,11 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
         error: 'Missing required fields: source, externalId'
       });
     }
+
+    if (typeof externalId !== 'string' || externalId.includes('..')) {
+      throw new InvalidPathError('Invalid external ID');
+    }
+    requireFileId(externalId);
 
     const canonical = await resolveCanonicalOrFail(req.params.personId, res);
     if (!canonical) return;
@@ -438,10 +486,12 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
     const canonical = await resolveCanonicalOrFail(personId, res);
     if (!canonical) return;
 
+    requireFileId(canonical);
+
     // Find the provider photo
     const suffix = getPhotoSuffix(provider as BuiltInProvider);
-    const jpgPath = path.join(PHOTOS_DIR, `${canonical}${suffix}.jpg`);
-    const pngPath = path.join(PHOTOS_DIR, `${canonical}${suffix}.png`);
+    const jpgPath = resolveInside(PHOTOS_DIR, `${canonical}${suffix}.jpg`);
+    const pngPath = resolveInside(PHOTOS_DIR, `${canonical}${suffix}.png`);
     const sourcePath = fs.existsSync(jpgPath) ? jpgPath : fs.existsSync(pngPath) ? pngPath : null;
 
     if (!sourcePath) {
@@ -453,7 +503,7 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
 
     // Determine extension and destination path (primary photo has no suffix)
     const ext = sourcePath.endsWith('.png') ? 'png' : 'jpg';
-    const destPath = path.join(PHOTOS_DIR, `${canonical}.${ext}`);
+    const destPath = resolveInside(PHOTOS_DIR, `${canonical}.${ext}`);
 
     // Copy the provider photo to the primary location
     fs.copyFileSync(sourcePath, destPath);

@@ -72,8 +72,25 @@ export function createJsonDatabase(
     getDatabaseInfo,
     getDatabase,
     getPerson,
-    async getPersonsBatch(ids: string[]): Promise<PersonWithId[]> {
+    async getPersonsBatch(ids: string[], dbId?: string): Promise<PersonWithId[]> {
       if (!ids.length) return [];
+      if (dbId !== undefined) {
+        const db = await getDatabase(dbId);
+        const unresolved = new Set(ids.filter(id => !Object.hasOwn(db, id)));
+        const canonicalKeys = new Map<string, string>();
+        if (unresolved.size) {
+          for (const key in db) {
+            if (!Object.hasOwn(db, key)) continue;
+            const { canonicalId } = db[key];
+            if (canonicalId && unresolved.delete(canonicalId)) canonicalKeys.set(canonicalId, key);
+            if (!unresolved.size) break;
+          }
+        }
+        return ids.flatMap(id => {
+          const key = Object.hasOwn(db, id) ? id : canonicalKeys.get(id) ?? aliases.get(id);
+          return key && Object.hasOwn(db, key) ? [{ ...db[key], id }] : [];
+        });
+      }
       const requested = new Set(ids);
       const found = new Map<string, PersonWithId>();
       for (const file of files()) {

@@ -13,6 +13,7 @@ import { ancestryHintsRouter } from './routes/ancestry-hints.routes.js';
 import { ancestryTreeRouter } from './routes/ancestry-tree.routes.js';
 import { ancestryUpdateRouter } from './routes/ancestry-update.routes.js';
 import { auditorRouter } from './routes/auditor.routes.js';
+import { verificationRouter } from './routes/verification.routes.js';
 import { augmentationRouter } from './routes/augmentation.routes.js';
 import { browserRouter } from './routes/browser.routes.js';
 import { databaseRoutes } from './routes/database.routes.js';
@@ -95,6 +96,7 @@ export const createApp = ({
   app.use('/api/ancestry-update', ancestryUpdateRouter);
   app.use('/api/map', mapRouter);
   app.use('/api/audit', auditorRouter);
+  app.use('/api/verify', verificationRouter);
   app.use('/api/deaths', deathsRouter);
 
   app.get('/api/health', (_req, res) => {

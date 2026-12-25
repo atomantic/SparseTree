@@ -1,10 +1,9 @@
 import { databaseService } from './database.service.js';
 import fs from 'fs';
-import path from 'path';
 import type { PersonAugmentation, PlatformType, PersonPhoto, PersonDescription, PlatformReference } from '@fsf/shared';
 import { idMappingService } from './id-mapping.service.js';
 import { sanitizePersonId } from '../utils/validation.js';
-import { AUGMENT_DIR } from '../utils/paths.js';
+import { AUGMENT_DIR, resolveInside } from '../utils/paths.js';
 import { postgresService, type createPostgresService } from '../db/postgres.service.js';
 
 // Legacy interface for migration
@@ -121,7 +120,7 @@ export function createAugmentationService(
   };
   const saveFile = (data: PersonAugmentation): void => {
     fs.mkdirSync(directory, { recursive: true });
-    fs.writeFileSync(path.join(directory, `${sanitizePersonId(data.id)}.json`), JSON.stringify(data, null, 2));
+    fs.writeFileSync(resolveInside(directory, `${sanitizePersonId(data.id)}.json`), JSON.stringify(data, null, 2));
   };
   const empty = (id: string): PersonAugmentation => ({
     id, platforms: [], photos: [], descriptions: [], updatedAt: new Date().toISOString(),
@@ -146,7 +145,7 @@ export function createAugmentationService(
     async getFileAugmentation(personId: string): Promise<PersonAugmentation | null> {
       const safeId = sanitizePersonId(personId);
       // Try direct lookup first
-      let filePath = path.join(directory, `${safeId}.json`);
+      let filePath = resolveInside(directory, `${safeId}.json`);
 
       if (!fs.existsSync(filePath) && await isEnabled()) {
         // If personId looks like a canonical ULID, try to find the FamilySearch ID
@@ -156,7 +155,7 @@ export function createAugmentationService(
           const externalId = identity?.external_id;
           if (externalId) {
             const safeExtId = sanitizePersonId(externalId);
-            filePath = path.join(directory, `${safeExtId}.json`);
+            filePath = resolveInside(directory, `${safeExtId}.json`);
           }
         } else {
           // Maybe it's a FamilySearch ID, try to find canonical and then back to FS ID
@@ -164,13 +163,11 @@ export function createAugmentationService(
           const canonicalId = await resolveCanonical(safeId);
           if (canonicalId && canonicalId !== safeId) {
             const safeCanonId = sanitizePersonId(canonicalId);
-            filePath = path.join(directory, `${safeCanonId}.json`);
+            filePath = resolveInside(directory, `${safeCanonId}.json`);
           }
         }
       }
 
-      const resolvedPath = path.resolve(filePath);
-      if (!resolvedPath.startsWith(directory + path.sep)) return null;
       if (!fs.existsSync(filePath)) return null;
 
       let data;
