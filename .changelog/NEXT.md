@@ -70,6 +70,9 @@
 
 ## Fixed
 
+- Provider badges and comparison labels now use consistent colors across the app, with higher-contrast text in the light theme.
+- The tree auditor now checks mismatched provider names, missing local parents, and likely duplicates that share a close relative. Stale provider records are listed in the Integrity page.
+
 - **[issue-288] Google sign-in stays selected when a provider password is updated** — Saving a new provider password keeps the previously chosen Google sign-in method instead of falling back to password login.
 - **[issue-286] Opening a large tree loads personal edits in one step** — person lists, search, and exports apply local edits for the whole page or tree at once instead of one database lookup per person.
 - **[issue-285] Missing people and failed actions no longer leave the API hanging** — unknown-person tree requests return 404, and a failed request returns a single error instead of a false success.
@@ -100,6 +103,8 @@
 
 ## Security
 
+- **[issue-284] Data file path containment** — Favorites, database, photo, and provider-cache operations keep IDs within their intended data directories. The API returns HTTP 400 for invalid file identifiers.
+
 - Updated workspace dependencies (`@types/react`, `lucide-react`, `tsx`, `vite`) and added a scoped `pm2` `semver` override (`^7.8.6`) to resolve GHSA-rfgr-cjwv-66j6 (CVE-2026-137201), bringing `npm audit` to zero vulnerabilities.
 
 - **[issue-170] FamilySearch transport hardening** — Replaced the deprecated SDK/request chain with bounded native-fetch reads, isolated bearer tokens, and a fixed production API origin; retained the patched Socket.IO client required by AI Toolkit and added a production dependency audit gate.
@@ -111,6 +116,8 @@
 
 ## Removed
 
+- Removed the legacy per-person favorites API and unused PostgreSQL-era client and server code. The global favorites list still shows saved legacy records.
+
 - Remove the unused MSW development dependency and its transitive packages.
 
 - Removed the unused Zustand client dependency and its lockfile entries.
@@ -120,3 +127,4 @@
 - Dead `searchService.quickSearch` and `searchService.searchGlobal` methods — uncalled anywhere (the live quick-search route has its own inline SQL) and the last remaining N+1 person-load loops in the search service
 - Dead `/socket.io` Vite proxy config
 - Removed `lodash.sample` and its declaration file, replacing it with a typed random-element helper for graph path selection.
+- Removed the legacy provider sync API, including single-person imports and batch sync that could overwrite local tree data.

@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import type { SparseTreeSource } from '@fsf/shared';
 import { favoritesService as defaultFavoritesService, PRESET_TAGS } from '../services/favorites.service.js';
 import { sparseTreeService as defaultSparseTreeService } from '../services/sparse-tree.service.js';
+import { InvalidPathError } from '../utils/paths.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
 function resolveSparseSource(req: Request): SparseTreeSource {
@@ -54,6 +55,7 @@ export const createFavoritesRouter = (services: FavoritesRouterServices = {}) =>
     const { dbId } = req.params;
 
     const favorites = await favoritesService.getFavoritesInDatabase(dbId).catch(err => {
+      if (err instanceof InvalidPathError) throw err;
       res.status(404).json({ success: false, error: err.message });
       return null;
     });
@@ -66,6 +68,7 @@ export const createFavoritesRouter = (services: FavoritesRouterServices = {}) =>
   // Get sparse tree for a database (legacy location)
   router.get('/sparse-tree/:dbId', async (req: Request<{ dbId: string }>, res: Response) => {
     const result = await fetchSparseTree(req.params.dbId, resolveSparseSource(req), sparseTreeService).catch(err => {
+      if (err instanceof InvalidPathError) throw err;
       res.status(500).json({ success: false, error: err.message });
       return null;
     });
@@ -96,6 +99,7 @@ export const createFavoritesRouter = (services: FavoritesRouterServices = {}) =>
   // Get sparse tree for a database (new location under db-scoped)
   router.get('/db/:dbId/sparse-tree', async (req: Request<{ dbId: string }>, res: Response) => {
     const result = await fetchSparseTree(req.params.dbId, resolveSparseSource(req), sparseTreeService).catch(err => {
+      if (err instanceof InvalidPathError) throw err;
       res.status(500).json({ success: false, error: err.message });
       return null;
     });
@@ -170,70 +174,6 @@ export const createFavoritesRouter = (services: FavoritesRouterServices = {}) =>
 
     res.json({ success: true, data: { removed: true } });
   }));
-
-  // ============ LEGACY PERSON-LEVEL ENDPOINTS (without db context) ============
-
-  // Get favorite status for a person (legacy - global)
-  // Accepts both ULID and FamilySearch ID
-  router.get('/:personId', async (req: Request<{ personId: string }>, res: Response) => {
-    const { personId } = req.params;
-    const favorite = await favoritesService.getFavorite(personId);
-
-    res.json({ success: true, data: favorite });
-  });
-
-  // Mark a person as favorite (legacy - global)
-  // Accepts both ULID and FamilySearch ID
-  router.post('/:personId', async (req: Request<{ personId: string }>, res: Response) => {
-    const { personId } = req.params;
-    const whyInteresting = requireWhyInteresting(req, res);
-    if (!whyInteresting) return;
-    const { tags } = req.body;
-
-    const data = await favoritesService.setFavorite(
-      personId,
-      whyInteresting,
-      Array.isArray(tags) ? tags : []
-    );
-
-    res.json({ success: true, data });
-  });
-
-  // Update favorite details (legacy - global)
-  // Accepts both ULID and FamilySearch ID
-  router.put('/:personId', async (req: Request<{ personId: string }>, res: Response) => {
-    const { personId } = req.params;
-    const whyInteresting = requireWhyInteresting(req, res);
-    if (!whyInteresting) return;
-    const { tags } = req.body;
-
-    const data = await favoritesService.updateFavorite(
-      personId,
-      whyInteresting,
-      Array.isArray(tags) ? tags : []
-    );
-
-    if (!data) {
-      res.status(404).json({ success: false, error: 'Person is not a favorite' });
-      return;
-    }
-
-    res.json({ success: true, data });
-  });
-
-  // Remove from favorites (legacy - global)
-  // Accepts both ULID and FamilySearch ID
-  router.delete('/:personId', async (req: Request<{ personId: string }>, res: Response) => {
-    const { personId } = req.params;
-    const data = await favoritesService.removeFavorite(personId);
-
-    if (!data) {
-      res.status(404).json({ success: false, error: 'Person is not a favorite' });
-      return;
-    }
-
-    res.json({ success: true, data });
-  });
 
   return router;
 };

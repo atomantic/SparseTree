@@ -2,7 +2,6 @@ import { searchService as defaultSearchService } from '../services/search.servic
 import { databaseService as defaultDatabaseService } from '../services/database.service.js';
 import { Router, type Response } from 'express';
 import fs from 'fs';
-import path from 'path';
 import { relationshipService as defaultRelationshipService } from '../services/relationship.service.js';
 import { personService as defaultPersonService } from '../services/person.service.js';
 import { idMappingService as defaultIdMappingService } from '../services/id-mapping.service.js';
@@ -12,12 +11,12 @@ import { augmentationService as defaultAugmentationService } from '../services/a
 import { postgresService as defaultPostgresService } from '../db/postgres.service.js';
 import { logger } from '../lib/logger.js';
 import { BUILT_IN_PROVIDERS, type BuiltInProvider, type PersonFamily } from '@fsf/shared';
-import { hasLocalPhoto, PHOTOS_DIR, type PhotoSource } from '../utils/paths.js';
+import { findLocalPhoto, hasLocalPhoto, InvalidPathError, PHOTOS_DIR, requireFileId, resolveInside, type PhotoSource } from '../utils/paths.js';
 import { resolveCanonicalOrFail as resolveCanonicalWithService } from '../utils/resolveCanonical.js';
 import { isCanonicalId } from '../utils/validation.js';
 import { getPhotoSuffix, getCachedProviderData } from '../utils/providerCache.js';
-import { scraperService } from '../services/scraper.service.js';
 
+const BROWSER_PHOTO_SOURCES = ['generic', 'familysearch', 'wiki', 'ancestry', 'wikitree', 'linkedin'] as const;
 const VALID_RELATIONSHIP_TYPES = ['father', 'mother', 'spouse', 'child'] as const;
 
 export interface PersonRouteServices {
@@ -121,21 +120,29 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
       return null;
     });
     // Photo URLs use the route ID, which can differ from the returned canonical ID.
-    // Only use an already decoded ID as a filename when it contains safe characters.
-    const hasPhoto = (id: string, source: PhotoSource) => /^[\w:-]+$/.test(id) && hasLocalPhoto(id, source);
-    const familysearch = hasPhoto(personId, 'familysearch');
-    const wiki = hasPhoto(personId, 'wiki');
-    const ancestry = hasPhoto(personId, 'ancestry');
-    const wikitree = hasPhoto(personId, 'wikitree');
-    const linkedin = hasPhoto(personId, 'linkedin');
+    const photoExists = (id: string, check: () => boolean) => {
+      if (!/^[\w:-]+$/.test(id)) return false;
+      try {
+        return check();
+      } catch (error) {
+        if (error instanceof InvalidPathError) return false;
+        throw error;
+      }
+    };
+    const hasPersonPhoto = (source: PhotoSource) => photoExists(personId, () => hasLocalPhoto(personId, source));
+    const familysearch = hasPersonPhoto('familysearch');
+    const wiki = hasPersonPhoto('wiki');
+    const ancestry = hasPersonPhoto('ancestry');
+    const wikitree = hasPersonPhoto('wikitree');
+    const linkedin = hasPersonPhoto('linkedin');
     const data: PersonFamily = {
       person,
-      relatives: Object.fromEntries((relatives ?? []).map(relative => [
-        relative.id,
-        { ...relative, hasPhoto: /^[\w:-]+$/.test(relative.id) && scraperService.hasPhoto(relative.id) },
-      ])),
+      relatives: Object.fromEntries((relatives ?? []).map(relative => {
+        const hasPhoto = photoExists(relative.id, () => Boolean(findLocalPhoto(relative.id, BROWSER_PHOTO_SOURCES)));
+        return [relative.id, { ...relative, hasPhoto }];
+      })),
       photos: {
-        primary: familysearch || wiki || ancestry || wikitree || linkedin || hasPhoto(personId, 'generic'),
+        primary: familysearch || wiki || ancestry || wikitree || linkedin || hasPersonPhoto('generic'),
         familysearch, wiki, ancestry, wikitree, linkedin,
       },
       ...(relatives === null && { relativesUnavailable: true }),
@@ -200,6 +207,11 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
         error: 'Missing required fields: source, externalId'
       });
     }
+
+    if (typeof externalId !== 'string' || externalId.includes('..')) {
+      throw new InvalidPathError('Invalid external ID');
+    }
+    requireFileId(externalId);
 
     const canonical = await resolveCanonicalOrFail(req.params.personId, res);
     if (!canonical) return;
@@ -474,10 +486,12 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
     const canonical = await resolveCanonicalOrFail(personId, res);
     if (!canonical) return;
 
+    requireFileId(canonical);
+
     // Find the provider photo
     const suffix = getPhotoSuffix(provider as BuiltInProvider);
-    const jpgPath = path.join(PHOTOS_DIR, `${canonical}${suffix}.jpg`);
-    const pngPath = path.join(PHOTOS_DIR, `${canonical}${suffix}.png`);
+    const jpgPath = resolveInside(PHOTOS_DIR, `${canonical}${suffix}.jpg`);
+    const pngPath = resolveInside(PHOTOS_DIR, `${canonical}${suffix}.png`);
     const sourcePath = fs.existsSync(jpgPath) ? jpgPath : fs.existsSync(pngPath) ? pngPath : null;
 
     if (!sourcePath) {
@@ -489,7 +503,7 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
 
     // Determine extension and destination path (primary photo has no suffix)
     const ext = sourcePath.endsWith('.png') ? 'png' : 'jpg';
-    const destPath = path.join(PHOTOS_DIR, `${canonical}.${ext}`);
+    const destPath = resolveInside(PHOTOS_DIR, `${canonical}.${ext}`);
 
     // Copy the provider photo to the primary location
     fs.copyFileSync(sourcePath, destPath);

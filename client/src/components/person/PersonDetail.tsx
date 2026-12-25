@@ -267,7 +267,6 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
   };
 
   const handleScrape = async () => {
-
     setScrapeLoading(true);
 
     const data = await api.scrapePerson(personId)
@@ -289,12 +288,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
 
     setLinkingLoading(true);
 
-    const linkFn = platform === 'wikipedia' ? api.linkWikipedia
-      : platform === 'ancestry' ? api.linkAncestry
-      : platform === 'linkedin' ? api.linkLinkedIn
-      : api.linkWikiTree;
-
-    const data = await linkFn(personId, url.trim())
+    const data = await api.linkPlatform(personId, platform, url.trim())
       .catch(err => {
         toast.error(err.message);
         return null;
@@ -311,7 +305,6 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
   };
 
   const handleFetchPhotoFromPlatform = async (platform: string) => {
-
     setFetchingPhotoFrom(platform);
 
     const data = await api.fetchPhotoFromPlatform(personId, platform)
@@ -330,7 +323,6 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
   };
 
   const handleMakeRoot = async () => {
-
     setMakeRootLoading(true);
 
     const newRoot = await api.createRoot(personId).catch(err => {
@@ -352,7 +344,6 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
   };
 
   const handleSyncFromFamilySearch = async () => {
-
     setSyncLoading(true);
 
     const result = await api.syncFromFamilySearch(dbId, personId).catch(err => {
@@ -408,7 +399,6 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
   };
 
   const handleProcessAncestryHints = async () => {
-
     setHintsProcessing(true);
 
     const result = await api.processAncestryHints(dbId, personId).catch(err => {

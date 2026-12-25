@@ -5,6 +5,7 @@ import { postgresService } from '../db/postgres.service.js';
 import { augmentationService } from './augmentation.service.js';
 import { databaseService } from './database.service.js';
 import { PRESET_TAGS } from './favorites.constants.js';
+import { readLegacyFavoriteFiles } from './legacy-favorites.js';
 import { DATA_DIR } from '../utils/paths.js';
 import { buildLifespan } from '../utils/lifespan.js';
 import { parseYear } from '../utils/parseYear.js';
@@ -13,7 +14,7 @@ const FAVORITES_DIR = path.join(DATA_DIR, 'favorites');
 // Each relation contributes one display value so provider duplicates cannot
 // multiply favorites or consume slots in a page.
 const FAVORITE_PERSON_JOINS = `
-  JOIN person p ON f.person_id = p.person_id
+  LEFT JOIN person p ON f.person_id = p.person_id
   LEFT JOIN LATERAL (
     SELECT date_original FROM vital_event
     WHERE person_id = f.person_id AND event_type = 'birth'
@@ -296,10 +297,67 @@ export async function getDbTagsPostgres(dbId: string): Promise<string[]> {
   return [...new Set([...PRESET_TAGS, ...rows.map(({ tag }) => tag)])].sort();
 }
 
+async function readLegacyFavoritesPostgres() {
+  const files = (await readLegacyFavoriteFiles()).map(({ personId, favorite, updatedAt }) => ({
+    external_id: personId, favorite, file_updated_at: updatedAt,
+  }));
+  const rows = await postgresService.queryAll<{ person_id: string; favorite: FavoriteData }>(
+    `WITH resolved_files AS (
+       SELECT COALESCE(p.person_id, ei.person_id, files.external_id) AS person_id,
+              files.external_id, files.favorite, files.file_updated_at
+       FROM jsonb_to_recordset(@files::jsonb) AS files(external_id text, favorite jsonb, file_updated_at text)
+       LEFT JOIN person p ON p.person_id = files.external_id
+       LEFT JOIN LATERAL (
+         SELECT person_id FROM external_identity
+         WHERE source = 'familysearch' AND external_id = files.external_id ORDER BY id LIMIT 1
+       ) ei ON TRUE
+     ), file_favorites AS (
+       SELECT DISTINCT ON (f.person_id) f.person_id, f.favorite FROM resolved_files f
+       WHERE NOT EXISTS (
+         SELECT 1 FROM person_augmentation a
+         WHERE a.person_id = f.person_id
+           AND (
+             a.data ? 'favorite'
+             -- The old delete removed the key and wrote an ISO updatedAt.
+             OR a.data->>'updatedAt' >= f.file_updated_at
+           )
+       )
+       ORDER BY f.person_id, (f.person_id = f.external_id) DESC, f.external_id
+     )
+     SELECT person_id, favorite FROM file_favorites
+     UNION ALL
+     SELECT person_id, data->'favorite' FROM person_augmentation
+     WHERE data->'favorite'->'isFavorite' = 'true'::jsonb`,
+    { files: JSON.stringify(files) }
+  );
+
+  return rows.map(({ person_id, favorite }) => {
+    const timestamp = Date.parse(favorite.addedAt);
+    return {
+      person_id,
+      why_interesting: favorite.whyInteresting,
+      tags: favoriteTags(favorite.tags),
+      added_at: Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null,
+    };
+  });
+}
+
+const GLOBAL_FAVORITES = `WITH global_favorites AS (
+  SELECT id, person_id, why_interesting, tags, added_at FROM favorite
+  UNION ALL
+  SELECT NULL, legacy.person_id, legacy.why_interesting, legacy.tags, legacy.added_at
+  FROM jsonb_to_recordset(@legacy::jsonb) AS legacy(
+    person_id text, why_interesting text, tags jsonb, added_at timestamptz
+  )
+  WHERE NOT EXISTS (SELECT 1 FROM favorite f WHERE f.person_id = legacy.person_id)
+)`;
+
 export async function listFavoritesPostgres(page: number, limit: number, photoResolver: PhotoUrlResolver): Promise<FavoritesList> {
   await ensurePostgresFavoritesSeeded();
+  const legacy = JSON.stringify(await readLegacyFavoritesPostgres());
   const count = await postgresService.queryOne<{ count: number }>(
-    'SELECT COUNT(DISTINCT person_id)::int AS count FROM favorite'
+    `${GLOBAL_FAVORITES} SELECT COUNT(DISTINCT person_id)::int AS count FROM global_favorites`,
+    { legacy }
   );
   const total = Number(count?.count ?? 0);
   if (total === 0) {
@@ -307,21 +365,22 @@ export async function listFavoritesPostgres(page: number, limit: number, photoRe
   }
 
   const tagRows = await postgresService.queryAll<{ tag: string }>(
-    `SELECT DISTINCT tags.tag FROM favorite f
-     CROSS JOIN LATERAL jsonb_array_elements_text(COALESCE(f.tags, '[]'::jsonb)) AS tags(tag)`
+    `${GLOBAL_FAVORITES} SELECT DISTINCT tags.tag FROM global_favorites f
+     CROSS JOIN LATERAL jsonb_array_elements_text(COALESCE(f.tags, '[]'::jsonb)) AS tags(tag)`,
+    { legacy }
   );
   const allTags = new Set<string>(PRESET_TAGS);
   tagRows.forEach(({ tag }) => allTags.add(tag));
 
   const rows = await postgresService.queryAll<PostgresFavoritePersonRow>(
-    `WITH latest_favorites AS (
+    `${GLOBAL_FAVORITES}, latest_favorites AS (
        SELECT DISTINCT ON (person_id) person_id, why_interesting, tags, added_at
-       FROM favorite ORDER BY person_id, added_at DESC, id DESC
+       FROM global_favorites ORDER BY person_id, added_at DESC NULLS LAST, id DESC
      ), favorite_page AS (
        SELECT * FROM latest_favorites
-       ORDER BY added_at DESC, person_id LIMIT @limit OFFSET @offset
+       ORDER BY added_at DESC NULLS LAST, person_id LIMIT @limit OFFSET @offset
      )
-     SELECT f.person_id, f.why_interesting, f.tags, f.added_at, p.display_name,
+     SELECT f.person_id, f.why_interesting, f.tags, f.added_at, COALESCE(p.display_name, f.person_id) AS display_name,
             birth.date_original AS birth_date, death.date_original AS death_date,
             ei.external_id, scopes.db_ids
      FROM favorite_page f
@@ -330,8 +389,8 @@ export async function listFavoritesPostgres(page: number, limit: number, photoRe
        SELECT array_agg(db_id ORDER BY added_at DESC, db_id) AS db_ids
        FROM favorite WHERE person_id = f.person_id
      ) scopes ON TRUE
-     ORDER BY f.added_at DESC, f.person_id`,
-    { limit, offset: (page - 1) * limit }
+     ORDER BY f.added_at DESC NULLS LAST, f.person_id`,
+    { legacy, limit, offset: (page - 1) * limit }
   );
 
   const favorites: FavoriteWithPerson[] = [];

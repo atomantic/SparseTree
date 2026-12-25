@@ -1,11 +1,10 @@
 import fs from 'fs';
-import path from 'path';
 import type { PersonAugmentation, PlatformType } from '@fsf/shared';
 import { augmentationService } from './augmentation.service.js';
 import { scrapeWikipedia, scrapeAncestryPhoto, scrapeLinkedIn, scrapeWikiTree } from './platform-linking.service.js';
 import { logger } from '../lib/logger.js';
 import { sanitizePersonId } from '../utils/validation.js';
-import { PHOTOS_DIR, findPhoto } from '../utils/paths.js';
+import { PHOTOS_DIR, findPhoto, resolveInside } from '../utils/paths.js';
 import { getCachedProviderData } from '../utils/providerCache.js';
 import { downloadImage } from '../utils/downloadImage.js';
 import { normalizePhotoUrl } from '../utils/normalizePhotoUrl.js';
@@ -129,10 +128,7 @@ export async function fetchPhotoFromPlatform(personId: string, platform: Platfor
   const normalizedPhotoUrl = normalizePhotoUrl(photoUrl, platform);
 
   const ext = normalizedPhotoUrl.toLowerCase().includes('.png') ? 'png' : 'jpg';
-  const photoPath = path.join(PHOTOS_DIR, `${safeId}-${suffix}.${ext}`);
-  if (!path.resolve(photoPath).startsWith(PHOTOS_DIR)) {
-    throw new Error('Invalid person ID');
-  }
+  const photoPath = resolveInside(PHOTOS_DIR, `${safeId}-${suffix}.${ext}`);
 
   await downloadImage(normalizedPhotoUrl, photoPath);
 

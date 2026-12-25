@@ -11,7 +11,6 @@ Backend runs on port 6374 by default. Application JSON endpoints use the envelop
 | GET | `/api/databases/:id` | Get database info |
 | PUT | `/api/databases/:id` | Update database (max generations) |
 | DELETE | `/api/databases/:id` | Delete database |
-| GET | `/api/databases/:id/refresh/events` | SSE: Refresh person count |
 
 ## Persons
 
@@ -53,10 +52,6 @@ Backend runs on port 6374 by default. Application JSON endpoints use the envelop
 |--------|------|-------------|
 | GET | `/api/favorites` | List all favorites |
 | GET | `/api/favorites/tags` | Get all tags |
-| GET | `/api/favorites/:personId` | Get favorite status |
-| POST | `/api/favorites/:personId` | Mark as favorite |
-| PUT | `/api/favorites/:personId` | Update favorite |
-| DELETE | `/api/favorites/:personId` | Remove from favorites |
 | GET | `/api/favorites/in-database/:dbId` | Get favorites in database |
 | GET | `/api/favorites/sparse-tree/:dbId` | Get sparse tree data |
 
@@ -147,12 +142,13 @@ Backend runs on port 6374 by default. Application JSON endpoints use the envelop
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/sync/:dbId/:personId/compare` | Compare across providers |
-| POST | `/api/sync/:dbId/:personId/import` | Import from provider |
-| POST | `/api/sync/:dbId/:personId/push` | Open edit page |
-| POST | `/api/sync/:dbId/:personId/find-match` | Find matching person |
-| POST | `/api/sync/database/:dbId` | Start batch sync |
-| GET | `/api/sync/database/:dbId/events` | SSE: Sync progress |
+| GET | `/api/sync/:dbId/:personId/multi-platform-compare` | Compare person data across linked providers |
+| POST | `/api/sync/:dbId/:personId/refresh-provider/:provider` | Refresh the specified provider's cache |
+| GET | `/api/sync/:dbId/:personId/compare-for-upload` | Compare local data with FamilySearch for upload |
+| POST | `/api/sync/:dbId/:personId/refresh-from-familysearch` | Refresh from the FamilySearch API |
+| POST | `/api/sync/:dbId/:personId/upload-to-familysearch` | Upload selected fields to FamilySearch |
+| GET | `/api/sync/:dbId/:personId/compare-for-ancestry-upload` | Compare the local photo with Ancestry for upload |
+| POST | `/api/sync/:dbId/:personId/upload-to-ancestry` | Upload the selected photo to Ancestry |
 
 ## Indexer
 
