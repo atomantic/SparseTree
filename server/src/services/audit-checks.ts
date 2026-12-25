@@ -48,7 +48,7 @@ export function createAuditChecks(store: AuditStore) {
       personId: first.person_id,
       displayName: first.display_name,
       gender: first.gender,
-      birthYear: yearFor('birth'),
+      birthYear: rows.find(r => r.event_type === 'birth' && r.date_year !== null)?.date_year ?? null,
       deathYear: yearFor('death'),
       burialYear: yearFor('burial'),
       christeningYear: yearFor('christening'),
@@ -281,7 +281,8 @@ export function createAuditChecks(store: AuditStore) {
   }
 
   async function auditPerson(
-    runId: string, dbId: string, personId: string, checksEnabled: AuditIssueType[], childHasAncestry: boolean,
+    runId: string, dbId: string, personId: string, checksEnabled: AuditIssueType[],
+    childHasAncestry: boolean, checkedPersonIds: ReadonlySet<string>,
   ): Promise<{ issues: AuditIssue[]; displayName?: string; linkedSources: Set<string> }> {
     const vitals = await getPersonVitals(personId);
     if (!vitals) return { issues: [], linkedSources: new Set() };
@@ -314,11 +315,15 @@ export function createAuditChecks(store: AuditStore) {
       const normalizedName = normalizeNameForComparison(vitals.displayName);
       const candidates = normalizedName ? await getAuditDuplicateCandidates(store, dbId, personId, vitals.birthYear) : [];
       for (const candidate of candidates) {
-        if (normalizedName === normalizeNameForComparison(candidate.display_name)) {
-          issues.push(makeIssue(runId, personId, 'duplicate_suspect', 'warning',
-            `${vitals.displayName} (${vitals.birthYear}) may duplicate ${candidate.display_name} (${candidate.birth_year}, ${candidate.person_id})`,
-            null, null));
-        }
+        // The first member visited reports the pair, regardless of which ID is lower.
+        // The checkpoint preserves this order across resumed audits.
+        if (checkedPersonIds.has(candidate.person_id) || normalizedName !== normalizeNameForComparison(candidate.display_name)) continue;
+        const local = { id: personId, name: vitals.displayName, year: vitals.birthYear };
+        const other = { id: candidate.person_id, name: candidate.display_name, year: candidate.birth_year };
+        const [first, second] = personId < candidate.person_id ? [local, other] : [other, local];
+        issues.push(makeIssue(runId, first.id, 'duplicate_suspect', 'warning',
+          `${first.name} (${first.year}) may duplicate ${second.name} (${second.year}, ${second.id})`,
+          null, null));
       }
     }
 

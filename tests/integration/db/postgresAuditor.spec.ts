@@ -137,14 +137,39 @@ describePostgres('PostgreSQL auditor persistence and lifecycle', () => {
     await store.run(`
       INSERT INTO person (person_id, display_name) VALUES ('a-twin', '  Jóse  Example'), ('b-twin', 'Jose Example');
       INSERT INTO database_membership (db_id, person_id) VALUES ('db', 'a-twin'), ('db', 'b-twin');
-      INSERT INTO vital_event (person_id, event_type, date_year) VALUES ('a-twin', 'birth', 1900), ('b-twin', 'birth', 1901);
+      INSERT INTO vital_event (person_id, event_type, date_year) VALUES
+        ('a-twin', 'birth', NULL), ('b-twin', 'birth', NULL), ('a-twin', 'birth', 1900), ('b-twin', 'birth', 1901);
       ${edges};
     `);
 
     const { issues, personsChecked } = await auditor.auditPath('db', ['b-twin', 'a-twin', 'a-twin']);
     expect(personsChecked).toBe(2);
-    expect(issues.filter(issue => issue.issueType === 'duplicate_suspect')).toEqual([
-      expect.objectContaining({ personId: 'a-twin', severity: 'warning', description: expect.stringContaining('b-twin') }),
+    const expectedPair = expect.objectContaining({
+      personId: 'a-twin', severity: 'warning', description: expect.stringContaining('b-twin'),
+    });
+    expect(issues.filter(issue => issue.issueType === 'duplicate_suspect')).toEqual([expectedPair]);
+
+    const scoped = await auditor.auditPath('db', ['b-twin'], ['duplicate_suspect']);
+    expect(scoped.issues).toEqual([expectedPair]);
+  });
+
+  it('keeps duplicate pairs deduplicated across a resumed tree audit', async () => {
+    await store.run(`
+      UPDATE person SET display_name = 'Sam Example' WHERE person_id IN ('father', 'mother');
+      INSERT INTO vital_event (person_id, event_type, date_year) VALUES ('father', 'birth', 1870), ('mother', 'birth', 1870);
+    `);
+    const generator = walk('db', { batchSize: 1, checksEnabled: ['duplicate_suspect'] });
+    const { runId } = (await generator.next()).value!;
+    await generator.next(); // Root checked.
+    await generator.next(); // Root's generation completed.
+    await generator.next(); // Father checked and the shared-child pair persisted.
+    expect(await auditor.pauseAudit(runId)).toBe(true);
+    expect((await drain(generator)).at(-1)?.type).toBe('paused');
+
+    auditor = createAuditorService(store);
+    expect((await drain(walk('db', undefined, runId))).at(-1)).toMatchObject({ type: 'completed', issuesFound: 1 });
+    expect(await auditor.getIssues('db', { type: 'duplicate_suspect' })).toEqual([
+      expect.objectContaining({ personId: 'father' }),
     ]);
   });
 

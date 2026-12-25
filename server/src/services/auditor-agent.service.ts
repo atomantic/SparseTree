@@ -88,7 +88,7 @@ export function createAuditorService(store: AuditStore = postgresService) {
         const alreadyChecked = checked.has(personId);
         if (!alreadyChecked) {
           const result = await auditPerson(run.runId, run.dbId, personId, run.config.checksEnabled,
-            cursor.currentGeneration === 0 || reachable.has(personId));
+            cursor.currentGeneration === 0 || reachable.has(personId), checked);
           issues = result.issues;
           displayName = result.displayName;
           checked.add(personId);
@@ -137,17 +137,18 @@ export function createAuditorService(store: AuditStore = postgresService) {
       releaseWorker = await persistence.acquireWorker();
       run = await persistence.claimRun(dbId, configure({ checksEnabled }), owner);
       activeRunId = run.runId;
-      const checkedPersonIds = [...new Set(personIds)];
+      const checked = new Set<string>();
       const allIssues: AuditIssue[] = [];
       let childHasAncestry = true;
-      for (const personId of checkedPersonIds) {
-        const result = await auditPerson(run.runId, run.dbId, personId, checksEnabled, childHasAncestry);
+      for (const personId of new Set(personIds)) {
+        const result = await auditPerson(run.runId, run.dbId, personId, checksEnabled, childHasAncestry, checked);
+        checked.add(personId);
         childHasAncestry = result.linkedSources.has('ancestry');
         allIssues.push(...result.issues);
       }
       run = await persistence.checkpoint(run.runId, owner, {
-        cursor: { currentGeneration: 0, pendingPersonIds: [], checkedPersonIds },
-        issues: allIssues, personsChecked: checkedPersonIds.length, complete: true,
+        cursor: { currentGeneration: 0, pendingPersonIds: [], checkedPersonIds: [...checked] },
+        issues: allIssues, personsChecked: checked.size, complete: true,
       });
       return { runId: run.runId, issues: run.status === 'completed' ? allIssues : [], personsChecked: run.personsChecked };
     } catch (error) {
