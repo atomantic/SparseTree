@@ -327,7 +327,7 @@ export interface GedcomFile {
 export type PersonDetailViewMode = 'provider-data' | 'golden-copy';
 
 // Status of a field comparison across providers
-export type ComparisonStatus = 'match' | 'different' | 'missing_local' | 'missing_provider';
+export type ComparisonStatus = 'match' | 'more_detail' | 'different' | 'missing_local' | 'missing_provider';
 
 // Comparison result for a single field across providers
 export interface FieldComparison {
