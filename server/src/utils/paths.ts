@@ -11,6 +11,8 @@ export const SCRAPE_DIR = path.join(DATA_DIR, 'scrape');
 export type PhotoSource = 'familysearch' | 'ancestry' | 'wikitree' | 'wiki' | 'generic' | 'linkedin';
 type PhotoLookupSource = PhotoSource | '23andme';
 
+export const PRIMARY_PHOTO_SOURCES = ['generic', 'familysearch', 'wiki', 'ancestry', 'wikitree', 'linkedin'] as const;
+
 export interface LocalPhoto {
   source: PhotoSource;
   path: string;

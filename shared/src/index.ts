@@ -559,6 +559,12 @@ export interface PersonWithId extends Person {
   externalId?: string;         // Primary external ID (FamilySearch) for display/linking
 }
 
+export interface PersonFamily {
+  person: PersonWithId;
+  relatives: Record<string, PersonWithId & { hasPhoto: boolean }>;
+  photos: Record<'primary' | 'familysearch' | 'wiki' | 'ancestry' | 'wikitree' | 'linkedin', boolean>;
+}
+
 // Tree node for D3 visualization
 export interface TreeNode {
   id: string;

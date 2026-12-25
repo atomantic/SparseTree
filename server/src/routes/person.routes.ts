@@ -11,11 +11,12 @@ import { familySearchRefreshService as defaultFamilySearchRefreshService } from 
 import { augmentationService as defaultAugmentationService } from '../services/augmentation.service.js';
 import { postgresService as defaultPostgresService } from '../db/postgres.service.js';
 import { logger } from '../lib/logger.js';
-import { BUILT_IN_PROVIDERS, type BuiltInProvider } from '@fsf/shared';
-import { PHOTOS_DIR } from '../utils/paths.js';
+import { BUILT_IN_PROVIDERS, type BuiltInProvider, type PersonFamily } from '@fsf/shared';
+import { hasLocalPhoto, PHOTOS_DIR, type PhotoSource } from '../utils/paths.js';
 import { resolveCanonicalOrFail as resolveCanonicalWithService } from '../utils/resolveCanonical.js';
 import { isCanonicalId } from '../utils/validation.js';
 import { getPhotoSuffix, getCachedProviderData } from '../utils/providerCache.js';
+import { scraperService } from '../services/scraper.service.js';
 
 const VALID_RELATIONSHIP_TYPES = ['father', 'mother', 'spouse', 'child'] as const;
 
@@ -104,6 +105,37 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
     const rawQ = req.query.q;
     const q = (Array.isArray(rawQ) ? rawQ[0] : rawQ || '').toString().trim();
     const data = await searchService.quickSearch(req.params.dbId, q);
+    res.json({ success: true, data });
+  });
+
+  // GET /api/persons/:dbId/:personId/family - Get person, relatives and local photo availability
+  personRoutes.get('/:dbId/:personId/family', async (req, res) => {
+    const { dbId, personId } = req.params;
+    const person = await personService.getPerson(dbId, personId);
+    if (!person) return res.status(404).json({ success: false, error: 'Person not found' });
+
+    const ids = [...new Set([...person.parents, ...(person.spouses ?? []), ...person.children]
+      .filter((id): id is string => Boolean(id)))];
+    const relatives = await databaseService.getPersonsBatch(ids, dbId);
+    // Photo URLs use the route ID, which can differ from the returned canonical ID.
+    // Only use an already decoded ID as a filename when it contains safe characters.
+    const hasPhoto = (id: string, source: PhotoSource) => /^[\w:-]+$/.test(id) && hasLocalPhoto(id, source);
+    const familysearch = hasPhoto(personId, 'familysearch');
+    const wiki = hasPhoto(personId, 'wiki');
+    const ancestry = hasPhoto(personId, 'ancestry');
+    const wikitree = hasPhoto(personId, 'wikitree');
+    const linkedin = hasPhoto(personId, 'linkedin');
+    const data: PersonFamily = {
+      person,
+      relatives: Object.fromEntries(relatives.map(relative => [
+        relative.id,
+        { ...relative, hasPhoto: /^[\w:-]+$/.test(relative.id) && scraperService.hasPhoto(relative.id) },
+      ])),
+      photos: {
+        primary: familysearch || wiki || ancestry || wikitree || linkedin || hasPhoto(personId, 'generic'),
+        familysearch, wiki, ancestry, wikitree, linkedin,
+      },
+    };
     res.json({ success: true, data });
   });
 
