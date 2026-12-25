@@ -1,3 +1,4 @@
+import { getProviderDisplay } from '../../constants/providers';
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
@@ -17,28 +18,6 @@ import {
 } from 'lucide-react';
 import type { TreeStats, DatabaseInfo } from '@fsf/shared';
 import { api } from '../../services/api';
-
-// Provider display labels
-const PROVIDER_LABELS: Record<string, string> = {
-  familysearch: 'FamilySearch',
-  ancestry: 'Ancestry',
-  wikitree: 'WikiTree',
-  '23andme': '23andMe',
-  geni: 'Geni',
-  myheritage: 'MyHeritage',
-  findmypast: 'FindMyPast',
-};
-
-// Provider badge colors
-const PROVIDER_COLORS: Record<string, string> = {
-  familysearch: 'bg-blue-600/20 text-blue-400',
-  ancestry: 'bg-emerald-600/20 text-emerald-400',
-  wikitree: 'bg-purple-600/20 text-purple-400',
-  '23andme': 'bg-pink-600/20 text-pink-400',
-  geni: 'bg-cyan-600/20 text-cyan-400',
-  myheritage: 'bg-orange-600/20 text-orange-400',
-  findmypast: 'bg-amber-600/20 text-amber-400',
-};
 
 function ProgressBar({ value, total, color = 'bg-app-accent' }: { value: number; total: number; color?: string }) {
   const pct = total > 0 ? Math.round((value / total) * 100) : 0;
@@ -303,16 +282,19 @@ export function TreeStatsPage() {
           <div className="space-y-2">
             {Object.entries(stats.providers)
               .sort(([, a], [, b]) => b - a)
-              .map(([provider, count]) => (
-                <div key={provider} className="flex items-center gap-3">
-                  <span className={`text-xs px-2 py-0.5 rounded font-medium min-w-[90px] text-center ${PROVIDER_COLORS[provider] ?? 'bg-app-text-muted/20 text-app-text-muted'}`}>
-                    {PROVIDER_LABELS[provider] ?? provider}
-                  </span>
-                  <div className="flex-1">
-                    <ProgressBar value={count} total={stats.totalPersons} color="bg-app-accent" />
+              .map(([provider, count]) => {
+                const display = getProviderDisplay(provider);
+                return (
+                  <div key={provider} className="flex items-center gap-3">
+                    <span className={`text-xs px-2 py-0.5 rounded font-medium min-w-[90px] text-center ${display.bg} ${display.text}`}>
+                      {display.name}
+                    </span>
+                    <div className="flex-1">
+                      <ProgressBar value={count} total={stats.totalPersons} color="bg-app-accent" />
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
           </div>
         </div>
       )}

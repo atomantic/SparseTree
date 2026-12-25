@@ -1,3 +1,4 @@
+import { getProviderDisplay, PROVIDER_DISPLAY } from '../../constants/providers';
 import { useState, useEffect, useRef } from 'react';
 import { ExternalLink, Download, Upload, Camera, Link2, Loader2, Check, AlertCircle, User, ArrowRight, ChevronDown, Zap } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -43,16 +44,6 @@ interface ProviderDataTableProps {
   fetchingPhotoFrom: string | null;
   hintsProcessing?: boolean;  // True when hints are being processed
 }
-
-// Provider display info
-const PROVIDER_INFO: Record<string, { name: string; color: string; bgColor: string }> = {
-  sparsetree: { name: 'SparseTree', color: 'text-app-accent', bgColor: 'bg-app-accent/10' },
-  familysearch: { name: 'FamilySearch', color: 'text-sky-600 dark:text-sky-400', bgColor: 'bg-sky-600/10' },
-  ancestry: { name: 'Ancestry', color: 'text-emerald-600 dark:text-emerald-400', bgColor: 'bg-emerald-600/10' },
-  wikitree: { name: 'WikiTree', color: 'text-purple-600 dark:text-purple-400', bgColor: 'bg-purple-600/10' },
-  wikipedia: { name: 'Wikipedia', color: 'text-blue-600 dark:text-blue-400', bgColor: 'bg-blue-600/10' },
-  linkedin: { name: 'LinkedIn', color: 'text-[#0A66C2] dark:text-[#5BA3E6]', bgColor: 'bg-[#0A66C2]/10' },
-};
 
 function providerValueColor(status: ComparisonStatus): string {
   if (status === 'different') return 'text-amber-600 dark:text-amber-400';
@@ -284,7 +275,6 @@ function MobileProviderCards({
 
   // Provider card component
   const ProviderCard = ({
-    provider,
     providerKey,
     photoUrl,
     hasProviderPhoto,
@@ -302,7 +292,6 @@ function MobileProviderCards({
     showPhotoUseButton,
     showPhotoSetPrimaryButton,
   }: {
-    provider: string;
     providerKey: PlatformType | 'sparsetree';
     photoUrl: string | null;
     hasProviderPhoto: boolean;
@@ -321,7 +310,7 @@ function MobileProviderCards({
     showPhotoSetPrimaryButton?: boolean;
   }) => {
     const isExpanded = expandedProviders.has(providerKey);
-    const providerInfo = PROVIDER_INFO[providerKey];
+    const providerInfo = getProviderDisplay(providerKey);
 
     return (
       <div className="border-b border-app-border/50 last:border-0">
@@ -343,7 +332,7 @@ function MobileProviderCards({
           {/* Photo */}
           <PhotoThumbnail
             src={photoUrl}
-            alt={provider}
+            alt={providerInfo.name}
             isPrimary={isPrimary && hasProviderPhoto}
           />
 
@@ -355,15 +344,15 @@ function MobileProviderCards({
                   href={url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={`text-xs font-medium ${providerInfo?.color || 'text-app-text'} hover:opacity-80`}
+                  className={`text-xs font-medium ${providerInfo.text} hover:opacity-80`}
                   onClick={e => e.stopPropagation()}
                 >
-                  {provider}
+                  {providerInfo.name}
                   <ExternalLink size={10} className="inline ml-0.5" />
                 </a>
               ) : (
-                <span className={`text-xs font-medium ${isLinked ? (providerInfo?.color || 'text-app-text') : 'text-app-text-muted'}`}>
-                  {provider}
+                <span className={`text-xs font-medium ${isLinked ? providerInfo.text : 'text-app-text-muted'}`}>
+                  {providerInfo.name}
                 </span>
               )}
             </div>
@@ -392,7 +381,7 @@ function MobileProviderCards({
               <button
                 onClick={onDownload}
                 disabled={downloading}
-                className={`p-1.5 rounded ${providerInfo?.bgColor || 'bg-app-bg'} ${providerInfo?.color || 'text-app-text'} hover:opacity-80 disabled:opacity-50`}
+                className={`p-1.5 rounded ${providerInfo.bg} ${providerInfo.text} hover:opacity-80 disabled:opacity-50`}
                 title="Download"
               >
                 {downloading ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
@@ -401,7 +390,7 @@ function MobileProviderCards({
             {isLinked && onUpload && (
               <button
                 onClick={onUpload}
-                className={`p-1.5 rounded ${providerInfo?.bgColor || 'bg-app-bg'} ${providerInfo?.color || 'text-app-text'} hover:opacity-80`}
+                className={`p-1.5 rounded ${providerInfo.bg} ${providerInfo.text} hover:opacity-80`}
                 title="Upload"
               >
                 <Upload size={14} />
@@ -410,7 +399,7 @@ function MobileProviderCards({
             {!isLinked && onLink && (
               <button
                 onClick={onLink}
-                className={`p-1.5 rounded ${providerInfo?.bgColor || 'bg-app-bg'} ${providerInfo?.color || 'text-app-text'} hover:opacity-80`}
+                className={`p-1.5 rounded ${providerInfo.bg} ${providerInfo.text} hover:opacity-80`}
                 title="Link"
               >
                 <Link2 size={14} />
@@ -496,7 +485,6 @@ function MobileProviderCards({
     <div className="md:hidden">
       {/* SparseTree - Primary */}
       <ProviderCard
-        provider="SparseTree"
         providerKey="sparsetree"
         photoUrl={sparseTreePhotoUrl}
         hasProviderPhoto={hasPhoto}
@@ -507,7 +495,6 @@ function MobileProviderCards({
 
       {/* FamilySearch */}
       <ProviderCard
-        provider="FamilySearch"
         providerKey="familysearch"
         photoUrl={fsPhotoUrl}
         hasProviderPhoto={hasFsPhoto}
@@ -526,7 +513,6 @@ function MobileProviderCards({
 
       {/* Ancestry */}
       <ProviderCard
-        provider="Ancestry"
         providerKey="ancestry"
         photoUrl={ancestryPhotoUrl}
         hasProviderPhoto={hasAncestryPhoto}
@@ -546,7 +532,6 @@ function MobileProviderCards({
 
       {/* WikiTree */}
       <ProviderCard
-        provider="WikiTree"
         providerKey="wikitree"
         photoUrl={wikiTreePhotoUrl}
         hasProviderPhoto={hasWikiTreePhoto}
@@ -565,7 +550,6 @@ function MobileProviderCards({
 
       {/* Wikipedia */}
       <ProviderCard
-        provider="Wikipedia"
         providerKey="wikipedia"
         photoUrl={wikiPhotoUrl}
         hasProviderPhoto={hasWikiPhoto}
@@ -580,7 +564,6 @@ function MobileProviderCards({
 
       {/* LinkedIn */}
       <ProviderCard
-        provider="LinkedIn"
         providerKey="linkedin"
         photoUrl={linkedInPhotoUrl}
         hasProviderPhoto={hasLinkedInPhoto}
@@ -648,12 +631,12 @@ export function ProviderDataTable({
   const handleRefreshProvider = async (provider: BuiltInProvider) => {
     setRefreshingProvider(provider);
     const result = await api.refreshFromProvider(dbId, personId, provider).catch(err => {
-      toast.error(`Failed to refresh from ${PROVIDER_INFO[provider]?.name || provider}: ${err.message}`);
+      toast.error(`Failed to refresh from ${getProviderDisplay(provider).name}: ${err.message}`);
       return null;
     });
 
     if (result) {
-      toast.success(`Refreshed data from ${PROVIDER_INFO[provider]?.name || provider}`);
+      toast.success(`Refreshed data from ${getProviderDisplay(provider).name}`);
       // Reload comparison
       const newComparison = await api.getMultiPlatformComparison(dbId, personId).catch(() => null);
       if (newComparison) setComparison(newComparison);
@@ -676,12 +659,12 @@ export function ProviderDataTable({
     if (fieldName === 'fatherName' || fieldName === 'motherName') {
       const parentType = fieldName === 'fatherName' ? 'father' : 'mother';
       const result = await api.useProviderParent(dbId, personId, parentType, provider).catch(err => {
-        toast.error(`Failed to apply ${parentType} from ${PROVIDER_INFO[provider]?.name || provider}: ${err.message}`);
+        toast.error(`Failed to apply ${parentType} from ${getProviderDisplay(provider).name}: ${err.message}`);
         return null;
       });
 
       if (result) {
-        toast.success(`Applied ${parentType} link from ${PROVIDER_INFO[provider]?.name || provider}: ${result.parentName}`);
+        toast.success(`Applied ${parentType} link from ${getProviderDisplay(provider).name}: ${result.parentName}`);
         // Reload comparison and notify parent
         const newComparison = await api.getMultiPlatformComparison(dbId, personId).catch(() => null);
         if (newComparison) setComparison(newComparison);
@@ -690,12 +673,12 @@ export function ProviderDataTable({
     } else {
       // Regular fields use local override system
       const result = await api.useProviderField(dbId, personId, fieldName, provider, value).catch(err => {
-        toast.error(`Failed to apply ${fieldName} from ${PROVIDER_INFO[provider]?.name || provider}: ${err.message}`);
+        toast.error(`Failed to apply ${fieldName} from ${getProviderDisplay(provider).name}: ${err.message}`);
         return null;
       });
 
       if (result) {
-        toast.success(`Applied ${fieldName} from ${PROVIDER_INFO[provider]?.name || provider}`);
+        toast.success(`Applied ${fieldName} from ${getProviderDisplay(provider).name}`);
         // Reload comparison and notify parent
         const newComparison = await api.getMultiPlatformComparison(dbId, personId).catch(() => null);
         if (newComparison) setComparison(newComparison);
@@ -712,12 +695,12 @@ export function ProviderDataTable({
     setApplyingField(fieldKey);
 
     const result = await api.useProviderPhoto(dbId, personId, provider).catch(err => {
-      toast.error(`Failed to set ${PROVIDER_INFO[provider]?.name || provider} photo as primary: ${err.message}`);
+      toast.error(`Failed to set ${getProviderDisplay(provider).name} photo as primary: ${err.message}`);
       return null;
     });
 
     if (result) {
-      toast.success(`Set ${PROVIDER_INFO[provider]?.name || provider} photo as primary`);
+      toast.success(`Set ${getProviderDisplay(provider).name} photo as primary`);
       // Notify parent to refresh photo state
       onPhotoChanged?.();
     }
@@ -775,7 +758,7 @@ export function ProviderDataTable({
             onClick={() => handleUseValue(fieldName, provider as BuiltInProvider, pv.value)}
             disabled={isApplying}
             className="inline-flex items-center gap-1 w-fit px-1.5 py-0.5 rounded text-[10px] font-medium bg-app-accent/20 text-app-accent hover:bg-app-accent/30 disabled:opacity-50"
-            title={`Use this value from ${PROVIDER_INFO[provider]?.name || provider}`}
+            title={`Use this value from ${getProviderDisplay(provider).name}`}
           >
             {isApplying ? <Loader2 size={10} className="animate-spin" /> : 'Use'}
           </button>
@@ -874,8 +857,8 @@ export function ProviderDataTable({
             {/* SparseTree - Primary row */}
             <tr className="border-t border-app-border/50 bg-app-accent/5">
               <td className="px-2 py-1.5">
-                <span className={`font-medium text-xs ${PROVIDER_INFO.sparsetree.color}`}>
-                  SparseTree
+                <span className={`font-medium text-xs ${PROVIDER_DISPLAY.sparsetree.text}`}>
+                  {PROVIDER_DISPLAY.sparsetree.name}
                 </span>
               </td>
               <td className="px-2 py-1.5">
@@ -910,9 +893,9 @@ export function ProviderDataTable({
                   href={fsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={`inline-flex items-center gap-1 text-xs ${PROVIDER_INFO.familysearch.color} hover:opacity-80`}
+                  className={`inline-flex items-center gap-1 text-xs ${PROVIDER_DISPLAY.familysearch.text} hover:opacity-80`}
                 >
-                  FamilySearch
+                  {PROVIDER_DISPLAY.familysearch.name}
                   <ExternalLink size={10} />
                 </a>
               </td>
@@ -944,14 +927,14 @@ export function ProviderDataTable({
                   <button
                     onClick={onSyncFromFamilySearch}
                     disabled={syncLoading}
-                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs ${PROVIDER_INFO.familysearch.bgColor} ${PROVIDER_INFO.familysearch.color} hover:opacity-80 disabled:opacity-50`}
+                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs ${PROVIDER_DISPLAY.familysearch.bg} ${PROVIDER_DISPLAY.familysearch.text} hover:opacity-80 disabled:opacity-50`}
                     title="Download from FamilySearch (includes photo)"
                   >
                     {syncLoading ? <Loader2 size={10} className="animate-spin" /> : <Download size={10} />}
                   </button>
                   <button
                     onClick={onShowUploadDialog}
-                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs ${PROVIDER_INFO.familysearch.bgColor} ${PROVIDER_INFO.familysearch.color} hover:opacity-80`}
+                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs ${PROVIDER_DISPLAY.familysearch.bg} ${PROVIDER_DISPLAY.familysearch.text} hover:opacity-80`}
                     title="Upload to FamilySearch"
                   >
                     <Upload size={10} />
@@ -968,13 +951,13 @@ export function ProviderDataTable({
                     href={ancestryPlatform.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className={`inline-flex items-center gap-1 text-xs ${PROVIDER_INFO.ancestry.color} hover:opacity-80`}
+                    className={`inline-flex items-center gap-1 text-xs ${PROVIDER_DISPLAY.ancestry.text} hover:opacity-80`}
                   >
-                    Ancestry
+                    {PROVIDER_DISPLAY.ancestry.name}
                     <ExternalLink size={10} />
                   </a>
                 ) : (
-                  <span className="text-app-text-muted text-xs">Ancestry</span>
+                  <span className="text-app-text-muted text-xs">{PROVIDER_DISPLAY.ancestry.name}</span>
                 )}
               </td>
               <td className="px-2 py-1.5">
@@ -1017,14 +1000,14 @@ export function ProviderDataTable({
                       <button
                         onClick={() => handleRefreshProvider('ancestry')}
                         disabled={refreshingProvider === 'ancestry'}
-                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs ${PROVIDER_INFO.ancestry.bgColor} ${PROVIDER_INFO.ancestry.color} hover:opacity-80 disabled:opacity-50`}
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs ${PROVIDER_DISPLAY.ancestry.bg} ${PROVIDER_DISPLAY.ancestry.text} hover:opacity-80 disabled:opacity-50`}
                         title="Download from Ancestry (includes photo)"
                       >
                         {refreshingProvider === 'ancestry' ? <Loader2 size={10} className="animate-spin" /> : <Download size={10} />}
                       </button>
                       <button
                         onClick={onShowAncestryUploadDialog}
-                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs ${PROVIDER_INFO.ancestry.bgColor} ${PROVIDER_INFO.ancestry.color} hover:opacity-80`}
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs ${PROVIDER_DISPLAY.ancestry.bg} ${PROVIDER_DISPLAY.ancestry.text} hover:opacity-80`}
                         title="Upload photo to Ancestry"
                       >
                         <Upload size={10} />
@@ -1033,7 +1016,7 @@ export function ProviderDataTable({
                         <button
                           onClick={onProcessAncestryHints}
                           disabled={hintsProcessing}
-                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs ${PROVIDER_INFO.ancestry.bgColor} ${PROVIDER_INFO.ancestry.color} hover:opacity-80 disabled:opacity-50`}
+                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs ${PROVIDER_DISPLAY.ancestry.bg} ${PROVIDER_DISPLAY.ancestry.text} hover:opacity-80 disabled:opacity-50`}
                           title="Process free hints on Ancestry"
                         >
                           {hintsProcessing ? <Loader2 size={10} className="animate-spin" /> : <Zap size={10} />}
@@ -1044,7 +1027,7 @@ export function ProviderDataTable({
                   ) : (
                     <button
                       onClick={() => onShowLinkInput('ancestry')}
-                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs ${PROVIDER_INFO.ancestry.bgColor} ${PROVIDER_INFO.ancestry.color} hover:opacity-80`}
+                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs ${PROVIDER_DISPLAY.ancestry.bg} ${PROVIDER_DISPLAY.ancestry.text} hover:opacity-80`}
                       title="Link Ancestry profile"
                     >
                       <Link2 size={10} /> Link
@@ -1062,13 +1045,13 @@ export function ProviderDataTable({
                     href={wikiTreePlatform.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className={`inline-flex items-center gap-1 text-xs ${PROVIDER_INFO.wikitree.color} hover:opacity-80`}
+                    className={`inline-flex items-center gap-1 text-xs ${PROVIDER_DISPLAY.wikitree.text} hover:opacity-80`}
                   >
-                    WikiTree
+                    {PROVIDER_DISPLAY.wikitree.name}
                     <ExternalLink size={10} />
                   </a>
                 ) : (
-                  <span className="text-app-text-muted text-xs">WikiTree</span>
+                  <span className="text-app-text-muted text-xs">{PROVIDER_DISPLAY.wikitree.name}</span>
                 )}
               </td>
               <td className="px-2 py-1.5">
@@ -1105,7 +1088,7 @@ export function ProviderDataTable({
                       <button
                         onClick={() => handleRefreshProvider('wikitree')}
                         disabled={refreshingProvider === 'wikitree'}
-                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs ${PROVIDER_INFO.wikitree.bgColor} ${PROVIDER_INFO.wikitree.color} hover:opacity-80 disabled:opacity-50`}
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs ${PROVIDER_DISPLAY.wikitree.bg} ${PROVIDER_DISPLAY.wikitree.text} hover:opacity-80 disabled:opacity-50`}
                         title="Download from WikiTree (includes photo)"
                       >
                         {refreshingProvider === 'wikitree' ? <Loader2 size={10} className="animate-spin" /> : <Download size={10} />}
@@ -1114,7 +1097,7 @@ export function ProviderDataTable({
                   ) : (
                     <button
                       onClick={() => onShowLinkInput('wikitree')}
-                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs ${PROVIDER_INFO.wikitree.bgColor} ${PROVIDER_INFO.wikitree.color} hover:opacity-80`}
+                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs ${PROVIDER_DISPLAY.wikitree.bg} ${PROVIDER_DISPLAY.wikitree.text} hover:opacity-80`}
                       title="Link WikiTree profile"
                     >
                       <Link2 size={10} /> Link
@@ -1132,13 +1115,13 @@ export function ProviderDataTable({
                     href={wikiPlatform.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className={`inline-flex items-center gap-1 text-xs ${PROVIDER_INFO.wikipedia.color} hover:opacity-80`}
+                    className={`inline-flex items-center gap-1 text-xs ${PROVIDER_DISPLAY.wikipedia.text} hover:opacity-80`}
                   >
-                    Wikipedia
+                    {PROVIDER_DISPLAY.wikipedia.name}
                     <ExternalLink size={10} />
                   </a>
                 ) : (
-                  <span className="text-app-text-muted text-xs">Wikipedia</span>
+                  <span className="text-app-text-muted text-xs">{PROVIDER_DISPLAY.wikipedia.name}</span>
                 )}
               </td>
               <td className="px-2 py-1.5">
@@ -1172,7 +1155,7 @@ export function ProviderDataTable({
                   {!wikiPlatform && (
                     <button
                       onClick={() => onShowLinkInput('wikipedia')}
-                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs ${PROVIDER_INFO.wikipedia.bgColor} ${PROVIDER_INFO.wikipedia.color} hover:opacity-80`}
+                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs ${PROVIDER_DISPLAY.wikipedia.bg} ${PROVIDER_DISPLAY.wikipedia.text} hover:opacity-80`}
                       title="Link Wikipedia article"
                     >
                       <Link2 size={10} /> Link
@@ -1190,13 +1173,13 @@ export function ProviderDataTable({
                     href={linkedInPlatform.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className={`inline-flex items-center gap-1 text-xs ${PROVIDER_INFO.linkedin.color} hover:opacity-80`}
+                    className={`inline-flex items-center gap-1 text-xs ${PROVIDER_DISPLAY.linkedin.text} hover:opacity-80`}
                   >
-                    LinkedIn
+                    {PROVIDER_DISPLAY.linkedin.name}
                     <ExternalLink size={10} />
                   </a>
                 ) : (
-                  <span className="text-app-text-muted text-xs">LinkedIn</span>
+                  <span className="text-app-text-muted text-xs">{PROVIDER_DISPLAY.linkedin.name}</span>
                 )}
               </td>
               <td className="px-2 py-1.5">
@@ -1230,7 +1213,7 @@ export function ProviderDataTable({
                   {!linkedInPlatform && (
                     <button
                       onClick={() => onShowLinkInput('linkedin')}
-                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs ${PROVIDER_INFO.linkedin.bgColor} ${PROVIDER_INFO.linkedin.color} hover:opacity-80`}
+                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs ${PROVIDER_DISPLAY.linkedin.bg} ${PROVIDER_DISPLAY.linkedin.text} hover:opacity-80`}
                       title="Link LinkedIn profile"
                     >
                       <Link2 size={10} /> Link

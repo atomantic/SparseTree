@@ -377,7 +377,6 @@ const ISSUE_TYPE_SHORT: Record<string, string> = {
   place_mismatch: 'Place mismatch',
   name_mismatch: 'Name mismatch',
   missing_parents: 'No parents',
-  stale_record: 'Stale',
   orphaned_edge: 'Orphan',
   duplicate_suspect: 'Duplicate',
 };

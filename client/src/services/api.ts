@@ -26,7 +26,6 @@ import type {
   ProviderSessionStatus,
   ProviderTreeInfo,
   UserProviderConfig,
-  ProviderComparison,
   ScrapedPersonData,
   CredentialsStatus,
   MultiPlatformComparison,
@@ -670,34 +669,6 @@ export const api = {
       body: JSON.stringify({ content })
     }),
 
-  // Sync
-  compareAcrossProviders: (dbId: string, personId: string) =>
-    fetchJson<ProviderComparison>(`/sync/${dbId}/${personId}/compare`),
-
-  importPersonFromProvider: (dbId: string, personId: string, provider: BuiltInProvider, externalId?: string) =>
-    fetchJson<unknown>(`/sync/${dbId}/${personId}/import`, {
-      method: 'POST',
-      body: JSON.stringify({ provider, externalId })
-    }),
-
-  pushToProvider: (dbId: string, personId: string, provider: BuiltInProvider) =>
-    fetchJson<{ editUrl: string }>(`/sync/${dbId}/${personId}/push`, {
-      method: 'POST',
-      body: JSON.stringify({ provider })
-    }),
-
-  findMatchOnProvider: (dbId: string, personId: string, provider: BuiltInProvider) =>
-    fetchJson<ScrapedPersonData | null>(`/sync/${dbId}/${personId}/find-match`, {
-      method: 'POST',
-      body: JSON.stringify({ provider })
-    }),
-
-  startDatabaseSync: (dbId: string, provider: BuiltInProvider, direction: 'import' | 'export' | 'both' = 'import') =>
-    fetchJson<{ message: string; progressUrl: string }>(`/sync/database/${dbId}`, {
-      method: 'POST',
-      body: JSON.stringify({ provider, direction })
-    }),
-
   // Multi-Platform Comparison
   getMultiPlatformComparison: (dbId: string, personId: string) =>
     fetchJson<MultiPlatformComparison>(`/sync/${dbId}/${personId}/multi-platform-compare`),
@@ -1259,9 +1230,7 @@ export type {
   BuiltInProvider,
   ProviderSessionStatus,
   UserProviderConfig,
-  ProviderComparison,
   ScrapedPersonData,
-  SyncProgress,
   CredentialsStatus,
   AutoLoginMethod,
   MultiPlatformComparison,

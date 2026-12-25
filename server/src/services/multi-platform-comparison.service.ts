@@ -25,6 +25,7 @@ import { browserService } from './browser.service.js';
 import { getScraper } from './scrapers/index.js';
 import { json2person } from '../lib/familysearch/index.js';
 import { logger } from '../lib/logger.js';
+import { namesMatch } from '../utils/normalizeName.js';
 import { localOverrideService } from './local-override.service.js';
 import { applyLocalOverrides } from '../utils/applyOverrides.js';
 import { PHOTOS_DIR, PROVIDER_CACHE_DIR, ensureDir, hasLocalPhoto as hasLocalPhotoForSource } from '../utils/paths.js';
@@ -361,39 +362,6 @@ function parseComparisonDate(value: string): string | null {
   const date = `${yearMonth}-${day.padStart(2, '0')}`;
   const parsed = new Date(`${date}T00:00:00Z`);
   return parsed.getUTCDate() === Number(day) ? date : null;
-}
-
-/**
- * Normalize a name for fuzzy comparison (lowercase, trim, remove accents/extra spaces)
- */
-function normalizeNameForComparison(name: string): string {
-  return name
-    .toLowerCase()
-    .trim()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '') // strip accents
-    .replace(/\s+/g, ' ');
-}
-
-/**
- * Compare two names and return whether they match
- */
-function namesMatch(localName: string, providerName: string): boolean {
-  const a = normalizeNameForComparison(localName);
-  const b = normalizeNameForComparison(providerName);
-
-  if (!a || !b) return false;
-  if (a === b) return true;
-
-  // Check if one contains the other (handles "John Smith" vs "John Adam Smith")
-  if (a.includes(b) || b.includes(a)) return true;
-
-  // Check if last names match (common for first-name variations)
-  const aLast = a.split(' ').pop() || '';
-  const bLast = b.split(' ').pop() || '';
-  if (aLast === bLast && aLast.length > 2) return true;
-
-  return false;
 }
 
 function nameContains(fullName: string, shortName: string): boolean {

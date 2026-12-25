@@ -12,8 +12,9 @@ export { AuditStartError } from './audit-persistence.js';
 
 const DEFAULT_CONFIG: AuditRunConfig = {
   depthLimit: null,
-  checksEnabled: ['impossible_date', 'parent_age_conflict', 'placeholder_name', 'missing_gender', 'orphaned_edge', 'date_mismatch', 'place_mismatch'],
-  autoAccept: false, autoAcceptTypes: [], batchSize: 50, staleDays: 30,
+  checksEnabled: ['impossible_date', 'parent_age_conflict', 'placeholder_name', 'missing_gender', 'orphaned_edge', 'date_mismatch', 'place_mismatch',
+    'name_mismatch', 'missing_parents', 'duplicate_suspect'],
+  autoAccept: false, autoAcceptTypes: [], batchSize: 50,
 };
 
 export function createAuditorService(store: AuditStore = postgresService) {
@@ -86,8 +87,8 @@ export function createAuditorService(store: AuditStore = postgresService) {
         const next = new Set(cursor.nextGenerationPersonIds ?? []);
         const alreadyChecked = checked.has(personId);
         if (!alreadyChecked) {
-          const result = await auditPerson(run.runId, personId, run.config.checksEnabled,
-            cursor.currentGeneration === 0 || reachable.has(personId));
+          const result = await auditPerson(run.runId, run.dbId, personId, run.config.checksEnabled,
+            cursor.currentGeneration === 0 || reachable.has(personId), checked);
           issues = result.issues;
           displayName = result.displayName;
           checked.add(personId);
@@ -136,16 +137,18 @@ export function createAuditorService(store: AuditStore = postgresService) {
       releaseWorker = await persistence.acquireWorker();
       run = await persistence.claimRun(dbId, configure({ checksEnabled }), owner);
       activeRunId = run.runId;
+      const checked = new Set<string>();
       const allIssues: AuditIssue[] = [];
       let childHasAncestry = true;
-      for (const personId of personIds) {
-        const result = await auditPerson(run.runId, personId, checksEnabled, childHasAncestry);
+      for (const personId of new Set(personIds)) {
+        const result = await auditPerson(run.runId, run.dbId, personId, checksEnabled, childHasAncestry, checked);
+        checked.add(personId);
         childHasAncestry = result.linkedSources.has('ancestry');
         allIssues.push(...result.issues);
       }
       run = await persistence.checkpoint(run.runId, owner, {
-        cursor: { currentGeneration: 0, pendingPersonIds: [], checkedPersonIds: [...new Set(personIds)] },
-        issues: allIssues, personsChecked: personIds.length, complete: true,
+        cursor: { currentGeneration: 0, pendingPersonIds: [], checkedPersonIds: [...checked] },
+        issues: allIssues, personsChecked: checked.size, complete: true,
       });
       return { runId: run.runId, issues: run.status === 'completed' ? allIssues : [], personsChecked: run.personsChecked };
     } catch (error) {

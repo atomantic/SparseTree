@@ -1,3 +1,4 @@
+import { getProviderDisplay } from '../../constants/providers';
 import { useState, useEffect } from 'react';
 import { RefreshCw, Check, AlertCircle, Minus, Loader2, ExternalLink, ChevronDown, ChevronRight, Download } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -8,14 +9,6 @@ interface PlatformComparisonPanelProps {
   dbId: string;
   personId: string;
 }
-
-// Provider display info
-const PROVIDER_INFO: Record<BuiltInProvider, { name: string; color: string; bgColor: string }> = {
-  familysearch: { name: 'FamilySearch', color: 'text-sky-600 dark:text-sky-400', bgColor: 'bg-sky-600/10' },
-  ancestry: { name: 'Ancestry', color: 'text-emerald-600 dark:text-emerald-400', bgColor: 'bg-emerald-600/10' },
-  wikitree: { name: 'WikiTree', color: 'text-purple-600 dark:text-purple-400', bgColor: 'bg-purple-600/10' },
-  '23andme': { name: '23andMe', color: 'text-pink-600 dark:text-pink-400', bgColor: 'bg-pink-600/10' },
-};
 
 // Status icons and colors
 function StatusIcon({ status }: { status: ComparisonStatus }) {
@@ -72,12 +65,12 @@ export function PlatformComparisonPanel({ dbId, personId }: PlatformComparisonPa
 
     const result = await api.refreshFromProvider(dbId, personId, provider)
       .catch(err => {
-        toast.error(`Failed to refresh from ${PROVIDER_INFO[provider].name}: ${err.message}`);
+        toast.error(`Failed to refresh from ${getProviderDisplay(provider).name}: ${err.message}`);
         return null;
       });
 
     if (result) {
-      toast.success(`Refreshed data from ${PROVIDER_INFO[provider].name}`);
+      toast.success(`Refreshed data from ${getProviderDisplay(provider).name}`);
       // Reload comparison data
       const newComparison = await api.getMultiPlatformComparison(dbId, personId).catch(() => null);
       if (newComparison) {
@@ -162,13 +155,13 @@ export function PlatformComparisonPanel({ dbId, personId }: PlatformComparisonPa
           <div className="px-4 py-3 border-b border-app-border bg-app-bg/50">
             <div className="flex flex-wrap gap-3">
               {linkedProviders.map(provider => {
-                const info = PROVIDER_INFO[provider.provider];
+                const info = getProviderDisplay(provider.provider);
                 const isRefreshing = refreshingProvider === provider.provider;
                 const hasData = !!provider.lastScrapedAt;
 
                 return (
-                  <div key={provider.provider} className={`flex items-center gap-2 px-3 py-1.5 rounded-lg ${info.bgColor}`}>
-                    <span className={`text-sm font-medium ${info.color}`}>{info.name}</span>
+                  <div key={provider.provider} className={`flex items-center gap-2 px-3 py-1.5 rounded-lg ${info.bg}`}>
+                    <span className={`text-sm font-medium ${info.text}`}>{info.name}</span>
                     {provider.url && (
                       <a
                         href={provider.url}
@@ -186,7 +179,7 @@ export function PlatformComparisonPanel({ dbId, personId }: PlatformComparisonPa
                       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium transition-colors disabled:opacity-50 ${
                         hasData
                           ? 'bg-app-hover hover:bg-app-border text-app-text-secondary'
-                          : `${info.bgColor} hover:opacity-80 ${info.color}`
+                          : `${info.bg} hover:opacity-80 ${info.text}`
                       }`}
                       title={hasData ? `Refresh data from ${info.name}` : `Download data from ${info.name}`}
                     >
@@ -218,8 +211,8 @@ export function PlatformComparisonPanel({ dbId, personId }: PlatformComparisonPa
                   <th className="px-4 py-2 text-left text-app-text-muted font-medium">Field</th>
                   <th className="px-4 py-2 text-left text-app-text-muted font-medium">Local (FamilySearch)</th>
                   {linkedProviders.map(p => (
-                    <th key={p.provider} className={`px-4 py-2 text-left font-medium ${PROVIDER_INFO[p.provider].color}`}>
-                      {PROVIDER_INFO[p.provider].name}
+                    <th key={p.provider} className={`px-4 py-2 text-left font-medium ${getProviderDisplay(p.provider).text}`}>
+                      {getProviderDisplay(p.provider).name}
                     </th>
                   ))}
                 </tr>
