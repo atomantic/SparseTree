@@ -69,6 +69,7 @@
 
 ## Fixed
 
+- **[issue-285] Missing people and failed actions no longer leave the API hanging** — unknown-person tree requests return 404, and a failed request returns a single error instead of a false success.
 - **[issue-283] GEDCOM import and export use the family database** — Exporting an indexed tree works from its canonical id and includes local name edits. An imported file shows up in the database list. Two GEDCOM files that reuse the same person ids stay separate.
 - **[issue-282] Requests that run too long now get a timeout response** — Slow API calls now return a 504 instead of hanging, and browser-automation routes are allowed five minutes.
 

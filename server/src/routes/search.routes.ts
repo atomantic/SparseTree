@@ -18,7 +18,7 @@ export const createSearchRoutes = (searchService = defaultSearchService) => {
   };
 
   // GET /api/search/:dbId - Search within database
-  searchRoutes.get('/:dbId', async (req, res, next) => {
+  searchRoutes.get('/:dbId', async (req, res) => {
     const generationMin = parseNonNegativeQueryInteger(req.query.generationMin);
     const generationMax = parseNonNegativeQueryInteger(req.query.generationMax);
     const params: SearchParams = {
@@ -34,8 +34,8 @@ export const createSearchRoutes = (searchService = defaultSearchService) => {
       page: parsePositiveQueryInteger(req.query.page, 1),
       limit: parsePositiveQueryInteger(req.query.limit, 50, 100)
     };
-    const result = await searchService.search(req.params.dbId, params).catch(next);
-    if (result) res.json({ success: true, data: result });
+    const result = await searchService.search(req.params.dbId, params);
+    res.json({ success: true, data: result });
   });
 
   return searchRoutes;

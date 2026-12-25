@@ -10,7 +10,7 @@ indexerRoutes.get('/status', (_req, res) => {
 });
 
 // POST /api/indexer/start - Start indexing job
-indexerRoutes.post('/start', async (req, res, next) => {
+indexerRoutes.post('/start', async (req, res) => {
   const { rootId, maxGenerations, ignoreIds, cacheMode, oldest } = req.body;
 
   if (!rootId) {
@@ -26,14 +26,14 @@ indexerRoutes.post('/start', async (req, res, next) => {
     ignoreIds,
     cacheMode,
     oldest
-  }).catch(next);
+  });
 
-  if (result) res.json({ success: true, data: result });
+  res.json({ success: true, data: result });
 });
 
 // POST /api/indexer/stop - Stop current indexing job
-indexerRoutes.post('/stop', async (_req, res, next) => {
-  await indexerService.stopIndexing().catch(next);
+indexerRoutes.post('/stop', async (_req, res) => {
+  await indexerService.stopIndexing();
   res.json({ success: true });
 });
 
