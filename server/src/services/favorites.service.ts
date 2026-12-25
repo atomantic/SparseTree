@@ -14,7 +14,7 @@ import {
   removeDbFavoritePostgres,
   setDbFavoritePostgres,
 } from './favorites-postgres.service.js';
-import { DATA_DIR, AUGMENT_DIR, PHOTOS_DIR, ensureDir, findLocalPhoto, localPhotoRoute } from '../utils/paths.js';
+import { DATA_DIR, AUGMENT_DIR, PHOTOS_DIR, ensureDir, findLocalPhoto, localPhotoRoute, requireFileId, resolveInside } from '../utils/paths.js';
 
 export { PRESET_TAGS };
 
@@ -47,21 +47,14 @@ export function getPhotoUrl(
  * Get path to db-scoped favorites directory
  */
 function getDbFavoritesDir(dbId: string): string {
-  return path.join(FAVORITES_DIR, dbId);
+  return resolveInside(FAVORITES_DIR, requireFileId(dbId));
 }
 
 /**
  * Get path to db-scoped favorite file
  */
 function getDbFavoritePath(dbId: string, personId: string): string {
-  return path.join(getDbFavoritesDir(dbId), `${personId}.json`);
-}
-
-/**
- * Ensure db favorites directory exists
- */
-function ensureDbFavoritesDir(dbId: string): void {
-  ensureDir(getDbFavoritesDir(dbId));
+  return resolveInside(getDbFavoritesDir(dbId), `${requireFileId(personId)}.json`);
 }
 
 export const favoritesService = {
@@ -71,12 +64,12 @@ export const favoritesService = {
    * Get favorite status for a person in a specific database
    */
   async getDbFavorite(dbId: string, personId: string): Promise<FavoriteData | null> {
+    const favPath = getDbFavoritePath(dbId, personId);
     if (await databaseService.isPostgresEnabled()) {
       return getDbFavoritePostgres(dbId, personId);
     }
 
     // Fall back to JSON
-    const favPath = getDbFavoritePath(dbId, personId);
     if (!fs.existsSync(favPath)) return null;
     let data: FavoriteData;
     try { data = JSON.parse(fs.readFileSync(favPath, 'utf-8')); } catch { return null; }
@@ -87,15 +80,16 @@ export const favoritesService = {
    * Set a person as favorite in a specific database
    */
   async setDbFavorite(dbId: string, personId: string, whyInteresting: string, tags: string[] = []): Promise<FavoriteData> {
+    const favPath = getDbFavoritePath(dbId, personId);
     if (await databaseService.isPostgresEnabled()) {
       const result = await setDbFavoritePostgres(dbId, personId, whyInteresting, tags);
-      ensureDbFavoritesDir(dbId);
-      fs.writeFileSync(getDbFavoritePath(dbId, personId), JSON.stringify(result, null, 2));
+      ensureDir(path.dirname(favPath));
+      fs.writeFileSync(favPath, JSON.stringify(result, null, 2));
       return result;
     }
 
     // JSON only
-    ensureDbFavoritesDir(dbId);
+    ensureDir(path.dirname(favPath));
 
     const favorite: FavoriteData = {
       isFavorite: true,
@@ -104,7 +98,7 @@ export const favoritesService = {
       addedAt: new Date().toISOString(),
     };
 
-    fs.writeFileSync(getDbFavoritePath(dbId, personId), JSON.stringify(favorite, null, 2));
+    fs.writeFileSync(favPath, JSON.stringify(favorite, null, 2));
     return favorite;
   },
 
@@ -123,6 +117,7 @@ export const favoritesService = {
    * Remove a person from favorites in a specific database
    */
   async removeDbFavorite(dbId: string, personId: string): Promise<boolean> {
+    const favPath = getDbFavoritePath(dbId, personId);
     let removed = false;
 
     if (await databaseService.isPostgresEnabled()) {
@@ -130,7 +125,6 @@ export const favoritesService = {
     }
 
     // Also remove JSON file
-    const favPath = getDbFavoritePath(dbId, personId);
     if (fs.existsSync(favPath)) {
       fs.unlinkSync(favPath);
       removed = true;

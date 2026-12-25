@@ -6,8 +6,6 @@
  */
 
 import { Page } from 'playwright';
-import { existsSync, readFileSync } from 'fs';
-import { join } from 'path';
 import { browserService } from './browser.service.js';
 import { augmentationService } from './augmentation.service.js';
 import { parseAncestryUrl } from './platform-linking.service.js';
@@ -19,12 +17,12 @@ import { getScraper } from './scrapers/index.js';
 import { logger } from '../lib/logger.js';
 import type { FieldDifference, PhotoComparison, UploadResult } from './familysearch-upload.service.js';
 import {
-  DATA_DIR,
   PHOTOS_DIR,
   findLocalPhoto,
   hasLocalPhoto,
   localPhotoRoute,
 } from '../utils/paths.js';
+import { getCachedProviderData } from '../utils/providerCache.js';
 
 /**
  * Resolve tree ID and person ID from augmentation data
@@ -205,14 +203,7 @@ export const ancestryUploadService = {
     const ancestryPlatform = augmentation?.platforms?.find(p => p.platform === 'ancestry');
     if (!ancestryPlatform?.externalId) return null;
 
-    const cacheDir = join(DATA_DIR, 'provider-cache', 'ancestry');
-    const cachePath = join(cacheDir, `${ancestryPlatform.externalId}.json`);
-
-    if (!existsSync(cachePath)) return null;
-
-    const content = readFileSync(cachePath, 'utf-8');
-    const cache = JSON.parse(content);
-    const scrapedData = cache.scrapedData;
+    const scrapedData = getCachedProviderData('ancestry', ancestryPlatform.externalId)?.scrapedData;
 
     if (!scrapedData) return null;
 

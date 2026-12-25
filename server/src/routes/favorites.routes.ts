@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import type { SparseTreeSource } from '@fsf/shared';
 import { favoritesService as defaultFavoritesService, PRESET_TAGS } from '../services/favorites.service.js';
 import { sparseTreeService as defaultSparseTreeService } from '../services/sparse-tree.service.js';
+import { InvalidPathError } from '../utils/paths.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
 function resolveSparseSource(req: Request): SparseTreeSource {
@@ -54,6 +55,7 @@ export const createFavoritesRouter = (services: FavoritesRouterServices = {}) =>
     const { dbId } = req.params;
 
     const favorites = await favoritesService.getFavoritesInDatabase(dbId).catch(err => {
+      if (err instanceof InvalidPathError) throw err;
       res.status(404).json({ success: false, error: err.message });
       return null;
     });
@@ -66,6 +68,7 @@ export const createFavoritesRouter = (services: FavoritesRouterServices = {}) =>
   // Get sparse tree for a database (legacy location)
   router.get('/sparse-tree/:dbId', async (req: Request<{ dbId: string }>, res: Response) => {
     const result = await fetchSparseTree(req.params.dbId, resolveSparseSource(req), sparseTreeService).catch(err => {
+      if (err instanceof InvalidPathError) throw err;
       res.status(500).json({ success: false, error: err.message });
       return null;
     });
@@ -96,6 +99,7 @@ export const createFavoritesRouter = (services: FavoritesRouterServices = {}) =>
   // Get sparse tree for a database (new location under db-scoped)
   router.get('/db/:dbId/sparse-tree', async (req: Request<{ dbId: string }>, res: Response) => {
     const result = await fetchSparseTree(req.params.dbId, resolveSparseSource(req), sparseTreeService).catch(err => {
+      if (err instanceof InvalidPathError) throw err;
       res.status(500).json({ success: false, error: err.message });
       return null;
     });

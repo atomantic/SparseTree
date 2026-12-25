@@ -7,7 +7,6 @@ import { scraperService, ScrapeProgress } from '../services/scraper.service';
 import { browserSseManager } from '../utils/browserSseManager';
 import { logger } from '../lib/logger.js';
 import { pickFields, sanitizePersonId, isAllowedNavigationUrl } from '../utils/validation.js';
-import { PHOTOS_DIR } from '../utils/paths.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { initSSE, createSSEOperation } from '../utils/sseHelpers.js';
 
@@ -194,7 +193,7 @@ router.get('/photos/:personId', async (req: Request<{ personId: string }>, res: 
   const personId = sanitizePersonId(req.params.personId);
   const photoPath = scraperService.getPhotoPath(personId);
 
-  if (!photoPath || !path.resolve(photoPath).startsWith(PHOTOS_DIR) || !fs.existsSync(photoPath)) {
+  if (!photoPath) {
     res.status(404).json({ success: false, error: 'Photo not found' });
     return;
   }

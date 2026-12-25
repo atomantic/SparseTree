@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
   registerExternalId: vi.fn(), removeExternalId: vi.fn(), syncPeople: vi.fn(), getPerson: vi.fn(),
   transaction: vi.fn(), tx: { run: vi.fn(), queryOne: vi.fn(), queryAll: vi.fn() },
 }));
-vi.mock('fs', () => ({ default: { writeFileSync: mocks.writeFileSync, unlinkSync: mocks.unlinkSync, existsSync: mocks.existsSync } }));
+vi.mock('fs', () => ({ default: { writeFileSync: mocks.writeFileSync, unlinkSync: mocks.unlinkSync, existsSync: mocks.existsSync, mkdirSync: vi.fn() } }));
 vi.mock('../../../server/src/lib/familysearch/client.js', () => ({ createFamilySearchClient: mocks.createClient }));
 vi.mock('../../../server/src/services/browser.service.js', () => ({ browserService: {
   verifyAndReconnect: async () => true, getFamilySearchToken: async () => ({ token: 'fixture-token' }),
@@ -19,7 +19,12 @@ vi.mock('../../../server/src/db/postgres.service.js', () => ({ postgresService: 
 vi.mock('../../../server/src/lib/postgres-person-sync.js', () => ({ syncPeople: mocks.syncPeople }));
 vi.mock('../../../server/src/services/database.service.js', () => ({ databaseService: { getPerson: mocks.getPerson } }));
 vi.mock('../../../server/src/lib/familysearch/transformer.js', () => ({ json2person: () => ({ name: 'Fixture', living: false, parents: [], children: [] }) }));
-vi.mock('../../../server/src/utils/paths.js', () => ({ PROVIDER_CACHE_DIR: '/fixture/provider-cache', PERSON_CACHE_DIR: '/fixture/person', ensureDir: vi.fn() }));
+vi.mock('../../../server/src/utils/paths.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../server/src/utils/paths.js')>(),
+  PROVIDER_CACHE_DIR: '/fixture/provider-cache',
+  PERSON_CACHE_DIR: '/fixture/person',
+  ensureDir: vi.fn(),
+}));
 vi.mock('../../../server/src/lib/logger.js', () => ({ logger: Object.fromEntries(['auth', 'api', 'time', 'timeEnd', 'error', 'data', 'cache', 'sync', 'ok'].map(key => [key, vi.fn()])) }));
 import { familySearchRefreshService } from '../../../server/src/services/familysearch-refresh.service.js';
 
