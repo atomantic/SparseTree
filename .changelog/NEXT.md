@@ -69,6 +69,7 @@
 
 ## Fixed
 
+- **[issue-288] Google sign-in stays selected when a provider password is updated** — Saving a new provider password keeps the previously chosen Google sign-in method instead of falling back to password login.
 - Keep React DOM aligned with React 19.3.1 so the client starts successfully; group future React patch/minor updates and run the client component tests in CI.
 
 - **[issue-161] Cancel abandoned SSE operations** — Disconnecting an owned ancestry update, hints, bulk discovery, or browser scrape now cancels work and releases its operation slot without writing to the closed stream; intentional background discovery continues.
