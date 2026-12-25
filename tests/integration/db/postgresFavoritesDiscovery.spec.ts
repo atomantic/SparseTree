@@ -138,7 +138,9 @@ describePostgres('PostgreSQL favorites and discovery parity', () => {
     );
     await writeFile(path.join(augmentDir, 'FS-B.json'), JSON.stringify({ favorite, photos: [] }));
     await writeFile(path.join(augmentDir, 'FS-C.json'), JSON.stringify({ favorite, photos: [] }));
-    await writeFile(path.join(augmentDir, 'FS-UNKNOWN.json'), JSON.stringify({ favorite, photos: [] }));
+    await writeFile(path.join(augmentDir, 'FS-UNKNOWN.json'), JSON.stringify({
+      favorite: { ...favorite, tags: 'invalid' }, photos: [],
+    }));
     await favoritesService.setDbFavorite(DB_A, PERSON_C, 'Scoped');
 
     const first = await favoritesService.listFavorites(1, 1);
@@ -153,7 +155,7 @@ describePostgres('PostgreSQL favorites and discovery parity', () => {
 
     await store.run(
       'UPDATE person_augmentation SET data = @data::jsonb WHERE person_id = @id',
-      { id: PERSON_B, data: JSON.stringify({ favorite: { isFavorite: false } }) }
+      { id: PERSON_B, data: JSON.stringify({ photos: [], updatedAt: '2026-09-27T06:00:00.000Z' }) }
     );
     const afterRemoval = await favoritesService.listFavorites();
     expect(afterRemoval.total).toBe(3);
@@ -161,7 +163,10 @@ describePostgres('PostgreSQL favorites and discovery parity', () => {
 
     vi.mocked(databaseService.isPostgresEnabled).mockResolvedValue(false);
     expect((await favoritesService.listFavorites()).favorites).toContainEqual(expect.objectContaining({
-      personId: 'FS-B', databases: [], favorite,
+      personId: 'FS-B', databases: [], favorite: { ...favorite, addedAt: '2026-09-27T05:00:00.000Z' },
+    }));
+    expect((await favoritesService.listFavorites()).favorites).toContainEqual(expect.objectContaining({
+      personId: 'FS-UNKNOWN', favorite: expect.objectContaining({ tags: [] }),
     }));
   });
 

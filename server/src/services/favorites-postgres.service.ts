@@ -298,14 +298,14 @@ export async function getDbTagsPostgres(dbId: string): Promise<string[]> {
 }
 
 async function readLegacyFavoritesPostgres() {
-  const files = (await readLegacyFavoriteFiles()).map(({ personId, favorite }) => ({
-    external_id: personId, favorite,
+  const files = (await readLegacyFavoriteFiles()).map(({ personId, favorite, updatedAt }) => ({
+    external_id: personId, favorite, file_updated_at: updatedAt,
   }));
   const rows = await postgresService.queryAll<{ person_id: string; favorite: FavoriteData }>(
     `WITH resolved_files AS (
        SELECT COALESCE(p.person_id, ei.person_id, files.external_id) AS person_id,
-              files.external_id, files.favorite
-       FROM jsonb_to_recordset(@files::jsonb) AS files(external_id text, favorite jsonb)
+              files.external_id, files.favorite, files.file_updated_at
+       FROM jsonb_to_recordset(@files::jsonb) AS files(external_id text, favorite jsonb, file_updated_at text)
        LEFT JOIN person p ON p.person_id = files.external_id
        LEFT JOIN LATERAL (
          SELECT person_id FROM external_identity
@@ -314,7 +314,13 @@ async function readLegacyFavoritesPostgres() {
      ), file_favorites AS (
        SELECT DISTINCT ON (f.person_id) f.person_id, f.favorite FROM resolved_files f
        WHERE NOT EXISTS (
-         SELECT 1 FROM person_augmentation a WHERE a.person_id = f.person_id AND a.data ? 'favorite'
+         SELECT 1 FROM person_augmentation a
+         WHERE a.person_id = f.person_id
+           AND (
+             a.data ? 'favorite'
+             -- The old delete removed the key and wrote an ISO updatedAt.
+             OR a.data->>'updatedAt' >= f.file_updated_at
+           )
        )
        ORDER BY f.person_id, (f.person_id = f.external_id) DESC, f.external_id
      )
