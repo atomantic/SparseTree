@@ -1,21 +1,27 @@
-import fs from 'fs';
+import { opendir, readFile } from 'node:fs/promises';
 import path from 'path';
-import type { PersonAugmentation } from '@fsf/shared';
+import type { FavoriteData, PersonAugmentation } from '@fsf/shared';
 import { AUGMENT_DIR } from '../utils/paths.js';
 
-export function readLegacyFavoriteFiles() {
-  if (!fs.existsSync(AUGMENT_DIR)) return [];
+export async function readLegacyFavoriteFiles() {
+  const favorites: { personId: string; augmentation: PersonAugmentation; favorite: FavoriteData }[] = [];
+  const directory = await opendir(AUGMENT_DIR).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  });
+  if (!directory) return favorites;
 
-  return fs.readdirSync(AUGMENT_DIR, { withFileTypes: true }).flatMap(file => {
-    if (!file.isFile() || !file.name.endsWith('.json')) return [];
+  for await (const file of directory) {
+    if (!file.isFile() || !/^[\w:-]+\.json$/.test(file.name)) continue;
 
     let augmentation: PersonAugmentation;
     try {
-      augmentation = JSON.parse(fs.readFileSync(path.join(AUGMENT_DIR, file.name), 'utf8'));
+      augmentation = JSON.parse(await readFile(path.join(AUGMENT_DIR, file.name), 'utf8'));
     } catch {
-      return [];
+      continue;
     }
-    if (augmentation?.favorite?.isFavorite !== true) return [];
-    return [{ personId: file.name.slice(0, -5), augmentation, favorite: augmentation.favorite }];
-  });
+    if (augmentation?.favorite?.isFavorite !== true) continue;
+    favorites.push({ personId: path.basename(file.name, '.json'), augmentation, favorite: augmentation.favorite });
+  }
+  return favorites;
 }

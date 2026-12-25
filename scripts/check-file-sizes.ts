@@ -70,7 +70,7 @@ export const FILE_LIMITS: readonly FileLimit[] = [
   },
   {
     path: 'client/src/services/api.ts',
-    limit: 1036,
+    limit: 1034,
   },
   {
     path: 'client/src/components/ancestry-tree/views/VerticalFamilyView.tsx',

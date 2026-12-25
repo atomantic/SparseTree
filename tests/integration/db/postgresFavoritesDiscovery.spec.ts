@@ -132,18 +132,32 @@ describePostgres('PostgreSQL favorites and discovery parity', () => {
     );
     const augmentDir = path.join(fixture.directory, 'augment');
     await mkdir(augmentDir);
+    await store.run(
+      'INSERT INTO person_augmentation (person_id, data) VALUES (@id, @data::jsonb)',
+      { id: PERSON_B, data: JSON.stringify({ photos: [] }) }
+    );
     await writeFile(path.join(augmentDir, 'FS-B.json'), JSON.stringify({ favorite, photos: [] }));
     await writeFile(path.join(augmentDir, 'FS-C.json'), JSON.stringify({ favorite, photos: [] }));
+    await writeFile(path.join(augmentDir, 'FS-UNKNOWN.json'), JSON.stringify({ favorite, photos: [] }));
     await favoritesService.setDbFavorite(DB_A, PERSON_C, 'Scoped');
 
     const first = await favoritesService.listFavorites(1, 1);
-    expect(first).toMatchObject({ total: 3, totalPages: 3, allTags: expect.arrayContaining(['legacy']) });
+    expect(first).toMatchObject({ total: 4, totalPages: 4, allTags: expect.arrayContaining(['legacy']) });
     const { favorites } = await favoritesService.listFavorites();
     expect(favorites).toEqual(expect.arrayContaining([
       expect.objectContaining({ personId: PERSON_A, databases: [], favorite: expect.objectContaining({ whyInteresting: 'Legacy' }) }),
       expect.objectContaining({ personId: PERSON_B, databases: [], favorite: expect.objectContaining({ whyInteresting: 'Legacy' }) }),
       expect.objectContaining({ personId: PERSON_C, databases: [DB_A], favorite: expect.objectContaining({ whyInteresting: 'Scoped' }) }),
+      expect.objectContaining({ personId: 'FS-UNKNOWN', name: 'FS-UNKNOWN', databases: [] }),
     ]));
+
+    await store.run(
+      'UPDATE person_augmentation SET data = @data::jsonb WHERE person_id = @id',
+      { id: PERSON_B, data: JSON.stringify({ favorite: { isFavorite: false } }) }
+    );
+    const afterRemoval = await favoritesService.listFavorites();
+    expect(afterRemoval.total).toBe(3);
+    expect(afterRemoval.favorites.map(({ personId }) => personId)).not.toContain(PERSON_B);
 
     vi.mocked(databaseService.isPostgresEnabled).mockResolvedValue(false);
     expect((await favoritesService.listFavorites()).favorites).toContainEqual(expect.objectContaining({

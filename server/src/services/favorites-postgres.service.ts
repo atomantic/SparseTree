@@ -14,7 +14,7 @@ const FAVORITES_DIR = path.join(DATA_DIR, 'favorites');
 // Each relation contributes one display value so provider duplicates cannot
 // multiply favorites or consume slots in a page.
 const FAVORITE_PERSON_JOINS = `
-  JOIN person p ON f.person_id = p.person_id
+  LEFT JOIN person p ON f.person_id = p.person_id
   LEFT JOIN LATERAL (
     SELECT date_original FROM vital_event
     WHERE person_id = f.person_id AND event_type = 'birth'
@@ -298,22 +298,25 @@ export async function getDbTagsPostgres(dbId: string): Promise<string[]> {
 }
 
 async function readLegacyFavoritesPostgres() {
-  const files = readLegacyFavoriteFiles().map(({ personId, favorite }) => ({
+  const files = (await readLegacyFavoriteFiles()).map(({ personId, favorite }) => ({
     external_id: personId, favorite,
   }));
   const rows = await postgresService.queryAll<{ person_id: string; favorite: FavoriteData }>(
-    `WITH file_favorites AS (
-       SELECT DISTINCT ON (p.person_id) p.person_id, files.favorite
+    `WITH resolved_files AS (
+       SELECT COALESCE(p.person_id, ei.person_id, files.external_id) AS person_id,
+              files.external_id, files.favorite
        FROM jsonb_to_recordset(@files::jsonb) AS files(external_id text, favorite jsonb)
+       LEFT JOIN person p ON p.person_id = files.external_id
        LEFT JOIN LATERAL (
          SELECT person_id FROM external_identity
          WHERE source = 'familysearch' AND external_id = files.external_id ORDER BY id LIMIT 1
        ) ei ON TRUE
-       JOIN person p ON p.person_id = COALESCE(
-         (SELECT person_id FROM person WHERE person_id = files.external_id), ei.person_id
+     ), file_favorites AS (
+       SELECT DISTINCT ON (f.person_id) f.person_id, f.favorite FROM resolved_files f
+       WHERE NOT EXISTS (
+         SELECT 1 FROM person_augmentation a WHERE a.person_id = f.person_id AND a.data ? 'favorite'
        )
-       WHERE NOT EXISTS (SELECT 1 FROM person_augmentation a WHERE a.person_id = p.person_id)
-       ORDER BY p.person_id, (p.person_id = files.external_id) DESC, files.external_id
+       ORDER BY f.person_id, (f.person_id = f.external_id) DESC, f.external_id
      )
      SELECT person_id, favorite FROM file_favorites
      UNION ALL
@@ -371,7 +374,7 @@ export async function listFavoritesPostgres(page: number, limit: number, photoRe
        SELECT * FROM latest_favorites
        ORDER BY added_at DESC NULLS LAST, person_id LIMIT @limit OFFSET @offset
      )
-     SELECT f.person_id, f.why_interesting, f.tags, f.added_at, p.display_name,
+     SELECT f.person_id, f.why_interesting, f.tags, f.added_at, COALESCE(p.display_name, f.person_id) AS display_name,
             birth.date_original AS birth_date, death.date_original AS death_date,
             ei.external_id, scopes.db_ids
      FROM favorite_page f

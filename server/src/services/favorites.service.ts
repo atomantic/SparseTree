@@ -294,7 +294,7 @@ export const favoritesService = {
 
     // Database-scoped favorites take precedence over the old unscoped record.
     const scopedIds = new Set(allFavorites.map(({ personId }) => personId));
-    for (const { personId, augmentation, favorite } of readLegacyFavoriteFiles()) {
+    for (const { personId, augmentation, favorite } of await readLegacyFavoriteFiles()) {
       if (scopedIds.has(personId)) continue;
       favorite.tags?.forEach(tag => allTags.add(tag));
       allFavorites.push({
