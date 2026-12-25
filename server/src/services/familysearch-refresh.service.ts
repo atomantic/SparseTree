@@ -20,7 +20,7 @@ import { json2person } from '../lib/familysearch/transformer.js';
 import type { PersonWithId } from '@fsf/shared';
 import { databaseService } from './database.service.js';
 import { logger } from '../lib/logger.js';
-import { PROVIDER_CACHE_DIR, PERSON_CACHE_DIR, ensureDir, resolveInside } from '../utils/paths.js';
+import { PROVIDER_CACHE_DIR, PERSON_CACHE_DIR, ensureDir, requireFileId, resolveInside } from '../utils/paths.js';
 
 const FS_CACHE_DIR = path.join(PROVIDER_CACHE_DIR, 'familysearch');
 ensureDir(FS_CACHE_DIR);
@@ -207,7 +207,7 @@ export const familySearchRefreshService = {
    * Returns null if not cached
    */
   getCachedPersonData(fsId: string): unknown | null {
-    const jsonPath = resolveInside(FS_CACHE_DIR, `${fsId}.json`);
+    const jsonPath = resolveInside(FS_CACHE_DIR, `${requireFileId(fsId)}.json`);
     if (!fs.existsSync(jsonPath)) return null;
 
     const content = fs.readFileSync(jsonPath, 'utf-8');
@@ -254,7 +254,7 @@ export const familySearchRefreshService = {
     if (!fetchResult || 'error' in fetchResult) return null;
 
     // Cache the response for future use
-    const jsonPath = resolveInside(FS_CACHE_DIR, `${fetchResult.currentFsId}.json`);
+    const jsonPath = resolveInside(FS_CACHE_DIR, `${requireFileId(fetchResult.currentFsId)}.json`);
     if (!fs.existsSync(jsonPath)) {
       fs.writeFileSync(jsonPath, JSON.stringify(fetchResult.data, null, 2));
       logger.cache('fs-refresh', `Cached parent data for ${fetchResult.currentFsId}`);
@@ -268,7 +268,7 @@ export const familySearchRefreshService = {
    * Check when person data was last refreshed (based on file modification time)
    */
   getLastRefreshed(fsId: string): Date | null {
-    const jsonPath = resolveInside(FS_CACHE_DIR, `${fsId}.json`);
+    const jsonPath = resolveInside(FS_CACHE_DIR, `${requireFileId(fsId)}.json`);
     if (!fs.existsSync(jsonPath)) return null;
 
     const stats = fs.statSync(jsonPath);

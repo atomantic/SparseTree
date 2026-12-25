@@ -442,6 +442,8 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
     const canonical = await resolveCanonicalOrFail(personId, res);
     if (!canonical) return;
 
+    requireFileId(canonical);
+
     // Find the provider photo
     const suffix = getPhotoSuffix(provider as BuiltInProvider);
     const jpgPath = resolveInside(PHOTOS_DIR, `${canonical}${suffix}.jpg`);

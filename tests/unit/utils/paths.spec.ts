@@ -45,6 +45,10 @@ describe('resolveInside', () => {
 });
 
 describe('local photo resolution', () => {
+  it('rejects an ID containing a directory separator', () => {
+    expect(() => findLocalPhoto('family/person', ['generic'], photosDir)).toThrow(InvalidPathError);
+  });
+
   it('uses one hyphen between person IDs and provider suffixes', () => {
     const photoPath = createPhoto('person-1', '-familysearch', 'jpg');
 

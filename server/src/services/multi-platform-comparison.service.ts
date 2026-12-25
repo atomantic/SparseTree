@@ -27,7 +27,7 @@ import { json2person } from '../lib/familysearch/index.js';
 import { logger } from '../lib/logger.js';
 import { localOverrideService } from './local-override.service.js';
 import { applyLocalOverrides } from '../utils/applyOverrides.js';
-import { PHOTOS_DIR, PROVIDER_CACHE_DIR, ensureDir, hasLocalPhoto as hasLocalPhotoForSource, resolveInside } from '../utils/paths.js';
+import { PHOTOS_DIR, PROVIDER_CACHE_DIR, ensureDir, hasLocalPhoto as hasLocalPhotoForSource, requireFileId, resolveInside } from '../utils/paths.js';
 import { downloadImage } from '../utils/downloadImage.js';
 import { getPhotoSuffix, getCachedProviderData, resolveProviderCacheFile } from '../utils/providerCache.js';
 import { normalizePhotoUrl } from '../utils/normalizePhotoUrl.js';
@@ -59,7 +59,7 @@ async function downloadProviderPhoto(
 
   const suffix = getPhotoSuffix(provider);
   const ext = normalizedUrl.toLowerCase().includes('.png') ? 'png' : 'jpg';
-  const photoPath = resolveInside(PHOTOS_DIR, `${personId}${suffix}.${ext}`);
+  const photoPath = resolveInside(PHOTOS_DIR, `${requireFileId(personId)}${suffix}.${ext}`);
 
   await downloadImage(normalizedUrl, photoPath).catch(err => {
     logger.error('compare', `Failed to download ${provider} photo: ${err.message}`);
@@ -800,8 +800,8 @@ export const multiPlatformComparisonService = {
     } else if (forceRefresh) {
       // Provider no longer has a photo - remove stale local copy
       const suffix = getPhotoSuffix(provider);
-      const jpgPath = resolveInside(PHOTOS_DIR, `${canonicalId}${suffix}.jpg`);
-      const pngPath = resolveInside(PHOTOS_DIR, `${canonicalId}${suffix}.png`);
+      const jpgPath = resolveInside(PHOTOS_DIR, `${requireFileId(canonicalId)}${suffix}.jpg`);
+      const pngPath = resolveInside(PHOTOS_DIR, `${requireFileId(canonicalId)}${suffix}.png`);
       if (fs.existsSync(jpgPath)) {
         fs.unlinkSync(jpgPath);
       }

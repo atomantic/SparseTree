@@ -15,7 +15,7 @@ export class InvalidPathError extends Error {
   }
 }
 
-/** Resolve relative segments to a strict descendant of the base directory. */
+/** Resolve relative segments to a strict lexical descendant of a trusted directory. */
 export function resolveInside(baseDir: string, ...segments: string[]): string {
   const base = path.resolve(baseDir);
   if (segments.some(segment => path.posix.isAbsolute(segment) || path.win32.isAbsolute(segment) || segment.includes('\0'))) {
@@ -33,6 +33,9 @@ export function resolveInside(baseDir: string, ...segments: string[]): string {
 /** Require an identifier that can be used as a single file or directory name. */
 export function requireFileId(id: string): string {
   if (typeof id !== 'string' || !id || id === '.' || id === '..' || /[/\\\0]/.test(id)) {
+    throw new InvalidPathError('Invalid file identifier');
+  }
+  if (process.platform === 'win32' && (id.includes(':') || /[. ]$/.test(id))) {
     throw new InvalidPathError('Invalid file identifier');
   }
   return id;
@@ -113,7 +116,8 @@ function resolvePhotoFile(
   suffix: string,
   photosDir: string,
 ): { path: string; extension: 'jpg' | 'png' } | null {
-  const base = suffix ? `${personId}-${suffix}` : personId;
+  const id = requireFileId(personId);
+  const base = suffix ? `${id}-${requireFileId(suffix)}` : id;
   for (const extension of ['jpg', 'png'] as const) {
     const photoPath = resolveInside(photosDir, `${base}.${extension}`);
     if (fs.existsSync(photoPath)) return { path: photoPath, extension };

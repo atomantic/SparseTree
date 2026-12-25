@@ -5,7 +5,7 @@ import { idMappingService } from './id-mapping.service';
 import { checkForRedirect, type RedirectInfo } from './familysearch-redirect.service.js';
 import { isPlaceholderImage } from './scrapers/base.scraper.js';
 import { logger } from '../lib/logger.js';
-import { PHOTOS_DIR, SCRAPE_DIR, resolveInside } from '../utils/paths.js';
+import { PHOTOS_DIR, SCRAPE_DIR, requireFileId, resolveInside } from '../utils/paths.js';
 import { downloadImage } from '../utils/downloadImage.js';
 import { sanitizePersonId } from '../utils/validation.js';
 
@@ -275,7 +275,7 @@ export const scraperService = {
 
         const ext = data.photoUrl.includes('.png') ? 'png' : 'jpg';
         // Store photo with canonical ID and -familysearch suffix for consistency
-        const photoPath = resolveInside(PHOTOS_DIR, `${canonicalId}-familysearch.${ext}`);
+        const photoPath = resolveInside(PHOTOS_DIR, `${requireFileId(canonicalId)}-familysearch.${ext}`);
 
         signal?.throwIfAborted();
         await downloadImage(data.photoUrl, photoPath, signal).catch(err => {
