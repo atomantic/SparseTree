@@ -69,6 +69,8 @@
 
 ## Fixed
 
+- Provider badges and comparison labels now use consistent colors across the app, with higher-contrast text in the light theme.
+
 - **[issue-288] Google sign-in stays selected when a provider password is updated** — Saving a new provider password keeps the previously chosen Google sign-in method instead of falling back to password login.
 - **[issue-286] Opening a large tree loads personal edits in one step** — person lists, search, and exports apply local edits for the whole page or tree at once instead of one database lookup per person.
 - **[issue-285] Missing people and failed actions no longer leave the API hanging** — unknown-person tree requests return 404, and a failed request returns a single error instead of a false success.

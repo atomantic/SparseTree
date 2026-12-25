@@ -1,3 +1,4 @@
+import { getProviderDisplay } from '../../constants/providers';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
@@ -33,11 +34,7 @@ const TABS: { id: TabId; label: string }[] = [
   { id: 'stale', label: 'Stale' },
 ];
 
-const PROVIDER_OPTIONS: { value: BuiltInProvider; label: string }[] = [
-  { value: 'familysearch', label: 'FamilySearch' },
-  { value: 'ancestry', label: 'Ancestry' },
-  { value: 'wikitree', label: 'WikiTree' },
-];
+const PROVIDER_OPTIONS: BuiltInProvider[] = ['familysearch', 'ancestry', 'wikitree'];
 
 const VALID_TABS = new Set<string>(TABS.map(t => t.id));
 
@@ -409,8 +406,8 @@ function ParentsTab({
             className="px-3 py-2 min-h-[40px] rounded-lg bg-app-bg border border-app-border text-app-text text-sm"
             disabled={discoveryRunning}
           >
-            {PROVIDER_OPTIONS.map(opt => (
-              <option key={opt.value} value={opt.value}>{opt.label}</option>
+            {PROVIDER_OPTIONS.map(provider => (
+              <option key={provider} value={provider}>{getProviderDisplay(provider).name}</option>
             ))}
           </select>
         </div>
@@ -698,28 +695,15 @@ function StaleTab({
 // Shared UI components
 // ============================================================================
 
-const PROVIDER_COLORS: Record<string, string> = {
-  familysearch: 'bg-green-500/20 text-green-400',
-  ancestry: 'bg-emerald-500/20 text-emerald-400',
-  wikitree: 'bg-blue-500/20 text-blue-400',
-  '23andme': 'bg-purple-500/20 text-purple-400',
-};
-
-const PROVIDER_LABELS: Record<string, string> = {
-  familysearch: 'FS',
-  ancestry: 'Ancestry',
-  wikitree: 'WikiTree',
-  '23andme': '23andMe',
-};
-
 function ProviderBadge({ provider, muted }: { provider: string; muted?: boolean }) {
+  const display = getProviderDisplay(provider);
   const colors = muted
     ? 'bg-app-bg text-app-text-muted border border-app-border'
-    : PROVIDER_COLORS[provider] || 'bg-gray-500/20 text-gray-400';
+    : `${display.bg} ${display.text}`;
 
   return (
     <span className={`text-xs px-2 py-0.5 rounded ${colors}`}>
-      {PROVIDER_LABELS[provider] || provider}
+      {display.shortName}
     </span>
   );
 }
