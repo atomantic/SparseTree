@@ -70,7 +70,7 @@ describePostgres('core reads from a rebuilt PostgreSQL store', () => {
   });
 
   const app = () => {
-    for (const key of ['listDatabases', 'getDatabaseInfo', 'getTreeStats', 'getOnThisDay', 'deleteDatabase', 'getPerson', 'listPersons', 'createRoot', 'updateRoot', 'refreshRootCount', 'calculateMaxGenerations'] as const) {
+    for (const key of ['listDatabases', 'getDatabaseInfo', 'getTreeStats', 'getOnThisDay', 'deleteDatabase', 'getPerson', 'getPersonsBatch', 'listPersons', 'createRoot', 'updateRoot', 'refreshRootCount', 'calculateMaxGenerations'] as const) {
       vi.spyOn(databaseService, key).mockImplementation(service[key] as never);
     }
     const server = express();
@@ -125,6 +125,13 @@ describePostgres('core reads from a rebuilt PostgreSQL store', () => {
     expect(list.body.data[0].id).toBe(root);
     const person = await request(server).get(`/api/persons/${root}/ROOT-001`).expect(200);
     expect(person.body.data).toMatchObject({ id: root, name: 'Zoe Example', living: true });
+    const family = await request(server).get(`/api/persons/${root}/ROOT-001/family`).expect(200);
+    expect(family.body.data.person).toEqual(person.body.data);
+    expect(family.body.data.relatives).toEqual({
+      [father]: expect.objectContaining({ id: father, name: 'Adam Example', hasPhoto: false }),
+      [mother]: expect.objectContaining({ id: mother, name: 'Beth Example', hasPhoto: false }),
+    });
+    expect(databaseService.getPersonsBatch).toHaveBeenCalledExactlyOnceWith([father, mother], root);
     const people = await request(server).get(`/api/persons/${root}?page=1&limit=1`).expect(200);
     expect(people.body.data.results[0].id).toBe(father);
     const anniversaries = await request(server).get(`/api/databases/${root}/on-this-day?month=3&day=12`).expect(200);

@@ -42,6 +42,7 @@
 
 ## Changed
 
+- Person pages load family members and photo availability in a single request and refresh them after relationship and photo changes.
 - Update Yargs to 18.2.1, Vite to 8.4.2, and Lucide React to 1.89.0.
 - Update Vite to 8.3.8 and Lucide React to 1.72.0 for current build fixes and icons.
 

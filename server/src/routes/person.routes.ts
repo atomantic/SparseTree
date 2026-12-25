@@ -10,12 +10,13 @@ import { familySearchRefreshService as defaultFamilySearchRefreshService } from 
 import { augmentationService as defaultAugmentationService } from '../services/augmentation.service.js';
 import { postgresService as defaultPostgresService } from '../db/postgres.service.js';
 import { logger } from '../lib/logger.js';
-import { BUILT_IN_PROVIDERS, type BuiltInProvider } from '@fsf/shared';
-import { InvalidPathError, PHOTOS_DIR, requireFileId, resolveInside } from '../utils/paths.js';
+import { BUILT_IN_PROVIDERS, type BuiltInProvider, type PersonFamily } from '@fsf/shared';
+import { findLocalPhoto, hasLocalPhoto, InvalidPathError, PHOTOS_DIR, requireFileId, resolveInside, type PhotoSource } from '../utils/paths.js';
 import { resolveCanonicalOrFail as resolveCanonicalWithService } from '../utils/resolveCanonical.js';
 import { isCanonicalId } from '../utils/validation.js';
 import { getPhotoSuffix, getCachedProviderData } from '../utils/providerCache.js';
 
+const BROWSER_PHOTO_SOURCES = ['generic', 'familysearch', 'wiki', 'ancestry', 'wikitree', 'linkedin'] as const;
 const VALID_RELATIONSHIP_TYPES = ['father', 'mother', 'spouse', 'child'] as const;
 
 export interface PersonRouteServices {
@@ -103,6 +104,49 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
     const rawQ = req.query.q;
     const q = (Array.isArray(rawQ) ? rawQ[0] : rawQ || '').toString().trim();
     const data = await searchService.quickSearch(req.params.dbId, q);
+    res.json({ success: true, data });
+  });
+
+  // GET /api/persons/:dbId/:personId/family - Get person, relatives and local photo availability
+  personRoutes.get('/:dbId/:personId/family', async (req, res) => {
+    const { dbId, personId } = req.params;
+    const person = await personService.getPerson(dbId, personId);
+    if (!person) return res.status(404).json({ success: false, error: 'Person not found' });
+
+    const ids = [...new Set([...person.parents, ...(person.spouses ?? []), ...person.children]
+      .filter((id): id is string => Boolean(id)))];
+    const relatives = await databaseService.getPersonsBatch(ids, dbId).catch((error: unknown) => {
+      logger.warn('person', `Could not load family members: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    });
+    // Photo URLs use the route ID, which can differ from the returned canonical ID.
+    const photoExists = (id: string, check: () => boolean) => {
+      if (!/^[\w:-]+$/.test(id)) return false;
+      try {
+        return check();
+      } catch (error) {
+        if (error instanceof InvalidPathError) return false;
+        throw error;
+      }
+    };
+    const hasPersonPhoto = (source: PhotoSource) => photoExists(personId, () => hasLocalPhoto(personId, source));
+    const familysearch = hasPersonPhoto('familysearch');
+    const wiki = hasPersonPhoto('wiki');
+    const ancestry = hasPersonPhoto('ancestry');
+    const wikitree = hasPersonPhoto('wikitree');
+    const linkedin = hasPersonPhoto('linkedin');
+    const data: PersonFamily = {
+      person,
+      relatives: Object.fromEntries((relatives ?? []).map(relative => {
+        const hasPhoto = photoExists(relative.id, () => Boolean(findLocalPhoto(relative.id, BROWSER_PHOTO_SOURCES)));
+        return [relative.id, { ...relative, hasPhoto }];
+      })),
+      photos: {
+        primary: familysearch || wiki || ancestry || wikitree || linkedin || hasPersonPhoto('generic'),
+        familysearch, wiki, ancestry, wikitree, linkedin,
+      },
+      ...(relatives === null && { relativesUnavailable: true }),
+    };
     res.json({ success: true, data });
   });
 

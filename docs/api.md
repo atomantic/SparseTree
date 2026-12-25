@@ -18,6 +18,7 @@ Backend runs on port 6374 by default. Application JSON endpoints use the envelop
 |--------|------|-------------|
 | GET | `/api/persons/:dbId` | List persons (paginated) |
 | GET | `/api/persons/:dbId/:personId` | Get person details |
+| GET | `/api/persons/:dbId/:personId/family` | Get person details, available relatives keyed by relationship ID, and local photo availability |
 | GET | `/api/persons/:dbId/:personId/tree` | Get tree data for D3 |
 | GET | `/api/persons/:dbId/:personId/identities` | Get external IDs |
 | POST | `/api/persons/:dbId/:personId/link` | Link external identity |

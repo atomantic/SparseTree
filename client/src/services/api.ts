@@ -3,6 +3,7 @@ import type {
   DatabaseInfo,
   TreeStats,
   PersonWithId,
+  PersonFamily,
   SearchResult,
   SearchParams,
   PathResult,
@@ -90,6 +91,9 @@ export const api = {
   // Persons
   getPerson: (dbId: string, personId: string) =>
     fetchJson<PersonWithId>(`/persons/${dbId}/${personId}`),
+
+  getPersonFamily: (dbId: string, personId: string, signal: AbortSignal) =>
+    fetchJson<PersonFamily>(`/persons/${encodeURIComponent(dbId)}/${encodeURIComponent(personId)}/family`, { signal }),
 
   // Get external identities (FamilySearch, Ancestry, etc.) for a person
   getIdentities: (dbId: string, personId: string) =>
@@ -268,12 +272,6 @@ export const api = {
   scrapePerson: (personId: string) =>
     fetchJson<LegacyScrapedPersonData>(`/browser/scrape/${personId}`, { method: 'POST' }),
 
-  getScrapedData: (personId: string) =>
-    fetchJson<LegacyScrapedPersonData>(`/browser/scraped/${personId}`),
-
-  hasPhoto: (personId: string) =>
-    fetchJson<{ exists: boolean }>(`/browser/photos/${personId}/exists`),
-
   getPhotoUrl: (personId: string, cacheBuster?: string | number) =>
     `${BASE_URL}/browser/photos/${personId}${cacheBuster ? `?t=${cacheBuster}` : ''}`,
 
@@ -287,23 +285,14 @@ export const api = {
       body: JSON.stringify({ url })
     }),
 
-  hasWikiPhoto: (personId: string) =>
-    fetchJson<{ exists: boolean }>(`/augment/${personId}/wiki-photo/exists`),
-
   getWikiPhotoUrl: (personId: string, cacheBuster?: string | number) =>
     `${BASE_URL}/augment/${personId}/wiki-photo${cacheBuster ? `?t=${cacheBuster}` : ''}`,
 
   // Ancestry linking
-  hasAncestryPhoto: (personId: string) =>
-    fetchJson<{ exists: boolean }>(`/augment/${personId}/ancestry-photo/exists`),
-
   getAncestryPhotoUrl: (personId: string, cacheBuster?: string | number) =>
     `${BASE_URL}/augment/${personId}/ancestry-photo${cacheBuster ? `?t=${cacheBuster}` : ''}`,
 
   // WikiTree linking
-  hasWikiTreePhoto: (personId: string) =>
-    fetchJson<{ exists: boolean }>(`/augment/${personId}/wikitree-photo/exists`),
-
   getWikiTreePhotoUrl: (personId: string, cacheBuster?: string | number) =>
     `${BASE_URL}/augment/${personId}/wikitree-photo${cacheBuster ? `?t=${cacheBuster}` : ''}`,
 
@@ -312,9 +301,6 @@ export const api = {
     `${BASE_URL}/augment/${personId}/familysearch-photo${cacheBuster ? `?t=${cacheBuster}` : ''}`,
 
   // LinkedIn linking
-  hasLinkedInPhoto: (personId: string) =>
-    fetchJson<{ exists: boolean }>(`/augment/${personId}/linkedin-photo/exists`),
-
   getLinkedInPhotoUrl: (personId: string, cacheBuster?: string | number) =>
     `${BASE_URL}/augment/${personId}/linkedin-photo${cacheBuster ? `?t=${cacheBuster}` : ''}`,
 

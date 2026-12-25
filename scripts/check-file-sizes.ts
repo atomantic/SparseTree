@@ -42,8 +42,8 @@ export interface FileLimitResult {
 export const FILE_LIMITS: readonly FileLimit[] = [
   {
     path: 'client/src/components/person/PersonDetail.tsx',
-    limit: 1400,
-    note: 'extract usePersonData / usePersonOverrides hooks + sub-components',
+    limit: 1200,
+    note: 'extract usePersonOverrides and family card components',
   },
   {
     path: 'client/src/components/person/ProviderDataTable.tsx',
@@ -70,7 +70,7 @@ export const FILE_LIMITS: readonly FileLimit[] = [
   },
   {
     path: 'client/src/services/api.ts',
-    limit: 1034,
+    limit: 980,
   },
   {
     path: 'client/src/components/ancestry-tree/views/VerticalFamilyView.tsx',
