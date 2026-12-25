@@ -1,3 +1,4 @@
+import { getProviderDisplay } from '../constants/providers';
 import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -26,17 +27,9 @@ import { useBrowserConnection } from '../hooks/useBrowserConnection';
 
 interface ProviderInfo {
   provider: BuiltInProvider;
-  displayName: string;
   loginUrl: string;
   config: UserProviderConfig;
 }
-
-const providerColors: Record<BuiltInProvider, { bg: string; text: string; border: string }> = {
-  familysearch: { bg: 'bg-app-success-subtle', text: 'text-app-success', border: 'border-app-success/30' },
-  ancestry: { bg: 'bg-app-warning-subtle', text: 'text-app-warning', border: 'border-app-warning/30' },
-  '23andme': { bg: 'bg-purple-600/10 dark:bg-purple-600/20', text: 'text-purple-600 dark:text-purple-400', border: 'border-purple-600/30' },
-  wikitree: { bg: 'bg-app-accent-subtle', text: 'text-app-accent', border: 'border-app-accent/30' }
-};
 
 export function GenealogyProvidersPage() {
   const {
@@ -318,8 +311,8 @@ export function GenealogyProvidersPage() {
 
       {/* Provider Cards */}
       <div className="space-y-4">
-        {providers.map(({ provider, displayName, loginUrl }) => {
-          const colors = providerColors[provider];
+        {providers.map(({ provider, loginUrl }) => {
+          const colors = getProviderDisplay(provider);
           const status = sessionStatus[provider];
           const sessionError = sessionErrors[provider];
           const creds = credentialsStatus[provider];
@@ -340,7 +333,7 @@ export function GenealogyProvidersPage() {
                   {/* Provider Badge + Status */}
                   <div className="flex flex-wrap items-center gap-2 sm:gap-4">
                     <div className={`px-3 sm:px-4 py-2 rounded-lg ${colors.bg} ${colors.text} font-semibold text-base sm:text-lg`}>
-                      {displayName}
+                      {colors.name}
                     </div>
 
                     {/* Session Status */}
@@ -633,7 +626,7 @@ export function GenealogyProvidersPage() {
           onClose={() => setCredentialsModalProvider(null)}
           onSave={(creds) => handleSaveCredentials(credentialsModalProvider, creds)}
           provider={credentialsModalProvider}
-          displayName={providers.find(p => p.provider === credentialsModalProvider)?.displayName || credentialsModalProvider}
+          displayName={getProviderDisplay(credentialsModalProvider).name}
           existingCredentials={credentialsStatus[credentialsModalProvider]}
         />
       )}

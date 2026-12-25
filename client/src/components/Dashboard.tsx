@@ -1,3 +1,4 @@
+import { getProviderDisplay, PROVIDER_DISPLAY } from '../constants/providers';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Trash2, Users, GitBranch, Search, Route, Loader2, Database, FlaskConical, Eye, EyeOff, RefreshCw, Calculator, Download, BarChart3 } from 'lucide-react';
@@ -6,16 +7,6 @@ import { OnThisDay } from './dashboard/OnThisDay';
 import toast from 'react-hot-toast';
 import type { DatabaseInfo } from '@fsf/shared';
 import { api } from '../services/api';
-
-// Platform badge colors
-const platformColors: Record<string, { bg: string; text: string }> = {
-  familysearch: { bg: 'bg-app-success-subtle', text: 'text-app-success' },
-  myheritage: { bg: 'bg-orange-600/10 dark:bg-orange-600/20', text: 'text-orange-600 dark:text-orange-400' },
-  geni: { bg: 'bg-cyan-600/10 dark:bg-cyan-600/20', text: 'text-cyan-600 dark:text-cyan-400' },
-  wikitree: { bg: 'bg-purple-600/10 dark:bg-purple-600/20', text: 'text-purple-600 dark:text-purple-400' },
-  findmypast: { bg: 'bg-app-accent-subtle', text: 'text-app-accent' },
-  ancestry: { bg: 'bg-emerald-600/10 dark:bg-emerald-600/20', text: 'text-emerald-600 dark:text-emerald-400' },
-};
 
 interface DeleteConfirmModalProps {
   database: DatabaseInfo | null;
@@ -246,21 +237,21 @@ export function Dashboard() {
               <div className="mb-3 space-y-1">
                 {/* SparseTree canonical ID */}
                 <div className="flex items-center gap-1 sm:gap-1.5 text-xs">
-                  <span className="inline-flex items-center gap-0.5 sm:gap-1 px-1 sm:px-1.5 py-0.5 rounded bg-app-accent/10 text-app-accent font-medium min-w-[60px] sm:min-w-[70px] text-[10px] sm:text-xs">
+                  <span className={`inline-flex items-center gap-0.5 sm:gap-1 px-1 sm:px-1.5 py-0.5 rounded font-medium min-w-[60px] sm:min-w-[70px] text-[10px] sm:text-xs ${PROVIDER_DISPLAY.sparsetree.bg} ${PROVIDER_DISPLAY.sparsetree.text}`}>
                     <Database size={10} className="flex-shrink-0" />
-                    <span className="truncate">sparsetree</span>
+                    <span className="truncate">{PROVIDER_DISPLAY.sparsetree.shortName}</span>
                   </span>
                   <span className="font-mono text-app-text-muted truncate text-[10px] sm:text-xs">{db.rootId}</span>
                   <CopyButton text={db.rootId} size={10} />
                 </div>
                 {/* External platform IDs */}
                 {db.externalIds && Object.entries(db.externalIds).map(([platform, extId]) => {
-                  const colors = platformColors[platform] || { bg: 'bg-app-text-muted/20', text: 'text-app-text-muted' };
+                  const colors = getProviderDisplay(platform);
                   return (
                     <div key={platform} className="flex items-center gap-1 sm:gap-1.5 text-xs">
                       <span className={`inline-flex items-center gap-0.5 sm:gap-1 px-1 sm:px-1.5 py-0.5 rounded font-medium min-w-[60px] sm:min-w-[70px] text-[10px] sm:text-xs ${colors.bg} ${colors.text}`}>
                         <Database size={10} className="flex-shrink-0" />
-                        <span className="truncate">{platform}</span>
+                        <span className="truncate">{colors.shortName}</span>
                       </span>
                       <span className="font-mono text-app-text-muted truncate text-[10px] sm:text-xs">{extId}</span>
                       <CopyButton text={extId} size={10} />
