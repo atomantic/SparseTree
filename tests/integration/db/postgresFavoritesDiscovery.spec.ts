@@ -245,9 +245,11 @@ describePostgres('PostgreSQL favorites and discovery parity', () => {
 
     await favoritesService.setDbFavorite(DB_A, PERSON_C, 'First family');
     await favoritesService.setDbFavorite(DB_B, PERSON_C, 'Second family');
-    await augment.updateAugmentation(PERSON_C, data => {
-      data.favorite = { isFavorite: true, whyInteresting: 'Global', tags: [], addedAt: '2026-09-27T05:00:00Z' };
-    });
+    const favorite = { isFavorite: true, whyInteresting: 'Global', tags: [], addedAt: '2026-09-27T05:00:00Z' };
+    await store.run(
+      'INSERT INTO person_augmentation (person_id, data) VALUES (@id, @data::jsonb)',
+      { id: PERSON_C, data: JSON.stringify({ favorite }) }
+    );
     await aiDiscoveryService.dismissCandidate(DB_A, PERSON_C);
     expect((await store.run('DELETE FROM person WHERE person_id = @id', { id: PERSON_C })).rowCount).toBe(1);
     for (const table of ['favorite', 'discovery_dismissed', 'person_augmentation']) {
