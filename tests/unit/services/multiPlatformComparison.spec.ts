@@ -253,4 +253,17 @@ describe('multiPlatformComparisonService.compareAcrossPlatforms', () => {
     expect(comparison.fields.find(field => field.fieldName === 'name')?.providerValues.ancestry.status).toBe(status);
     expect(comparison.summary.differingFields).toBe(status === 'different' ? 1 : 0);
   });
+
+  it.each([
+    ['occupations', ['Carpenter', 'Farmer'], [' farmer '], 'match'],
+    ['occupations', ['Farmer'], ['Farm'], 'different'],
+    ['alternateNames', ['Smith, John', 'John Jones'], ['Smith, John'], 'match'],
+    ['alternateNames', ['Smith, John'], ['John'], 'different'],
+  ] as const)('compares %s as whole list entries', async (fieldName, local, provider, status) => {
+    mocks.databaseService.getPerson.mockResolvedValue({ [fieldName]: local });
+    mocks.getCachedProviderData.mockReturnValueOnce({ scrapedData: { [fieldName]: provider } });
+
+    const comparison = await multiPlatformComparisonService.compareAcrossPlatforms('db-1', 'person-1');
+    expect(comparison.fields.find(field => field.fieldName === fieldName)?.providerValues.ancestry.status).toBe(status);
+  });
 });

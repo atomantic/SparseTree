@@ -13,7 +13,9 @@ vi.mock('../../services/api', () => ({
 afterEach(cleanup);
 
 it('labels provider refinements and offers Use without counting them as conflicts', async () => {
-  const platform = { platform: 'ancestry', externalId: 'ancestor', url: 'https://www.ancestry.com/' } as const;
+  const platform = {
+    platform: 'ancestry', externalId: 'ancestor', url: 'https://www.ancestry.com/', linkedAt: '2026-01-01',
+  } as const;
   const fields: MultiPlatformComparison['fields'] = [
     {
       fieldName: 'name', label: 'Name', localValue: 'John Smith',

@@ -78,20 +78,24 @@ for (const provider of BUILT_IN_PROVIDERS) {
 }
 
 type ComparisonKind = 'place' | 'date' | 'name';
+type ComparisonField = { label: string } & (
+  { fieldName: 'alternateNames' | 'occupations'; kind: 'list' }
+  | { fieldName: string; kind?: ComparisonKind }
+);
 
 // Field definitions for comparison
-const COMPARISON_FIELDS: { fieldName: string; label: string; kind?: ComparisonKind }[] = [
+const COMPARISON_FIELDS: ComparisonField[] = [
   { fieldName: 'name', label: 'Name', kind: 'name' },
   { fieldName: 'gender', label: 'Gender' },
   { fieldName: 'birthDate', label: 'Birth Date', kind: 'date' },
   { fieldName: 'birthPlace', label: 'Birth Place', kind: 'place' },
   { fieldName: 'deathDate', label: 'Death Date', kind: 'date' },
   { fieldName: 'deathPlace', label: 'Death Place', kind: 'place' },
-  { fieldName: 'alternateNames', label: 'Alternate Names' },
+  { fieldName: 'alternateNames', label: 'Alternate Names', kind: 'list' },
   { fieldName: 'fatherName', label: 'Father', kind: 'name' },
   { fieldName: 'motherName', label: 'Mother', kind: 'name' },
   { fieldName: 'childrenCount', label: 'Children' },
-  { fieldName: 'occupations', label: 'Occupations' },
+  { fieldName: 'occupations', label: 'Occupations', kind: 'list' },
 ];
 
 /**
@@ -444,6 +448,21 @@ function getComparisonStatus(
   }
 
   return 'different';
+}
+
+/**
+ * A provider can omit entries already present locally. Compare whole entries
+ * so spelling fragments and comma punctuation do not imply a match.
+ */
+function getListComparisonStatus(
+  localValues: string[] | undefined,
+  providerValues: string[] | undefined
+): ComparisonStatus {
+  const local = new Set(localValues?.map(value => normalizeComparisonValue(value)).filter(Boolean));
+  const provider = providerValues?.map(value => normalizeComparisonValue(value)).filter(Boolean) ?? [];
+  if (!local.size) return provider.length ? 'missing_local' : 'match';
+  if (!provider.length) return 'missing_provider';
+  return provider.every(value => local.has(value)) ? 'match' : 'different';
 }
 
 /**
@@ -938,11 +957,9 @@ export const multiPlatformComparisonService = {
           else if (fieldDef.fieldName === 'motherName') value = localContext.motherName ?? null;
         }
 
-        const status = getComparisonStatus(
-          localValue,
-          value,
-          fieldDef.kind
-        );
+        const status = fieldDef.kind === 'list'
+          ? getListComparisonStatus(person[fieldDef.fieldName], data?.[fieldDef.fieldName])
+          : getComparisonStatus(localValue, value, fieldDef.kind);
         providerValues[providerName] = {
           value,
           status,
