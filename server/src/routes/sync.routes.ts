@@ -4,7 +4,6 @@ import { familySearchUploadService } from '../services/familysearch-upload.servi
 import { ancestryUploadService } from '../services/ancestry-upload.service';
 import { familySearchRefreshService } from '../services/familysearch-refresh.service';
 import { multiPlatformComparisonService } from '../services/multi-platform-comparison.service';
-
 import { InvalidPathError } from '../utils/paths.js';
 
 const router = Router();

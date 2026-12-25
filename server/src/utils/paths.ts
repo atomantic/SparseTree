@@ -38,10 +38,6 @@ export function requireFileId(id: string): string {
   return id;
 }
 
-export function resolveDatabaseFile(dbId: string, dataDir = DATA_DIR): string {
-  return resolveInside(dataDir, `db-${requireFileId(dbId)}.json`);
-}
-
 export type PhotoSource = 'familysearch' | 'ancestry' | 'wikitree' | 'wiki' | 'generic' | 'linkedin';
 type PhotoLookupSource = PhotoSource | '23andme';
 
