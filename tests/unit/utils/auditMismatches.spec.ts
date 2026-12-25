@@ -83,4 +83,23 @@ describe('findCrossSourceMismatches', () => {
       details: 'ancestry: Houston, Texas, USA, familysearch: Dallas, Texas, USA',
     }]);
   });
+
+  it('does not report a date_mismatch when a day-first date and a year are the same year', () => {
+    const values = [
+      ...cachedProviderVitalValues({
+        provider: 'familysearch',
+        scrapedData: { death: { date: '31 Jul 1979' } },
+      }),
+      ...cachedProviderVitalValues({
+        provider: 'ancestry',
+        scrapedData: { death: { date: '1979' } },
+      }),
+    ];
+
+    expect(values).toEqual([
+      { eventType: 'death', value: 1979, source: 'familysearch' },
+      { eventType: 'death', value: 1979, source: 'ancestry' },
+    ]);
+    expect(findCrossSourceMismatches(values, (a, b) => a === b)).toEqual([]);
+  });
 });
