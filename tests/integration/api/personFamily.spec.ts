@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { postgresService } from '../../../server/src/db/postgres.service.js';
 import { createPersonRoutes } from '../../../server/src/routes/person.routes.js';
 import { createDatabaseService } from '../../../server/src/services/database.service.js';
@@ -24,6 +24,7 @@ vi.mock('../../../server/src/utils/paths.js', async importOriginal => {
 
 describe('GET /api/persons/:dbId/:personId/family', () => {
   const app = express();
+  let batch: MockInstance<ReturnType<typeof createDatabaseService>['getPersonsBatch']>;
   const store = { ...postgresService, isConfigured: () => false };
   const empty = { name: 'No Relatives', parents: [], children: [], lifespan: '' };
   const noPhotos = {
@@ -51,6 +52,7 @@ describe('GET /api/persons/:dbId/:personId/family', () => {
     }
 
     const databaseService = createDatabaseService(store, createJsonDatabase(fixtureDir, fixtureDir));
+    batch = vi.spyOn(databaseService, 'getPersonsBatch');
     app.use('/api/persons', createPersonRoutes({
       databaseService,
       personService: { ...personService, getPerson: databaseService.getPerson },
@@ -82,6 +84,18 @@ describe('GET /api/persons/:dbId/:personId/family', () => {
     expect(body).toEqual({
       success: true,
       data: { person: { ...empty, id: 'Alone' }, relatives: {}, photos: noPhotos },
+    });
+  });
+
+  it('keeps the person and photo flags when the relative batch fails', async () => {
+    batch.mockRejectedValueOnce(new Error('Fixture batch failure'));
+    const { body } = await request(app).get('/api/persons/tree/Root/family').expect(200);
+
+    expect(body.data).toMatchObject({
+      person: { id: 'Root' },
+      relatives: {},
+      photos: { primary: true, familysearch: true },
+      relativesUnavailable: true,
     });
   });
 

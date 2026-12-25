@@ -563,6 +563,7 @@ export interface PersonFamily {
   person: PersonWithId;
   relatives: Record<string, PersonWithId & { hasPhoto: boolean }>;
   photos: Record<'primary' | 'familysearch' | 'wiki' | 'ancestry' | 'wikitree' | 'linkedin', boolean>;
+  relativesUnavailable?: true;
 }
 
 // Tree node for D3 visualization

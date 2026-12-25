@@ -821,11 +821,14 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
             )}
           </div>
 
+          {family.relativesUnavailable && (
+            <p role="status" className="mt-3 text-xs text-app-text-muted">Family members are temporarily unavailable.</p>
+          )}
           {/* Family - Parents/Spouses/Children as compact cards */}
           <div className="mt-3 pt-3 border-t border-app-border/50 grid grid-cols-1 md:grid-cols-3 gap-3">
             {/* Parents */}
             <div className="flex flex-wrap items-start gap-2 md:flex-col md:items-start md:gap-2 md:bg-app-bg/30 md:border md:border-app-border/50 md:rounded-lg md:p-2">
-              <div className="flex items-center justify-between gap-2 text-xs text-app-text-muted w-16 shrink-0 pt-2 md:w-full md:pt-0 md:pb-1 md:border-b md:border-app-border/40">
+              <div className="flex items-center justify-between gap-2 text-xs text-app-text-muted w-24 shrink-0 pt-2 md:w-full md:pt-0 md:pb-1 md:border-b md:border-app-border/40">
                 <div className="flex items-center gap-1">
                 <Users size={12} />
                 Parents
@@ -866,7 +869,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
 
             {/* Spouses - filter out self */}
             <div className="flex flex-wrap items-start gap-2 md:flex-col md:items-start md:gap-2 md:bg-app-bg/30 md:border md:border-app-border/50 md:rounded-lg md:p-2">
-              <div className="flex items-center justify-between gap-2 text-xs text-app-text-muted w-16 shrink-0 pt-2 md:w-full md:pt-0 md:pb-1 md:border-b md:border-app-border/40">
+              <div className="flex items-center justify-between gap-2 text-xs text-app-text-muted w-24 shrink-0 pt-2 md:w-full md:pt-0 md:pb-1 md:border-b md:border-app-border/40">
                 <div className="flex items-center gap-1">
                 <Heart size={12} />
                 Spouse{spouses.length > 1 ? 's' : ''}
@@ -897,7 +900,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
 
             {/* Children */}
             <div className="flex flex-wrap items-start gap-2 md:flex-col md:items-start md:gap-2 md:bg-app-bg/30 md:border md:border-app-border/50 md:rounded-lg md:p-2">
-              <div className="flex items-center justify-between gap-2 text-xs text-app-text-muted w-16 shrink-0 pt-2 md:w-full md:pt-0 md:pb-1 md:border-b md:border-app-border/40">
+              <div className="flex items-center justify-between gap-2 text-xs text-app-text-muted w-24 shrink-0 pt-2 md:w-full md:pt-0 md:pb-1 md:border-b md:border-app-border/40">
                 <div className="flex items-center gap-1">
                 <Users size={12} />
                 Children

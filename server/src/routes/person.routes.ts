@@ -116,7 +116,10 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
 
     const ids = [...new Set([...person.parents, ...(person.spouses ?? []), ...person.children]
       .filter((id): id is string => Boolean(id)))];
-    const relatives = await databaseService.getPersonsBatch(ids, dbId);
+    const relatives = await databaseService.getPersonsBatch(ids, dbId).catch((error: unknown) => {
+      logger.warn('person', `Could not load family members: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    });
     // Photo URLs use the route ID, which can differ from the returned canonical ID.
     // Only use an already decoded ID as a filename when it contains safe characters.
     const hasPhoto = (id: string, source: PhotoSource) => /^[\w:-]+$/.test(id) && hasLocalPhoto(id, source);
@@ -127,7 +130,7 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
     const linkedin = hasPhoto(personId, 'linkedin');
     const data: PersonFamily = {
       person,
-      relatives: Object.fromEntries(relatives.map(relative => [
+      relatives: Object.fromEntries((relatives ?? []).map(relative => [
         relative.id,
         { ...relative, hasPhoto: /^[\w:-]+$/.test(relative.id) && scraperService.hasPhoto(relative.id) },
       ])),
@@ -135,6 +138,7 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
         primary: familysearch || wiki || ancestry || wikitree || linkedin || hasPhoto(personId, 'generic'),
         familysearch, wiki, ancestry, wikitree, linkedin,
       },
+      ...(relatives === null && { relativesUnavailable: true }),
     };
     res.json({ success: true, data });
   });
