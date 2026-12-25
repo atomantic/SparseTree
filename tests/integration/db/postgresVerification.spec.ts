@@ -93,6 +93,12 @@ describePostgres('PostgreSQL guided verification', () => {
     const root = await next('root');
     expect(root.person.birth).toMatchObject({ date: '1900', place: 'Portland' });
     expect(root.relatives).toContainEqual({ id: 'father', name: 'Father', relationship: 'parent' });
+    expect(root.relatives).not.toContainEqual(expect.objectContaining({ id: 'outsider' }));
+    const overview = await api.get('/api/verify/db/next').query({ progress: true }).expect(200);
+    expect(overview.body.data).toMatchObject({
+      item: { subject: person('root') },
+      progress: [{ generation: 0, decided: 0, total: 3 }, { generation: 1, decided: 0, total: 4 }, { generation: 2, decided: 0, total: 2 }],
+    });
     expect(root.issues.map((issue: { issueId: string }) => issue.issueId)).toEqual(['open']);
     const link = await next('db', root.cursor);
     expect(link.parent.name).toBe('Father');
@@ -168,6 +174,12 @@ describePostgres('PostgreSQL guided verification', () => {
       const restored = await rootFatherEdge();
       expect(restored).toBeDefined();
       expect(restored).not.toEqual(edgeId);
+
+      // A root-only re-index removes the parent from membership, while the
+      // canonical person and its decision persist for future re-indexes.
+      await rebuild([]);
+      expect(await next('ROOT-001')).toBeNull();
+      await rebuild(['FATH-001', 'MOTH-001']);
       expect((await next('ROOT-001')).subject).toEqual(remainingLink);
       const progress = await api.get('/api/verify/ROOT-001/progress').expect(200);
       expect(progress.body.data).toEqual([

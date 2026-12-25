@@ -22,9 +22,12 @@ export function createVerificationRouter(store: PostgresStore = postgresService)
   });
 
   router.get('/:dbId/next', async (req, res) => {
-    const { after } = req.query;
+    const { after, progress } = req.query;
     if (after !== undefined && typeof after !== 'string') throw new VerificationError('Invalid skip cursor.', 400);
-    res.json({ success: true, data: await verification.next(req.params.dbId, after) });
+    const data = progress === 'true'
+      ? await verification.overview(req.params.dbId, after)
+      : await verification.next(req.params.dbId, after);
+    res.json({ success: true, data });
   });
 
   router.get('/:dbId/progress', async (req, res) => {

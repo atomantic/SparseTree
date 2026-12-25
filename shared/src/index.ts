@@ -1054,3 +1054,8 @@ export interface VerificationItem {
   relatives: Array<{ id: string; name: string; relationship: 'parent' | 'child' | 'spouse' }>;
   issues: Array<Pick<AuditIssue, 'issueId' | 'personId' | 'severity' | 'description'>>;
 }
+
+export interface VerificationOverview {
+  item: VerificationItem | null;
+  progress: VerificationGeneration[];
+}

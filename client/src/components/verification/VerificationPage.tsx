@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import type { PersonWithId, VerificationDecision, VerificationGeneration, VerificationItem } from '@fsf/shared';
 import { verificationApi } from '../../services/verification-api';
@@ -53,6 +53,7 @@ function VerificationQueue({ dbId }: { dbId: string }) {
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [progressOpen, setProgressOpen] = useState(false);
   const submitting = useRef(false);
   const subjectHeading = useRef<HTMLHeadingElement>(null);
   const item = queue.status === 'ready' ? queue.item : null;
@@ -60,8 +61,8 @@ function VerificationQueue({ dbId }: { dbId: string }) {
   useEffect(() => {
     const controller = new AbortController();
     const signal = controller.signal;
-    Promise.all([verificationApi.next(dbId, after, signal), verificationApi.progress(dbId, signal)])
-      .then(([item, progress]) => { if (!signal.aborted) setQueue({ status: 'ready', item, progress }); })
+    verificationApi.overview(dbId, after, signal)
+      .then(({ item, progress }) => { if (!signal.aborted) setQueue({ status: 'ready', item, progress }); })
       .catch(error => { if (!signal.aborted) setQueue({ status: 'error', message: error.message }); });
     return () => controller.abort();
   }, [dbId, after, attempt]);
@@ -94,20 +95,14 @@ function VerificationQueue({ dbId }: { dbId: string }) {
     }
   }, [dbId, item, note]);
 
-  useEffect(() => {
-    if (!item) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-      if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable], [role="textbox"]')) return;
-      const action = actions.find(candidate => candidate.key === event.key);
-      if (action) {
-        event.preventDefault();
-        void act(action.value);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [item, act]);
+  const onDecisionKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented || event.nativeEvent.isComposing || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    const action = actions.find(candidate => candidate.key === event.key);
+    if (action) {
+      event.preventDefault();
+      void act(action.value);
+    }
+  };
 
   const remaining = queue.status === 'ready'
     ? queue.progress.reduce((total, generation) => total + generation.total - generation.decided, 0)
@@ -126,7 +121,7 @@ function VerificationQueue({ dbId }: { dbId: string }) {
       {queue.status === 'ready' && (
         <>
           {queue.progress.length > 0 && (
-            <details className="rounded-lg border border-app-border px-4">
+            <details className="rounded-lg border border-app-border px-4" open={progressOpen} onToggle={event => setProgressOpen(event.currentTarget.open)}>
               <summary className="min-h-[44px] cursor-pointer py-3 font-medium">Progress by generation</summary>
               <ul className="space-y-1 pb-4 text-sm">
                 {queue.progress.map(({ generation, decided, total }) => (
@@ -193,7 +188,7 @@ function VerificationQueue({ dbId }: { dbId: string }) {
             />
           </label>
           {saveError && <p role="alert">{saveError}</p>}
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Verification decisions" onKeyDown={onDecisionKeyDown}>
             {actions.map(action => (
               <button
                 key={action.value}
@@ -206,7 +201,7 @@ function VerificationQueue({ dbId }: { dbId: string }) {
               </button>
             ))}
           </div>
-          <p className="text-sm text-app-text-muted">Skipped subjects return when you reopen the queue.</p>
+          <p className="text-sm text-app-text-muted">With a decision button focused, use keys 1–4. Skipped subjects return when you reopen the queue.</p>
         </article>
       )}
     </div>

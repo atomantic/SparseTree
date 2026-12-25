@@ -1,6 +1,6 @@
 import { ulid } from 'ulid';
 import type {
-  VerificationDecisionInput, VerificationGeneration, VerificationItem, VerificationSubject,
+  VerificationDecisionInput, VerificationGeneration, VerificationItem, VerificationOverview, VerificationSubject,
 } from '@fsf/shared';
 import { postgresService } from '../db/postgres.service.js';
 import { createPostgresDatabase, type PostgresStore } from './postgres-database.js';
@@ -85,7 +85,8 @@ export function createVerificationService(store: PostgresStore = postgresService
            UNION ALL SELECT person2_id, 'spouse' FROM spouse_edge WHERE person1_id = @personId
            UNION ALL SELECT person1_id, 'spouse' FROM spouse_edge WHERE person2_id = @personId
          ) r JOIN person p ON p.person_id = r.id
-         ORDER BY r.relationship, p.display_name, p.person_id`, { personId },
+         JOIN database_membership dm ON dm.db_id = @dbId AND dm.person_id = r.id
+         ORDER BY r.relationship, p.display_name, p.person_id`, { dbId: tree.dbId, personId },
     );
     const issues = await db.queryAll<VerificationItem['issues'][number]>(
         `SELECT i.issue_id AS "issueId", i.person_id AS "personId", i.severity, i.description
@@ -96,30 +97,46 @@ export function createVerificationService(store: PostgresStore = postgresService
     return { subject, generation, cursor: cursorFor(row), person, parent: parentId === personId ? person : other, relatives, issues };
   }
 
-  return {
-    next: (id: string, after?: string) => readTree(id, async (db, tree) => {
+  function readQueue(id: string, after: string | undefined, includeItem: boolean, includeProgress: boolean) {
+    return readTree(id, async (db, tree): Promise<VerificationOverview> => {
       let first: { row: QueueRow; generation: number } | undefined;
+      let candidate: typeof first;
       let reachedCursor = !after;
+      const progress: VerificationGeneration[] = [];
       for await (const { generation, rows } of generations(db, tree)) {
+        if (includeProgress) {
+          progress.push({ generation, decided: rows.filter(row => row.decided).length, total: rows.length });
+        }
+        if (!includeItem || candidate) continue;
         for (const row of rows) {
           if (!row.decided) {
-            if (reachedCursor) return buildItem(db, tree, row, generation);
+            if (reachedCursor) {
+              candidate = { row, generation };
+              break;
+            }
             first ??= { row, generation };
           }
           if (!reachedCursor && cursorFor(row) === after) reachedCursor = true;
         }
+        if (candidate && !includeProgress) break;
       }
       // If re-indexing removed the skip anchor, resume at the first undecided item.
-      return !reachedCursor && first ? buildItem(db, tree, first.row, first.generation) : null;
-    }),
+      const selected = candidate ?? (reachedCursor ? undefined : first);
+      return {
+        item: selected ? await buildItem(db, tree, selected.row, selected.generation) : null,
+        progress,
+      };
+    });
+  }
 
-    progress: (id: string) => readTree(id, async (db, tree) => {
-      const progress: VerificationGeneration[] = [];
-      for await (const { generation, rows } of generations(db, tree)) {
-        progress.push({ generation, decided: rows.filter(row => row.decided).length, total: rows.length });
-      }
-      return progress;
-    }),
+  return {
+    async next(id: string, after?: string) {
+      return (await readQueue(id, after, true, false)).item;
+    },
+    overview: (id: string, after?: string) => readQueue(id, after, true, true),
+    async progress(id: string) {
+      return (await readQueue(id, undefined, false, true)).progress;
+    },
 
     async decide(id: string, input: VerificationDecisionInput) {
       const tree = await resolveTree(id, store);
