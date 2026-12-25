@@ -4,6 +4,7 @@ import type { FavoriteData, FavoriteWithPerson, FavoritesList, PersonAugmentatio
 import { augmentationService } from './augmentation.service.js';
 import { databaseService } from './database.service.js';
 import { PRESET_TAGS } from './favorites.constants.js';
+import { readLegacyFavoriteFiles } from './legacy-favorites.js';
 import {
   getAllTagsPostgres,
   getDbFavoritePostgres,
@@ -238,60 +239,6 @@ export const favoritesService = {
     return Array.from(allTags).sort();
   },
 
-  // ============ GLOBAL/LEGACY FAVORITES (keeping for backwards compatibility and global view) ============
-
-  /**
-   * Get favorite status for a person (legacy - checks global augmentation)
-   */
-  async getFavorite(personId: string): Promise<FavoriteData | null> {
-    const augmentation = await augmentationService.getAugmentation(personId);
-    if (!augmentation?.favorite?.isFavorite) return null;
-    return augmentation.favorite;
-  },
-
-  /**
-   * Set a person as favorite (legacy - stores in global augmentation)
-   */
-  async setFavorite(personId: string, whyInteresting: string, tags: string[] = []): Promise<PersonAugmentation> {
-    return augmentationService.updateAugmentation(personId, existing => {
-      existing.favorite = {
-        isFavorite: true,
-        whyInteresting,
-        tags,
-        addedAt: new Date().toISOString(),
-      };
-    });
-  },
-
-  /**
-   * Update favorite details (legacy)
-   */
-  async updateFavorite(personId: string, whyInteresting: string, tags: string[] = []): Promise<PersonAugmentation | null> {
-    const existing = await augmentationService.getAugmentation(personId);
-    if (!existing?.favorite) return null;
-
-    let updated = false;
-    const result = await augmentationService.updateAugmentation(personId, current => {
-      if (!current.favorite) return;
-      current.favorite.whyInteresting = whyInteresting;
-      current.favorite.tags = tags;
-      updated = true;
-    });
-    return updated ? result : null;
-  },
-
-  /**
-   * Remove a person from favorites (legacy)
-   */
-  async removeFavorite(personId: string): Promise<PersonAugmentation | null> {
-    const existing = await augmentationService.getAugmentation(personId);
-    if (!existing) return null;
-
-    return augmentationService.updateAugmentation(personId, current => {
-      delete current.favorite;
-    });
-  },
-
   /**
    * List all favorites across all databases (aggregated view)
    * Uses PostgreSQL joins when the query store is available
@@ -343,6 +290,21 @@ export const favoritesService = {
           });
         }
       }
+    }
+
+    // Database-scoped favorites take precedence over the old unscoped record.
+    const scopedIds = new Set(allFavorites.map(({ personId }) => personId));
+    for (const { personId, augmentation, favorite } of readLegacyFavoriteFiles()) {
+      if (scopedIds.has(personId)) continue;
+      favorite.tags?.forEach(tag => allTags.add(tag));
+      allFavorites.push({
+        personId,
+        name: personId,
+        lifespan: '',
+        photoUrl: getPhotoUrl(personId, augmentation),
+        favorite,
+        databases: [],
+      });
     }
 
     // Sort by addedAt descending

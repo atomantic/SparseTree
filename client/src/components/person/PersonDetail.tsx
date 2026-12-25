@@ -413,12 +413,7 @@ export function PersonDetail() {
 
     setLinkingLoading(true);
 
-    const linkFn = platform === 'wikipedia' ? api.linkWikipedia
-      : platform === 'ancestry' ? api.linkAncestry
-      : platform === 'linkedin' ? api.linkLinkedIn
-      : api.linkWikiTree;
-
-    const data = await linkFn(personId, url.trim())
+    const data = await api.linkPlatform(personId, platform, url.trim())
       .catch(err => {
         toast.error(err.message);
         return null;

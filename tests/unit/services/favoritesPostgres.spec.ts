@@ -209,7 +209,7 @@ describe('PostgreSQL-backed database favorites', () => {
     });
     expect(mocks.queryAll).toHaveBeenCalledWith(
       expect.stringMatching(/DISTINCT ON \(person_id\)[\s\S]+favorite_page[\s\S]+LIMIT @limit OFFSET @offset/),
-      { limit: 1, offset: 1 },
+      { legacy: '[]', limit: 1, offset: 1 },
     );
   });
 

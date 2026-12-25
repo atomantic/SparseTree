@@ -110,6 +110,8 @@
 
 ## Removed
 
+- Removed the legacy per-person favorites API and unused PostgreSQL-era client and server code. The global favorites list still shows saved legacy records.
+
 - Remove the unused MSW development dependency and its transitive packages.
 
 - Removed the unused Zustand client dependency and its lockfile entries.
