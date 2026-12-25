@@ -1,0 +1,153 @@
+import { mkdir, readFile, rm } from 'node:fs/promises';
+import path from 'node:path';
+import { Pool } from 'pg';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Database } from '@fsf/shared';
+import { createPostgresService } from '../../../server/src/db/postgres.service.js';
+import { createPostgresWriter, postgresWriter } from '../../../server/src/lib/postgres-writer.js';
+import { createDatabaseService, databaseService } from '../../../server/src/services/database.service.js';
+import { createJsonDatabase } from '../../../server/src/services/json-database.js';
+import { createPostgresDatabase } from '../../../server/src/services/postgres-database.js';
+import { gedcomService } from '../../../server/src/services/gedcom.service.js';
+
+const fixture = vi.hoisted(() => ({ directory: '' }));
+
+vi.mock('../../../server/src/utils/paths.js', async () => {
+  const path = await import('node:path');
+  const os = await import('node:os');
+  const { randomUUID } = await import('node:crypto');
+  fixture.directory = path.join(os.tmpdir(), `sparsetree-gedcom-${randomUUID()}`);
+  const actual = await vi.importActual<typeof import('../../../server/src/utils/paths.js')>('../../../server/src/utils/paths.js');
+  return { ...actual, DATA_DIR: fixture.directory };
+});
+vi.mock('../../../server/src/services/scraper.service.js', () => ({ scraperService: { hasPhoto: () => false } }));
+
+const connectionString = process.env.SPARSETREE_TEST_DATABASE_URL;
+const describePostgres = connectionString ? describe : describe.skip;
+
+const graph: Database = {
+  'ROOT-001': {
+    name: 'Zoe Example', gender: 'female', living: false, parents: ['FATHER-001'], children: [], spouses: [], lifespan: '1900-1970',
+    birth: { date: '12 March 1900', place: 'London, England' }, death: { date: '1970' },
+  },
+  'FATHER-001': {
+    name: 'Adam Example', gender: 'male', living: false, parents: [], children: ['ROOT-001'], lifespan: '1870-1940',
+    birth: { date: '1870' }, death: { date: '1940' },
+  },
+};
+
+const aliceGedcom = `0 HEAD
+1 GEDC
+2 VERS 5.5.1
+2 FORM LINEAGE-LINKED
+1 CHAR UTF-8
+0 @I1@ INDI
+1 NAME Alice /One/
+1 SEX F
+1 FAMC @F1@
+0 @I2@ INDI
+1 NAME Bob /One/
+1 SEX M
+1 FAMS @F1@
+0 @F1@ FAM
+1 HUSB @I2@
+1 CHIL @I1@
+0 TRLR
+`;
+
+const carolGedcom = `0 HEAD
+1 GEDC
+2 VERS 5.5.1
+2 FORM LINEAGE-LINKED
+1 CHAR UTF-8
+0 @I1@ INDI
+1 NAME Carol /Two/
+1 SEX F
+0 TRLR
+`;
+
+describePostgres('GEDCOM import and export against PostgreSQL', () => {
+  const schema = `sparsetree_gedcom_${process.pid}_${Date.now()}`;
+  let admin: Pool;
+  let store: ReturnType<typeof createPostgresService>;
+  let service: ReturnType<typeof createDatabaseService>;
+  let writer: ReturnType<typeof createPostgresWriter>;
+
+  beforeAll(async () => {
+    await mkdir(fixture.directory, { recursive: true });
+    admin = new Pool({ connectionString, connectionTimeoutMillis: 2000 });
+    await admin.query(`CREATE SCHEMA "${schema}"`);
+    const pool = new Pool({ connectionString, options: `-c search_path=${schema}`, connectionTimeoutMillis: 2000 });
+    pool.on('error', () => {});
+    store = createPostgresService({ pool });
+    await store.initDb();
+    writer = createPostgresWriter(store);
+    service = createDatabaseService(store, createJsonDatabase(fixture.directory), createPostgresDatabase(store));
+  });
+
+  beforeEach(async () => {
+    await store.run('TRUNCATE person, database_info, local_override CASCADE');
+    vi.spyOn(databaseService, 'getDatabase').mockImplementation(id => service.getDatabase(id));
+    vi.spyOn(postgresWriter, 'isConfigured').mockReturnValue(true);
+    vi.spyOn(postgresWriter, 'rebuildDatabase').mockImplementation(options => writer.rebuildDatabase(options));
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  afterAll(async () => {
+    vi.restoreAllMocks();
+    if (store) await store.closeDb();
+    if (admin) {
+      await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+      await admin.end();
+    }
+    if (fixture.directory) await rm(fixture.directory, { recursive: true, force: true });
+  });
+
+  it('exports an indexed tree by canonical id and includes a local name override', async () => {
+    const rebuilt = await writer.rebuildDatabase({ rootExternalId: 'ROOT-001', database: graph });
+    await store.run(
+      `INSERT INTO local_override (override_id, entity_type, entity_id, field_name, override_value)
+       VALUES ('gedcom-name', 'person', @personId, 'display_name', 'Renamed Ancestor')`,
+      { personId: rebuilt.rootPersonId },
+    );
+
+    const gedcom = await gedcomService.exportToGedcom(rebuilt.rootPersonId);
+
+    expect(gedcom).toContain('0 HEAD');
+    expect(gedcom).toContain('0 TRLR');
+    expect(gedcom).toContain('INDI');
+    expect(gedcom).toContain('Renamed /Ancestor/');
+    expect(gedcom).not.toContain('Zoe Example');
+    expect(await readFile(path.join(fixture.directory, `db-${rebuilt.rootPersonId}.json`), 'utf8').catch(() => '')).toBe('');
+  });
+
+  it('lists and opens an import, and keeps reused xrefs in separate trees', async () => {
+    const first = await gedcomService.importGedcom(aliceGedcom, 'Tree One');
+    const second = await gedcomService.importGedcom(carolGedcom, 'Tree Two');
+
+    expect(first.dbId).toBe('tree-one');
+    expect(second.dbId).toBe('tree-two');
+    expect(first.rootId).not.toBe(second.rootId);
+    expect(JSON.parse(await readFile(path.join(fixture.directory, 'db-tree-one.json'), 'utf8'))['1'].name).toContain('Alice');
+
+    const listed = await service.listDatabases();
+    expect(listed.map(item => item.id).sort()).toEqual([first.rootId, second.rootId].sort());
+    const alice = await service.getDatabase(first.rootId);
+    const carol = await service.getDatabase(second.rootId);
+    expect(Object.values(alice).map(person => person.name).sort()).toEqual(expect.arrayContaining([expect.stringContaining('Alice'), expect.stringContaining('Bob')]));
+    expect(Object.values(carol).map(person => person.name)).toEqual([expect.stringContaining('Carol')]);
+
+    const identities = await store.queryAll<{ person_id: string; external_id: string; source: string }>(
+      `SELECT person_id, external_id, source FROM external_identity
+       WHERE external_id LIKE '%:1' ORDER BY external_id`,
+    );
+    expect(identities).toEqual([
+      { person_id: first.rootId, external_id: 'tree-one:1', source: 'gedcom' },
+      { person_id: second.rootId, external_id: 'tree-two:1', source: 'gedcom' },
+    ]);
+    expect(new Set(identities.map(row => row.person_id)).size).toBe(2);
+  });
+});
