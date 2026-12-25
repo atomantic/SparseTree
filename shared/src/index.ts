@@ -319,29 +319,6 @@ export interface GedcomFile {
   families: Record<string, GedcomFamily>;
 }
 
-// Sync types
-export interface ProviderComparison {
-  personId: string;
-  localPerson: Person;
-  providerData: Record<BuiltInProvider, ScrapedPersonData | null>;
-  differences: Array<{
-    field: string;
-    localValue?: string;
-    providerValues: Record<BuiltInProvider, string | undefined>;
-  }>;
-}
-
-export interface SyncProgress {
-  phase: 'initializing' | 'comparing' | 'importing' | 'exporting' | 'complete' | 'error';
-  currentIndex: number;
-  totalCount: number;
-  currentPerson?: string;
-  imported: number;
-  exported: number;
-  skipped: number;
-  errors: string[];
-}
-
 // ============================================================================
 // Multi-Platform Comparison Types
 // ============================================================================
