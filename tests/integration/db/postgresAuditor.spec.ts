@@ -1,11 +1,17 @@
 import express from 'express';
 import request from 'supertest';
 import { Pool } from 'pg';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { AuditProgress } from '@fsf/shared';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AuditProgress, ProviderCache } from '@fsf/shared';
 import { createPostgresService } from '../../../server/src/db/postgres.service.js';
 import { createAuditorService } from '../../../server/src/services/auditor-agent.service.js';
 import { createAuditorRouter } from '../../../server/src/routes/auditor.routes.js';
+import { getCachedProviderData } from '../../../server/src/utils/providerCache.js';
+
+vi.mock('../../../server/src/utils/providerCache.js', { spy: true });
+
+const readProviderCache = vi.mocked(getCachedProviderData);
+
 
 const connectionString = process.env.SPARSETREE_TEST_DATABASE_URL;
 const describePostgres = connectionString ? describe : describe.skip;
@@ -34,6 +40,7 @@ describePostgres('PostgreSQL auditor persistence and lifecycle', () => {
     await store.initDb();
   });
   beforeEach(async () => {
+    readProviderCache.mockReset().mockReturnValue(null);
     auditor = createAuditorService(store);
     await store.run('TRUNCATE audit_run, person, database_info CASCADE');
     await store.run(`
@@ -80,6 +87,87 @@ describePostgres('PostgreSQL auditor persistence and lifecycle', () => {
         father: { count: 1, maxSeverity: 'info', types: ['missing_gender'] },
       }, auditedPersonIds: ['root', 'father'],
     });
+  });
+
+  it('warns about a differing cached name and reads each linked cache once for all checks', async () => {
+    readProviderCache.mockImplementation((source, externalId) => {
+      if (externalId === 'AUDIT-TEST-ROOT') {
+        return { persons: [{ display: { name: 'Another Person' } }] } as unknown as ProviderCache;
+      }
+      return { provider: source, scrapedData: { name: '  RÓOT  ' } } as ProviderCache;
+    });
+
+    const { issues } = await auditor.auditPath('db', ['root']);
+    expect(issues.filter(issue => issue.issueType === 'name_mismatch')).toEqual([
+      expect.objectContaining({
+        personId: 'root', severity: 'warning', suggestedSource: 'familysearch',
+        description: expect.stringContaining('Another Person'),
+      }),
+    ]);
+    expect(readProviderCache.mock.calls).toHaveLength(2);
+    expect(readProviderCache).toHaveBeenCalledWith('familysearch', 'AUDIT-TEST-ROOT');
+    expect(readProviderCache).toHaveBeenCalledWith('ancestry', 'AUDIT-TEST-ANCESTRY');
+  });
+
+  it('flags cached parent names or IDs only when the person has no local parent edge', async () => {
+    readProviderCache.mockImplementation((source, externalId) => {
+      if (externalId === 'AUDIT-TEST-GRANDFATHER') {
+        return { persons: [{ display: { familiesAsChild: [{ parent2: { resourceId: 'PROVIDER-MOTHER' } }] } }] } as unknown as ProviderCache;
+      }
+      return {
+        provider: source,
+        scrapedData: externalId === 'AUDIT-TEST-FATHER' ? {} : { fatherName: 'Provider Father' },
+      } as ProviderCache;
+    });
+
+    const { issues } = await auditor.auditPath('db', ['root', 'father', 'mother', 'grandfather']);
+    expect(issues.filter(issue => issue.issueType === 'missing_parents')).toEqual([
+      expect.objectContaining({ personId: 'mother', severity: 'info', suggestedSource: 'familysearch' }),
+      expect.objectContaining({ personId: 'grandfather', severity: 'info', suggestedSource: 'familysearch' }),
+    ]);
+    expect(issues.filter(issue => issue.issueType === 'name_mismatch')).toEqual([]);
+  });
+
+  it.each([
+    ['parents', `INSERT INTO parent_edge (child_id, parent_id) VALUES
+      ('a-twin', 'father'), ('b-twin', 'father'), ('a-twin', 'mother'), ('b-twin', 'mother')`],
+    ['a child', `INSERT INTO parent_edge (child_id, parent_id) VALUES ('father', 'a-twin'), ('father', 'b-twin')`],
+    ['a spouse', `INSERT INTO spouse_edge (person1_id, person2_id) VALUES ('a-twin', 'father'), ('father', 'b-twin')`],
+  ])('flags exactly one pair of near-year namesakes sharing %s', async (_relative, edges) => {
+    await store.run(`
+      INSERT INTO person (person_id, display_name) VALUES ('a-twin', '  Jóse  Example'), ('b-twin', 'Jose Example');
+      INSERT INTO database_membership (db_id, person_id) VALUES ('db', 'a-twin'), ('db', 'b-twin');
+      INSERT INTO vital_event (person_id, event_type, date_year) VALUES ('a-twin', 'birth', 1900), ('b-twin', 'birth', 1901);
+      ${edges};
+    `);
+
+    const { issues, personsChecked } = await auditor.auditPath('db', ['b-twin', 'a-twin', 'a-twin']);
+    expect(personsChecked).toBe(2);
+    expect(issues.filter(issue => issue.issueType === 'duplicate_suspect')).toEqual([
+      expect.objectContaining({ personId: 'a-twin', severity: 'warning', description: expect.stringContaining('b-twin') }),
+    ]);
+  });
+
+  it('excludes same-named cousins, other trees, distant years, missing years, and different names', async () => {
+    await store.run(`
+      INSERT INTO person (person_id, display_name) VALUES
+        ('a-cousin', 'Sam Example'), ('b-cousin', 'Sam Example'), ('c-outsider', 'Sam Example'),
+        ('d-older', 'Sam Example'), ('e-undated', 'Sam Example'), ('f-other', 'Sarah Example');
+      INSERT INTO database_info (db_id, root_id) VALUES ('other-tree', 'c-outsider');
+      INSERT INTO database_membership (db_id, person_id) VALUES
+        ('db', 'a-cousin'), ('db', 'b-cousin'), ('db', 'd-older'), ('db', 'e-undated'), ('db', 'f-other'),
+        ('other-tree', 'c-outsider'), ('other-tree', 'a-cousin');
+      INSERT INTO parent_edge (child_id, parent_id) VALUES
+        ('a-cousin', 'father'), ('b-cousin', 'mother'), ('mother', 'grandfather'),
+        ('c-outsider', 'father'), ('d-older', 'father'), ('e-undated', 'father'), ('f-other', 'father');
+      INSERT INTO vital_event (person_id, event_type, date_year) VALUES
+        ('a-cousin', 'birth', 1900), ('b-cousin', 'birth', 1900), ('c-outsider', 'birth', 1900),
+        ('d-older', 'birth', 1898), ('f-other', 'birth', 1900);
+    `);
+
+    const { issues } = await auditor.auditPath('db', ['a-cousin', 'b-cousin', 'c-outsider', 'd-older', 'e-undated', 'f-other'],
+      ['duplicate_suspect']);
+    expect(issues).toEqual([]);
   });
 
   it('resumes after restart with both the next-generation frontier and ancestry reachability', async () => {

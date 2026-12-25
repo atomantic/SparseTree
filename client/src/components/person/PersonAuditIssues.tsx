@@ -56,7 +56,6 @@ const ISSUE_TYPE_LABELS: Record<string, string> = {
   place_mismatch: 'Place Mismatch',
   name_mismatch: 'Name Mismatch',
   missing_parents: 'Missing Parents',
-  stale_record: 'Stale Record',
   orphaned_edge: 'Orphaned Edge',
   duplicate_suspect: 'Duplicate Suspect',
 };
