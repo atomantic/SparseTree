@@ -19,6 +19,7 @@ import {
 import { postgresService } from '../db/postgres.service.js';
 import { logger } from '../lib/logger.js';
 import { resolveProviderCacheFile } from '../utils/providerCache.js';
+import { InvalidPathError } from '../utils/paths.js';
 
 const ALL_PROVIDERS = BUILT_IN_PROVIDERS;
 
@@ -296,7 +297,13 @@ async function getStaleProviderData(dbId: string, days = 30): Promise<StaleRecor
   const stale: StaleRecord[] = [];
 
   for (const row of rows) {
-    const cachePath = resolveProviderCacheFile(row.source, row.external_id);
+    let cachePath: string;
+    try {
+      cachePath = resolveProviderCacheFile(row.source, row.external_id);
+    } catch (error) {
+      if (!(error instanceof InvalidPathError)) throw error;
+      continue;
+    }
     if (!fs.existsSync(cachePath)) continue;
 
     const raw = fs.readFileSync(cachePath, 'utf-8');

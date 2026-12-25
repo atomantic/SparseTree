@@ -35,8 +35,14 @@ export function requireFileId(id: string): string {
   if (typeof id !== 'string' || !id || id === '.' || id === '..' || /[/\\\0]/.test(id)) {
     throw new InvalidPathError('Invalid file identifier');
   }
-  if (process.platform === 'win32' && (id.includes(':') || /[. ]$/.test(id))) {
-    throw new InvalidPathError('Invalid file identifier');
+  if (process.platform === 'win32') {
+    const stem = id.split('.', 1)[0].trimEnd();
+    if (
+      /[\u0000-\u001f<>:"|?*]/.test(id) || /[. ]$/.test(id) ||
+      /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])$/i.test(stem)
+    ) {
+      throw new InvalidPathError('Invalid file identifier');
+    }
   }
   return id;
 }
