@@ -28,8 +28,14 @@ describe('terminal API boundary', () => {
 
   it.each([
     ['get', '/api/persons/missing/typo/extra'],
-    ['post', '/api/missing']
-  ] as const)('returns the JSON error envelope for unknown %s routes', async (method, url) => {
+    ['post', '/api/missing'],
+    ['get', '/api/sync/test-db/test-person/compare'],
+    ['post', '/api/sync/test-db/test-person/import'],
+    ['post', '/api/sync/test-db/test-person/push'],
+    ['post', '/api/sync/test-db/test-person/find-match'],
+    ['post', '/api/sync/database/test-db'],
+    ['get', '/api/sync/database/test-db/events']
+  ] as const)('returns the JSON error envelope for %s %s', async (method, url) => {
     const response = await request(app)[method](url).expect(404);
 
     expect(response.type).toBe('application/json');

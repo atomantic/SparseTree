@@ -146,12 +146,13 @@ Backend runs on port 6374 by default. Application JSON endpoints use the envelop
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/sync/:dbId/:personId/compare` | Compare across providers |
-| POST | `/api/sync/:dbId/:personId/import` | Import from provider |
-| POST | `/api/sync/:dbId/:personId/push` | Open edit page |
-| POST | `/api/sync/:dbId/:personId/find-match` | Find matching person |
-| POST | `/api/sync/database/:dbId` | Start batch sync |
-| GET | `/api/sync/database/:dbId/events` | SSE: Sync progress |
+| GET | `/api/sync/:dbId/:personId/multi-platform-compare` | Compare person data across linked providers |
+| POST | `/api/sync/:dbId/:personId/refresh-provider/:provider` | Refresh the specified provider's cache |
+| GET | `/api/sync/:dbId/:personId/compare-for-upload` | Compare local data with FamilySearch for upload |
+| POST | `/api/sync/:dbId/:personId/refresh-from-familysearch` | Refresh from the FamilySearch API |
+| POST | `/api/sync/:dbId/:personId/upload-to-familysearch` | Upload selected fields to FamilySearch |
+| GET | `/api/sync/:dbId/:personId/compare-for-ancestry-upload` | Compare the local photo with Ancestry for upload |
+| POST | `/api/sync/:dbId/:personId/upload-to-ancestry` | Upload the selected photo to Ancestry |
 
 ## Indexer
 
