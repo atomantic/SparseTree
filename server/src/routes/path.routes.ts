@@ -4,7 +4,7 @@ import { pathService } from '../services/path.service.js';
 export const pathRoutes = Router();
 
 // POST /api/path/:dbId - Find path between two persons
-pathRoutes.post('/:dbId', async (req, res, next) => {
+pathRoutes.post('/:dbId', async (req, res) => {
   const { source, target, method = 'shortest' } = req.body;
 
   if (!source || !target) {
@@ -20,7 +20,7 @@ pathRoutes.post('/:dbId', async (req, res, next) => {
     source,
     target,
     method as 'shortest' | 'longest' | 'random'
-  ).catch(next);
+  );
 
-  if (result) res.json({ success: true, data: result });
+  res.json({ success: true, data: result });
 });

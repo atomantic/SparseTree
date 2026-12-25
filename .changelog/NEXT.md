@@ -69,6 +69,8 @@
 
 ## Fixed
 
+- **[issue-285] Missing people and failed actions no longer leave the API hanging** — unknown-person tree requests return 404, and a failed request returns a single error instead of a false success.
+
 - Keep React DOM aligned with React 19.3.1 so the client starts successfully; group future React patch/minor updates and run the client component tests in CI.
 
 - **[issue-161] Cancel abandoned SSE operations** — Disconnecting an owned ancestry update, hints, bulk discovery, or browser scrape now cancels work and releases its operation slot without writing to the closed stream; intentional background discovery continues.

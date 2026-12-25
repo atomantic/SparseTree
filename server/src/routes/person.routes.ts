@@ -91,41 +91,39 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
   }
 
   // GET /api/persons/:dbId - List persons in database
-  personRoutes.get('/:dbId', async (req, res, next) => {
+  personRoutes.get('/:dbId', async (req, res) => {
     const page = parseInt(req.query.page as string) || 1;
     const limit = parseInt(req.query.limit as string) || 50;
-    const result = await personService.listPersons(req.params.dbId, page, limit).catch(next);
-    if (result) res.json({ success: true, data: result });
+    const result = await personService.listPersons(req.params.dbId, page, limit);
+    res.json({ success: true, data: result });
   });
 
   // GET /api/persons/:dbId/quick-search?q=name
   // Must be registered before /:dbId/:personId to avoid route conflict
-  personRoutes.get('/:dbId/quick-search', async (req, res, next) => {
+  personRoutes.get('/:dbId/quick-search', async (req, res) => {
     const rawQ = req.query.q;
     const q = (Array.isArray(rawQ) ? rawQ[0] : rawQ || '').toString().trim();
-    const data = await searchService.quickSearch(req.params.dbId, q).catch(next);
-    if (data) res.json({ success: true, data });
+    const data = await searchService.quickSearch(req.params.dbId, q);
+    res.json({ success: true, data });
   });
 
   // GET /api/persons/:dbId/:personId - Get single person
-  personRoutes.get('/:dbId/:personId', async (req, res, next) => {
+  personRoutes.get('/:dbId/:personId', async (req, res) => {
     // Services handle ID resolution internally (accepts both canonical ULID and external IDs)
-    const result = await personService.getPerson(req.params.dbId, req.params.personId).catch(next);
+    const result = await personService.getPerson(req.params.dbId, req.params.personId);
     if (!result) return res.status(404).json({ success: false, error: 'Person not found' });
     res.json({ success: true, data: result });
   });
 
   // GET /api/persons/:dbId/:personId/tree - Get tree data for D3
-  personRoutes.get('/:dbId/:personId/tree', async (req, res, next) => {
+  personRoutes.get('/:dbId/:personId/tree', async (req, res) => {
     const depth = parseInt(req.query.depth as string) || 5;
     const direction = (req.query.direction as string) || 'ancestors';
     const result = await personService.getPersonTree(
-      req.params.dbId,
-      req.params.personId,
-      depth,
-      direction as 'ancestors' | 'descendants'
-    ).catch(next);
-    if (result) res.json({ success: true, data: result });
+      req.params.dbId, req.params.personId, depth, direction as 'ancestors' | 'descendants'
+    );
+    if (result === null) return res.status(404).json({ success: false, error: 'Person not found' });
+    res.json({ success: true, data: result });
   });
 
   // GET /api/persons/:dbId/:personId/identities - Get all external IDs for a person
