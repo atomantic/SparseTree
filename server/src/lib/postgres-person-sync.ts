@@ -121,7 +121,8 @@ async function upsertPerson(
   tx: PostgresTransaction,
   externalId: string,
   personId: string,
-  person: WritablePerson
+  person: WritablePerson,
+  source = SOURCE,
 ): Promise<void> {
   await tx.run(
     `INSERT INTO person (person_id, display_name, birth_name, gender, living, bio)
@@ -153,9 +154,9 @@ async function upsertPerson(
        last_seen_at = EXCLUDED.last_seen_at`,
     {
       personId,
-      source: SOURCE,
+      source,
       externalId,
-      url: `https://www.familysearch.org/tree/person/details/${externalId}`,
+      url: source === SOURCE ? `https://www.familysearch.org/tree/person/details/${externalId}` : null,
     }
   );
 }
@@ -432,10 +433,11 @@ export async function syncPeople(
   tx: PostgresTransaction,
   externalIds: string[],
   database: WritableDatabase,
-  personIds: Map<string, string>
+  personIds: Map<string, string>,
+  source = SOURCE,
 ): Promise<void> {
   for (const externalId of externalIds) {
-    await upsertPerson(tx, externalId, personIds.get(externalId)!, database[externalId]);
+    await upsertPerson(tx, externalId, personIds.get(externalId)!, database[externalId], source);
   }
   for (const externalId of externalIds) {
     const personId = personIds.get(externalId)!;

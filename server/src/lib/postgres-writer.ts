@@ -28,7 +28,31 @@ export type {
   PostgresRebuildResult,
 } from './postgres-writer.types.js';
 
-const SOURCE = 'familysearch';
+const FAMILYSEARCH_SOURCE = 'familysearch';
+
+/** GEDCOM xrefs such as `1` repeat across files, so scope them to the database. */
+function prefixGedcomId(databaseId: string, id: string): string {
+  const prefix = `${databaseId}:`;
+  return id.startsWith(prefix) ? id : `${prefix}${id}`;
+}
+
+function prefixGedcomGraph(
+  databaseId: string,
+  rootExternalId: string,
+  database: WritableDatabase,
+): { rootExternalId: string; database: WritableDatabase } {
+  const mapId = (id: string | null): string | null => (id ? prefixGedcomId(databaseId, id) : id);
+  const prefixed: WritableDatabase = {};
+  for (const [externalId, person] of Object.entries(database)) {
+    prefixed[prefixGedcomId(databaseId, externalId)] = {
+      ...person,
+      parents: person.parents.map(mapId),
+      children: person.children.map((id) => prefixGedcomId(databaseId, id)),
+      spouses: person.spouses?.map((id) => prefixGedcomId(databaseId, id)),
+    };
+  }
+  return { rootExternalId: prefixGedcomId(databaseId, rootExternalId), database: prefixed };
+}
 
 interface ExistingParentEdgeRow extends QueryResultRow {
   id: string;
@@ -65,7 +89,8 @@ function calculateGenerations(rootExternalId: string, database: WritableDatabase
 async function syncRelationships(
   tx: PostgresTransaction,
   database: WritableDatabase,
-  personIds: Map<string, string>
+  personIds: Map<string, string>,
+  source: string,
 ): Promise<{ parentEdgeCount: number; spouseEdgeCount: number }> {
   const canonicalIds = [...personIds.values()];
   const parentEdges = new Map<string, { childId: string; parentId: string; parentRole: string }>();
@@ -98,7 +123,7 @@ async function syncRelationships(
      WHERE source = @source
        AND child_id = ANY(@personIds::text[])
        AND parent_id = ANY(@personIds::text[])`,
-    { source: SOURCE, personIds: canonicalIds }
+    { source, personIds: canonicalIds }
   );
   for (const edge of parentEdges.values()) {
     await tx.run(
@@ -109,7 +134,7 @@ async function syncRelationships(
          confidence = EXCLUDED.confidence,
          source = EXCLUDED.source
        WHERE parent_edge.source IS NULL OR parent_edge.source = EXCLUDED.source`,
-      { ...edge, source: SOURCE }
+      { ...edge, source }
     );
   }
   const staleParentIds = existingParents
@@ -125,7 +150,7 @@ async function syncRelationships(
      WHERE source = @source
        AND person1_id = ANY(@personIds::text[])
        AND person2_id = ANY(@personIds::text[])`,
-    { source: SOURCE, personIds: canonicalIds }
+    { source, personIds: canonicalIds }
   );
   for (const edge of spouseEdges.values()) {
     await tx.run(
@@ -135,7 +160,7 @@ async function syncRelationships(
          confidence = EXCLUDED.confidence,
          source = EXCLUDED.source
        WHERE spouse_edge.source IS NULL OR spouse_edge.source = EXCLUDED.source`,
-      { ...edge, source: SOURCE }
+      { ...edge, source }
     );
   }
   const staleSpouseIds = existingSpouses
@@ -159,7 +184,8 @@ async function syncDatabaseMembership(
   rootPerson: WritablePerson,
   personIds: Map<string, string>,
   generations: Map<string, number>,
-  isSample: boolean
+  isSample: boolean,
+  source: string,
 ): Promise<void> {
   let actualMaxGeneration = 0;
   for (const generation of generations.values()) {
@@ -185,7 +211,7 @@ async function syncDatabaseMembership(
       databaseId,
       rootPersonId,
       rootName: rootPerson.name,
-      source: SOURCE,
+      source,
       maxGenerations: actualMaxGeneration,
       personCount: personIds.size,
       isSample,
@@ -220,13 +246,21 @@ export function createPostgresWriter(service: PostgresWriterService = postgresSe
   const isConfigured = (): boolean => service.isConfigured();
 
   const rebuildDatabase = async ({
-    rootExternalId,
+    rootExternalId: requestedRootExternalId,
     database: inputDatabase,
     databaseId: requestedDatabaseId,
     canonicalIds,
     isSample = false,
+    source = FAMILYSEARCH_SOURCE,
   }: PostgresRebuildOptions): Promise<PostgresRebuildResult> => {
-    const database = inputDatabase as WritableDatabase;
+    let database = inputDatabase as WritableDatabase;
+    let rootExternalId = requestedRootExternalId;
+    if (source === 'gedcom') {
+      if (!requestedDatabaseId) {
+        throw new Error('Cannot rebuild a GEDCOM tree without a database id');
+      }
+      ({ database, rootExternalId } = prefixGedcomGraph(requestedDatabaseId, rootExternalId, database));
+    }
     const externalIds = Object.keys(database);
     const rootPerson = database[rootExternalId];
     if (!rootPerson) {
@@ -249,15 +283,15 @@ export function createPostgresWriter(service: PostgresWriterService = postgresSe
         `SELECT external_id, person_id
          FROM external_identity
          WHERE source = @source AND external_id = ANY(@externalIds::text[])`,
-        { source: SOURCE, externalIds }
+        { source, externalIds }
       );
       const personIds = resolvePersonIds(externalIds, existingIdentities, canonicalIds);
       const rootPersonId = personIds.get(rootExternalId)!;
       const databaseId = requestedDatabaseId ?? rootPersonId;
       const generations = calculateGenerations(rootExternalId, database);
 
-      await syncPeople(tx, externalIds, database, personIds);
-      const relationshipCounts = await syncRelationships(tx, database, personIds);
+      await syncPeople(tx, externalIds, database, personIds, source);
+      const relationshipCounts = await syncRelationships(tx, database, personIds, source);
       await syncDatabaseMembership(
         tx,
         databaseId,
@@ -266,7 +300,8 @@ export function createPostgresWriter(service: PostgresWriterService = postgresSe
         rootPerson,
         personIds,
         generations,
-        isSample
+        isSample,
+        source,
       );
 
       return {

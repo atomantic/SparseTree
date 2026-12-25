@@ -7,7 +7,9 @@ import type {
   GedcomFamily,
   GedcomFile
 } from '@fsf/shared';
+import { postgresWriter } from '../lib/postgres-writer.js';
 import { DATA_DIR } from '../utils/paths.js';
+import { databaseService } from './database.service.js';
 
 /**
  * GEDCOM 5.5.1 Parser and Generator
@@ -15,16 +17,11 @@ import { DATA_DIR } from '../utils/paths.js';
  */
 export const gedcomService = {
   /**
-   * Export a database to GEDCOM 5.5.1 format
+   * Export a database to GEDCOM 5.5.1 format.
+   * Loads through the database service so canonical ids and local edits resolve.
    */
-  exportToGedcom(dbId: string): string {
-    const dbPath = path.join(DATA_DIR, `db-${dbId}.json`);
-    if (!fs.existsSync(dbPath)) {
-      throw new Error(`Database ${dbId} not found`);
-    }
-
-    let db: Database;
-    try { db = JSON.parse(fs.readFileSync(dbPath, 'utf-8')); } catch { throw new Error(`Database ${dbId} is corrupted`); }
+  async exportToGedcom(dbId: string): Promise<string> {
+    const db = await databaseService.getDatabase(dbId);
     const lines: string[] = [];
 
     // Header
@@ -310,9 +307,11 @@ export const gedcomService = {
   },
 
   /**
-   * Import GEDCOM file and create a new database
+   * Import GEDCOM file and create a new database.
+   * The first individual is the home person. PostgreSQL, when configured,
+   * stores the tree under a gedcom id namespace scoped to this database.
    */
-  importGedcom(content: string, dbName: string): { dbId: string; personCount: number } {
+  async importGedcom(content: string, dbName: string): Promise<{ dbId: string; personCount: number; rootId: string }> {
     const gedcom = this.parseGedcom(content);
 
     // Create database from GEDCOM data
@@ -368,14 +367,29 @@ export const gedcomService = {
       }
     }
 
+    // Integer-like xrefs sort numerically in object key order, so read the file
+    // instead of Object.keys when choosing the home person.
+    const homeId = content.match(/^0\s+@([^@]+)@\s+INDI/m)?.[1].replace(/^I/, '');
+    if (!homeId || !db[homeId]) throw new Error('No individual records found');
+
     // Save database
     const dbId = dbName.toLowerCase().replace(/[^a-z0-9]/g, '-');
     const dbPath = path.join(DATA_DIR, `db-${dbId}.json`);
     fs.writeFileSync(dbPath, JSON.stringify(db, null, 2));
 
+    const rebuilt = postgresWriter.isConfigured()
+      ? await postgresWriter.rebuildDatabase({
+        rootExternalId: homeId,
+        database: db,
+        databaseId: dbId,
+        source: 'gedcom',
+      })
+      : null;
+
     return {
       dbId,
-      personCount: Object.keys(db).length
+      personCount: Object.keys(db).length,
+      rootId: rebuilt?.rootPersonId ?? homeId,
     };
   },
 
