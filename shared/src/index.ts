@@ -923,7 +923,6 @@ export type AuditIssueType =
   | 'place_mismatch'
   | 'name_mismatch'
   | 'missing_parents'
-  | 'stale_record'
   | 'orphaned_edge'
   | 'duplicate_suspect';
 
@@ -937,7 +936,6 @@ export interface AuditRunConfig {
   autoAccept: boolean;
   autoAcceptTypes: AuditIssueType[];
   batchSize: number;
-  staleDays: number;
 }
 
 export interface AuditRun {

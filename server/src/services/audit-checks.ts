@@ -3,7 +3,9 @@ import type { AuditIssue, AuditIssueType, AuditIssueSeverity, BuiltInProvider } 
 import type { AuditStore } from './audit-persistence.js';
 import { findCrossSourceMismatches, type EventSourceValue } from '../utils/auditMismatches.js';
 import { placeContains, placesMatch } from '../utils/normalizePlace.js';
-import { getCachedProviderVitalValues } from '../utils/auditProviderVitals.js';
+import { getCachedProviderAuditData, getLocalVitalValues } from '../utils/auditProviderVitals.js';
+import { getAuditDuplicateCandidates } from '../utils/auditDuplicateCandidates.js';
+import { namesMatch, normalizeNameForComparison } from '../utils/normalizeName.js';
 import config from '../lib/config.js';
 
 const PRIMARY_PROVIDERS: BuiltInProvider[] = ['familysearch', 'ancestry'];
@@ -32,7 +34,8 @@ export function createAuditChecks(store: AuditStore) {
       `SELECT p.person_id, p.display_name, p.gender, ve.event_type, ve.date_year
        FROM person p
        LEFT JOIN vital_event ve ON p.person_id = ve.person_id
-       WHERE p.person_id = @personId`,
+       WHERE p.person_id = @personId
+       ORDER BY ve.id`,
       { personId }
     );
 
@@ -45,7 +48,7 @@ export function createAuditChecks(store: AuditStore) {
       personId: first.person_id,
       displayName: first.display_name,
       gender: first.gender,
-      birthYear: yearFor('birth'),
+      birthYear: rows.find(r => r.event_type === 'birth' && r.date_year !== null)?.date_year ?? null,
       deathYear: yearFor('death'),
       burialYear: yearFor('burial'),
       christeningYear: yearFor('christening'),
@@ -214,32 +217,6 @@ export function createAuditChecks(store: AuditStore) {
     return { issues, linkedSources };
   }
 
-  async function getCrossSourceVitalValues(personId: string): Promise<EventSourceValue[]> {
-    const events = await store.queryAll<{
-      event_type: string;
-      date_year: number | null;
-      place: string | null;
-      source: string | null;
-    }>(
-      `SELECT event_type, date_year, place, source FROM vital_event
-       WHERE person_id = @personId
-       ORDER BY event_type, source`,
-      { personId }
-    );
-
-    const values: EventSourceValue[] = events.flatMap(event => {
-      const eventValues: EventSourceValue[] = [];
-      if (event.date_year !== null) {
-        eventValues.push({ eventType: event.event_type, value: event.date_year, source: event.source });
-      }
-      const place = event.place?.trim();
-      if (place) eventValues.push({ eventType: event.event_type, value: place, source: event.source });
-      return eventValues;
-    });
-
-    return [...values, ...await getCachedProviderVitalValues(personId, store)];
-  }
-
   function checkDateMismatches(
     runId: string,
     personId: string,
@@ -304,16 +281,51 @@ export function createAuditChecks(store: AuditStore) {
   }
 
   async function auditPerson(
-    runId: string, personId: string, checksEnabled: AuditIssueType[], childHasAncestry: boolean,
+    runId: string, dbId: string, personId: string, checksEnabled: AuditIssueType[],
+    childHasAncestry: boolean, checkedPersonIds: ReadonlySet<string>,
   ): Promise<{ issues: AuditIssue[]; displayName?: string; linkedSources: Set<string> }> {
     const vitals = await getPersonVitals(personId);
     if (!vitals) return { issues: [], linkedSources: new Set() };
 
     const issues: AuditIssue[] = [];
     let linkedSources = new Set<string>();
-    const crossSourceVitalValues = checksEnabled.includes('date_mismatch') || checksEnabled.includes('place_mismatch')
-      ? await getCrossSourceVitalValues(vitals.personId)
+    const checkVitals = checksEnabled.includes('date_mismatch') || checksEnabled.includes('place_mismatch');
+    const checkName = checksEnabled.includes('name_mismatch');
+    const checkParents = checksEnabled.includes('missing_parents');
+    const caches = checkVitals || checkName || checkParents ? await getCachedProviderAuditData(personId, store) : [];
+    const crossSourceVitalValues = checkVitals
+      ? [...await getLocalVitalValues(personId, store), ...caches.flatMap(cache => cache.vitals)]
       : [];
+
+    if (checkName) {
+      for (const { name, source } of caches) {
+        if (name && !namesMatch(vitals.displayName, name)) {
+          issues.push(makeIssue(runId, personId, 'name_mismatch', 'warning',
+            `${vitals.displayName} differs from the cached ${source} name "${name}"`,
+            vitals.displayName, null, source));
+        }
+      }
+    }
+    const parentSource = checkParents ? caches.find(cache => cache.hasParent)?.source : undefined;
+    if (parentSource && !await store.queryOne('SELECT 1 FROM parent_edge WHERE child_id = @personId LIMIT 1', { personId })) {
+      issues.push(makeIssue(runId, personId, 'missing_parents', 'info',
+        `${vitals.displayName} has no local parents, but ${parentSource} lists a parent`, null, null, parentSource));
+    }
+    if (checksEnabled.includes('duplicate_suspect') && vitals.birthYear !== null) {
+      const normalizedName = normalizeNameForComparison(vitals.displayName);
+      const candidates = normalizedName ? await getAuditDuplicateCandidates(store, dbId, personId, vitals.birthYear) : [];
+      for (const candidate of candidates) {
+        // The first member visited reports the pair, regardless of which ID is lower.
+        // The checkpoint preserves this order across resumed audits.
+        if (checkedPersonIds.has(candidate.person_id) || normalizedName !== normalizeNameForComparison(candidate.display_name)) continue;
+        const local = { id: personId, name: vitals.displayName, year: vitals.birthYear };
+        const other = { id: candidate.person_id, name: candidate.display_name, year: candidate.birth_year };
+        const [first, second] = personId < candidate.person_id ? [local, other] : [other, local];
+        issues.push(makeIssue(runId, first.id, 'duplicate_suspect', 'warning',
+          `${first.name} (${first.year}) may duplicate ${second.name} (${second.year}, ${second.id})`,
+          null, null));
+      }
+    }
 
     if (checksEnabled.includes('impossible_date')) {
       issues.push(...checkImpossibleDates(runId, vitals));

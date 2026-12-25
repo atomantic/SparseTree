@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cachedProviderVitalValues, findCrossSourceMismatches } from '../../../server/src/utils/auditMismatches.js';
-import { providerCacheVitalValues } from '../../../server/src/utils/auditProviderVitals.js';
+import { providerCacheAuditData } from '../../../server/src/utils/auditProviderVitals.js';
 import { placeContains, placesMatch } from '../../../server/src/utils/normalizePlace.js';
 
 describe('findCrossSourceMismatches', () => {
@@ -19,7 +19,7 @@ describe('findCrossSourceMismatches', () => {
   });
 
   it('reads raw FamilySearch refresh caches before comparing providers', () => {
-    expect(providerCacheVitalValues('familysearch', {
+    expect(providerCacheAuditData('familysearch', {
       persons: [{
         display: { name: 'Ada Example' },
         facts: [{
@@ -28,7 +28,7 @@ describe('findCrossSourceMismatches', () => {
           place: { original: 'Dallas, Texas' },
         }],
       }],
-    })).toEqual([
+    }).vitals).toEqual([
       { eventType: 'birth', value: 1874, source: 'familysearch' },
       { eventType: 'birth', value: 'Dallas, Texas', source: 'familysearch' },
     ]);
