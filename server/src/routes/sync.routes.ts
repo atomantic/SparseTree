@@ -1,5 +1,4 @@
 import fs from 'fs';
-import path from 'path';
 import { Router, Request, Response } from 'express';
 import { BUILT_IN_PROVIDERS, type BuiltInProvider } from '@fsf/shared';
 import { syncService } from '../services/sync.service';
@@ -8,10 +7,15 @@ import { ancestryUploadService } from '../services/ancestry-upload.service';
 import { familySearchRefreshService } from '../services/familysearch-refresh.service';
 import { multiPlatformComparisonService } from '../services/multi-platform-comparison.service';
 import { logger } from '../lib/logger.js';
-import { DATA_DIR } from '../utils/paths.js';
+import { InvalidPathError, requireFileId, resolveDatabaseFile } from '../utils/paths.js';
 import { initSSEData } from '../utils/sseHelpers.js';
 
 const router = Router();
+
+function syncError(error: Error): { error: string } {
+  if (error instanceof InvalidPathError) throw error;
+  return { error: error.message };
+}
 
 /**
  * Compare a person across all enabled providers (legacy endpoint)
@@ -20,7 +24,7 @@ router.get('/:dbId/:personId/compare', async (req: Request<{ dbId: string; perso
   const { dbId, personId } = req.params;
 
   const comparison = await syncService.compareAcrossProviders(dbId, personId)
-    .catch(err => ({ error: err.message }));
+    .catch(syncError);
 
   if ('error' in comparison) {
     res.status(500).json({ success: false, error: comparison.error });
@@ -40,7 +44,7 @@ router.get('/:dbId/:personId/multi-platform-compare', async (req: Request<{ dbId
   const { dbId, personId } = req.params;
 
   const comparison = await multiPlatformComparisonService.compareAcrossPlatforms(dbId, personId)
-    .catch(err => ({ error: err.message }));
+    .catch(syncError);
 
   if ('error' in comparison) {
     res.status(500).json({ success: false, error: comparison.error });
@@ -68,7 +72,7 @@ router.post('/:dbId/:personId/refresh-provider/:provider', async (req: Request<{
     dbId,
     personId,
     provider as BuiltInProvider
-  ).catch(err => ({ error: err.message }));
+  ).catch(syncError);
 
   if (!result || 'error' in result) {
     res.status(500).json({ success: false, error: result && 'error' in result ? result.error : 'No data returned from provider' });
@@ -85,7 +89,7 @@ router.get('/:dbId/:personId/compare-for-upload', async (req: Request<{ dbId: st
   const { dbId, personId } = req.params;
 
   const comparison = await familySearchUploadService.compareForUpload(dbId, personId)
-    .catch(err => ({ error: err.message }));
+    .catch(syncError);
 
   if ('error' in comparison) {
     res.status(500).json({ success: false, error: comparison.error });
@@ -107,7 +111,7 @@ router.post('/:dbId/:personId/refresh-from-familysearch', async (req: Request<{ 
   const result = await familySearchRefreshService.refreshPerson(dbId, personId)
     .catch(err => ({
       success: false,
-      error: err.message,
+      ...syncError(err),
     }));
 
   if (!result.success) {
@@ -134,7 +138,7 @@ router.post('/:dbId/:personId/upload-to-familysearch', async (req: Request<{ dbI
     .catch(err => ({
       success: false,
       uploaded: [],
-      errors: [{ field: '*', error: err.message }]
+      errors: [{ field: '*', ...syncError(err) }]
     }));
 
   res.json({ success: true, data: result });
@@ -147,7 +151,7 @@ router.get('/:dbId/:personId/compare-for-ancestry-upload', async (req: Request<{
   const { dbId, personId } = req.params;
 
   const comparison = await ancestryUploadService.compareForUpload(dbId, personId)
-    .catch(err => ({ error: err.message }));
+    .catch(syncError);
 
   if ('error' in comparison) {
     res.status(500).json({ success: false, error: comparison.error });
@@ -173,7 +177,7 @@ router.post('/:dbId/:personId/upload-to-ancestry', async (req: Request<{ dbId: s
     .catch(err => ({
       success: false,
       uploaded: [],
-      errors: [{ field: '*', error: err.message }]
+      errors: [{ field: '*', ...syncError(err) }]
     }));
 
   res.json({ success: true, data: result });
@@ -195,7 +199,7 @@ router.post('/:dbId/:personId/import', async (req: Request<{ dbId: string; perso
   const targetId = externalId || personId;
 
   const person = await syncService.importPerson(provider, targetId, dbId)
-    .catch(err => ({ error: err.message }));
+    .catch(syncError);
 
   if ('error' in person) {
     res.status(500).json({ success: false, error: person.error });
@@ -218,7 +222,7 @@ router.post('/:dbId/:personId/push', async (req: Request<{ dbId: string; personI
   }
 
   const result = await syncService.pushUpdate(dbId, personId, provider)
-    .catch(err => ({ error: err.message }));
+    .catch(syncError);
 
   if ('error' in result) {
     res.status(500).json({ success: false, error: result.error });
@@ -241,7 +245,7 @@ router.post('/:dbId/:personId/find-match', async (req: Request<{ dbId: string; p
   }
 
   // Load local person to search for
-  const dbPath = path.join(DATA_DIR, `db-${dbId}.json`);
+  const dbPath = resolveDatabaseFile(dbId);
 
   if (!fs.existsSync(dbPath)) {
     res.status(404).json({ success: false, error: `Database ${dbId} not found` });
@@ -285,6 +289,7 @@ router.get('/database/:dbId/events', async (req: Request<{ dbId: string }>, res:
     return;
   }
 
+  requireFileId(dbId);
   const sendEvent = initSSEData(res);
 
   for await (const progress of syncService.syncDatabase(dbId, provider, direction)) {
@@ -312,6 +317,8 @@ router.post('/database/:dbId', async (req: Request<{ dbId: string }>, res: Respo
     res.status(400).json({ success: false, error: 'Provider is required' });
     return;
   }
+
+  requireFileId(dbId);
 
   // Run sync in background and return immediately
   // (in a real implementation, this would use a job queue)

@@ -27,9 +27,9 @@ import { json2person } from '../lib/familysearch/index.js';
 import { logger } from '../lib/logger.js';
 import { localOverrideService } from './local-override.service.js';
 import { applyLocalOverrides } from '../utils/applyOverrides.js';
-import { PHOTOS_DIR, PROVIDER_CACHE_DIR, ensureDir, hasLocalPhoto as hasLocalPhotoForSource } from '../utils/paths.js';
+import { PHOTOS_DIR, PROVIDER_CACHE_DIR, ensureDir, hasLocalPhoto as hasLocalPhotoForSource, resolveInside } from '../utils/paths.js';
 import { downloadImage } from '../utils/downloadImage.js';
-import { getPhotoSuffix, getCachedProviderData } from '../utils/providerCache.js';
+import { getPhotoSuffix, getCachedProviderData, resolveProviderCacheFile } from '../utils/providerCache.js';
 import { normalizePhotoUrl } from '../utils/normalizePhotoUrl.js';
 import { normalizePlace, placeContains } from '../utils/normalizePlace.js';
 
@@ -59,7 +59,7 @@ async function downloadProviderPhoto(
 
   const suffix = getPhotoSuffix(provider);
   const ext = normalizedUrl.toLowerCase().includes('.png') ? 'png' : 'jpg';
-  const photoPath = path.join(PHOTOS_DIR, `${personId}${suffix}.${ext}`);
+  const photoPath = resolveInside(PHOTOS_DIR, `${personId}${suffix}.${ext}`);
 
   await downloadImage(normalizedUrl, photoPath).catch(err => {
     logger.error('compare', `Failed to download ${provider} photo: ${err.message}`);
@@ -100,10 +100,8 @@ const PLACE_FIELD_NAMES = new Set(
  * Save provider data to cache
  */
 function saveProviderCache(cache: ProviderCache): void {
-  const cacheDir = path.join(PROVIDER_CACHE_DIR, cache.provider);
-  ensureDir(cacheDir);
-
-  const cachePath = path.join(cacheDir, `${cache.externalId}.json`);
+  const cachePath = resolveProviderCacheFile(cache.provider, cache.externalId);
+  ensureDir(path.dirname(cachePath));
   fs.writeFileSync(cachePath, JSON.stringify(cache, null, 2));
 }
 
@@ -206,8 +204,7 @@ function convertGedcomxToScrapedData(rawData: Record<string, unknown>, fsId: str
  * Load FamilySearch cached data, handling both raw GEDCOMX and ProviderCache formats
  */
 function loadFamilySearchData(fsId: string): { scrapedData: ScrapedPersonData; scrapedAt: string } | null {
-  const cacheDir = path.join(PROVIDER_CACHE_DIR, 'familysearch');
-  const cachePath = path.join(cacheDir, `${fsId}.json`);
+  const cachePath = resolveProviderCacheFile('familysearch', fsId);
 
   if (!fs.existsSync(cachePath)) return null;
 
@@ -803,8 +800,8 @@ export const multiPlatformComparisonService = {
     } else if (forceRefresh) {
       // Provider no longer has a photo - remove stale local copy
       const suffix = getPhotoSuffix(provider);
-      const jpgPath = path.join(PHOTOS_DIR, `${canonicalId}${suffix}.jpg`);
-      const pngPath = path.join(PHOTOS_DIR, `${canonicalId}${suffix}.png`);
+      const jpgPath = resolveInside(PHOTOS_DIR, `${canonicalId}${suffix}.jpg`);
+      const pngPath = resolveInside(PHOTOS_DIR, `${canonicalId}${suffix}.png`);
       if (fs.existsSync(jpgPath)) {
         fs.unlinkSync(jpgPath);
       }

@@ -8,6 +8,40 @@ export const PROVIDER_CACHE_DIR = path.join(DATA_DIR, 'provider-cache');
 export const PERSON_CACHE_DIR = path.join(DATA_DIR, 'person');
 export const SCRAPE_DIR = path.join(DATA_DIR, 'scrape');
 
+export class InvalidPathError extends Error {
+  constructor(message = 'Invalid file path') {
+    super(message);
+    this.name = 'InvalidPathError';
+  }
+}
+
+/** Resolve relative segments to a strict descendant of the base directory. */
+export function resolveInside(baseDir: string, ...segments: string[]): string {
+  const base = path.resolve(baseDir);
+  if (segments.some(segment => path.posix.isAbsolute(segment) || path.win32.isAbsolute(segment) || segment.includes('\0'))) {
+    throw new InvalidPathError();
+  }
+
+  const resolved = path.resolve(base, ...segments);
+  const prefix = base.endsWith(path.sep) ? base : base + path.sep;
+  if (resolved === base || !resolved.startsWith(prefix)) {
+    throw new InvalidPathError();
+  }
+  return resolved;
+}
+
+/** Require an identifier that can be used as a single file or directory name. */
+export function requireFileId(id: string): string {
+  if (typeof id !== 'string' || !id || id === '.' || id === '..' || /[/\\\0]/.test(id)) {
+    throw new InvalidPathError('Invalid file identifier');
+  }
+  return id;
+}
+
+export function resolveDatabaseFile(dbId: string, dataDir = DATA_DIR): string {
+  return resolveInside(dataDir, `db-${requireFileId(dbId)}.json`);
+}
+
 export type PhotoSource = 'familysearch' | 'ancestry' | 'wikitree' | 'wiki' | 'generic' | 'linkedin';
 type PhotoLookupSource = PhotoSource | '23andme';
 
@@ -85,7 +119,7 @@ function resolvePhotoFile(
 ): { path: string; extension: 'jpg' | 'png' } | null {
   const base = suffix ? `${personId}-${suffix}` : personId;
   for (const extension of ['jpg', 'png'] as const) {
-    const photoPath = path.join(photosDir, `${base}.${extension}`);
+    const photoPath = resolveInside(photosDir, `${base}.${extension}`);
     if (fs.existsSync(photoPath)) return { path: photoPath, extension };
   }
   return null;

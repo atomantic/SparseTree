@@ -99,6 +99,8 @@
 
 ## Security
 
+- **[issue-284] Data file path containment** — Favorites, database, photo, and provider-cache operations keep IDs within their intended data directories. The API returns HTTP 400 for invalid file identifiers.
+
 - Updated workspace dependencies (`@types/react`, `lucide-react`, `tsx`, `vite`) and added a scoped `pm2` `semver` override (`^7.8.6`) to resolve GHSA-rfgr-cjwv-66j6 (CVE-2026-137201), bringing `npm audit` to zero vulnerabilities.
 
 - **[issue-170] FamilySearch transport hardening** — Replaced the deprecated SDK/request chain with bounded native-fetch reads, isolated bearer tokens, and a fixed production API origin; retained the patched Socket.IO client required by AI Toolkit and added a production dependency audit gate.

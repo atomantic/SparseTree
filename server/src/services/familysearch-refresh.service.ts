@@ -20,7 +20,7 @@ import { json2person } from '../lib/familysearch/transformer.js';
 import type { PersonWithId } from '@fsf/shared';
 import { databaseService } from './database.service.js';
 import { logger } from '../lib/logger.js';
-import { PROVIDER_CACHE_DIR, PERSON_CACHE_DIR, ensureDir } from '../utils/paths.js';
+import { PROVIDER_CACHE_DIR, PERSON_CACHE_DIR, ensureDir, resolveInside } from '../utils/paths.js';
 
 const FS_CACHE_DIR = path.join(PROVIDER_CACHE_DIR, 'familysearch');
 ensureDir(FS_CACHE_DIR);
@@ -162,8 +162,8 @@ export const familySearchRefreshService = {
     const safeCurrentId = sanitizePersonId(currentFsId);
     const safeOriginalId = sanitizePersonId(fsId);
     const rawJson = JSON.stringify(apiData, null, 2);
-    fs.writeFileSync(path.join(FS_CACHE_DIR, `${safeCurrentId}.json`), rawJson);
-    fs.writeFileSync(path.join(PERSON_CACHE_DIR, `${safeCurrentId}.json`), rawJson);
+    fs.writeFileSync(resolveInside(FS_CACHE_DIR, `${safeCurrentId}.json`), rawJson);
+    fs.writeFileSync(resolveInside(PERSON_CACHE_DIR, `${safeCurrentId}.json`), rawJson);
 
     // Mapping changes and normalized writes share a transaction with the same
     // rebuild lock. No partial redirect can strand the local overrides/media.
@@ -182,7 +182,7 @@ export const familySearchRefreshService = {
     if (wasRedirected && currentFsId !== fsId) {
       // Retain data/person's old raw record: other JSON graphs may still reference
       // that provider ID. Only the expendable refresh cache follows the redirect.
-      const oldJsonPath = path.join(FS_CACHE_DIR, `${safeOriginalId}.json`);
+      const oldJsonPath = resolveInside(FS_CACHE_DIR, `${safeOriginalId}.json`);
       if (fs.existsSync(oldJsonPath)) fs.unlinkSync(oldJsonPath);
     }
 
@@ -207,7 +207,7 @@ export const familySearchRefreshService = {
    * Returns null if not cached
    */
   getCachedPersonData(fsId: string): unknown | null {
-    const jsonPath = path.join(FS_CACHE_DIR, `${fsId}.json`);
+    const jsonPath = resolveInside(FS_CACHE_DIR, `${fsId}.json`);
     if (!fs.existsSync(jsonPath)) return null;
 
     const content = fs.readFileSync(jsonPath, 'utf-8');
@@ -254,7 +254,7 @@ export const familySearchRefreshService = {
     if (!fetchResult || 'error' in fetchResult) return null;
 
     // Cache the response for future use
-    const jsonPath = path.join(FS_CACHE_DIR, `${fetchResult.currentFsId}.json`);
+    const jsonPath = resolveInside(FS_CACHE_DIR, `${fetchResult.currentFsId}.json`);
     if (!fs.existsSync(jsonPath)) {
       fs.writeFileSync(jsonPath, JSON.stringify(fetchResult.data, null, 2));
       logger.cache('fs-refresh', `Cached parent data for ${fetchResult.currentFsId}`);
@@ -268,7 +268,7 @@ export const familySearchRefreshService = {
    * Check when person data was last refreshed (based on file modification time)
    */
   getLastRefreshed(fsId: string): Date | null {
-    const jsonPath = path.join(FS_CACHE_DIR, `${fsId}.json`);
+    const jsonPath = resolveInside(FS_CACHE_DIR, `${fsId}.json`);
     if (!fs.existsSync(jsonPath)) return null;
 
     const stats = fs.statSync(jsonPath);

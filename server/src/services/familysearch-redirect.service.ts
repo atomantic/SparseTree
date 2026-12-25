@@ -14,12 +14,11 @@
  */
 
 import fs from 'fs';
-import path from 'path';
 import { Page } from 'playwright';
 import { postgresService } from '../db/postgres.service.js';
 import { idMappingService } from './id-mapping.service.js';
 import { logger } from '../lib/logger.js';
-import { PERSON_CACHE_DIR } from '../utils/paths.js';
+import { PERSON_CACHE_DIR, resolveInside } from '../utils/paths.js';
 
 export interface RedirectInfo {
   /** Whether a redirect was detected */
@@ -219,7 +218,7 @@ function purgeCachedData(fsId: string): { jsonPurged: boolean; scrapePurged: boo
   let scrapePurged = false;
 
   // Purge JSON cache file
-  const jsonPath = path.join(PERSON_CACHE_DIR, `${fsId}.json`);
+  const jsonPath = resolveInside(PERSON_CACHE_DIR, `${fsId}.json`);
   if (fs.existsSync(jsonPath)) {
     fs.unlinkSync(jsonPath);
     jsonPurged = true;

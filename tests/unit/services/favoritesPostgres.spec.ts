@@ -29,7 +29,8 @@ vi.mock('../../../server/src/services/database.service.js', () => ({
 vi.mock('../../../server/src/services/augmentation.service.js', () => ({
   augmentationService: { getAugmentation: mocks.getAugmentation, saveAugmentation: vi.fn() },
 }));
-vi.mock('../../../server/src/utils/paths.js', () => ({
+vi.mock('../../../server/src/utils/paths.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../server/src/utils/paths.js')>(),
   DATA_DIR: '/tmp/sparsetree-favorites-spec',
   AUGMENT_DIR: '/tmp/sparsetree-favorites-spec/augment',
   PHOTOS_DIR: '/tmp/sparsetree-favorites-spec/photos',

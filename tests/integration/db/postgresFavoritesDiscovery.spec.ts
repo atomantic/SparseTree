@@ -17,7 +17,9 @@ vi.mock('../../../server/src/utils/paths.js', async () => {
   const os = await import('node:os');
   const { randomUUID } = await import('node:crypto');
   fixture.directory = path.join(os.tmpdir(), `sparsetree-favorites-discovery-${randomUUID()}`);
+  const actual = await vi.importActual<typeof import('../../../server/src/utils/paths.js')>('../../../server/src/utils/paths.js');
   return {
+    ...actual,
     DATA_DIR: fixture.directory,
     AUGMENT_DIR: path.join(fixture.directory, 'augment'),
     PHOTOS_DIR: path.join(fixture.directory, 'photos'),

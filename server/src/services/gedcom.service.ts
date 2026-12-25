@@ -1,5 +1,4 @@
 import fs from 'fs';
-import path from 'path';
 import type {
   Person,
   Database,
@@ -8,7 +7,7 @@ import type {
   GedcomFile
 } from '@fsf/shared';
 import { postgresWriter } from '../lib/postgres-writer.js';
-import { DATA_DIR } from '../utils/paths.js';
+import { DATA_DIR, resolveDatabaseFile } from '../utils/paths.js';
 import { databaseService } from './database.service.js';
 
 /**
@@ -374,7 +373,7 @@ export const gedcomService = {
 
     // Save database
     const dbId = dbName.toLowerCase().replace(/[^a-z0-9]/g, '-');
-    const dbPath = path.join(DATA_DIR, `db-${dbId}.json`);
+    const dbPath = resolveDatabaseFile(dbId, DATA_DIR);
     fs.writeFileSync(dbPath, JSON.stringify(db, null, 2));
 
     const rebuilt = postgresWriter.isConfigured()

@@ -15,7 +15,7 @@ import {
 import { getProviderMappings, addProviderMapping, removeProviderMapping } from '../services/provider-mapping.service.js';
 import { logger } from '../lib/logger.js';
 import { sanitizePersonId, isValidUrl } from '../utils/validation.js';
-import { PHOTOS_DIR } from '../utils/paths.js';
+import { InvalidPathError } from '../utils/paths.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
 const router = Router();
@@ -29,7 +29,7 @@ function servePhoto(getPath: (id: string) => string | null, label: string) {
     const personId = sanitizePersonId(req.params.personId);
     const photoPath = getPath(personId);
 
-    if (!photoPath || !path.resolve(photoPath).startsWith(PHOTOS_DIR) || !fs.existsSync(photoPath)) {
+    if (!photoPath) {
       res.status(404).json({ success: false, error: `${label} photo not found` });
       return;
     }
@@ -178,6 +178,7 @@ router.post('/:personId/fetch-photo/:platform', async (req: Request<{ personId: 
   }
 
   const data = await fetchPhotoFromPlatform(personId, platform as any).catch(err => {
+    if (err instanceof InvalidPathError) throw err;
     logger.error('augment', `Error fetching photo from ${platform}: ${err.message}`);
     res.status(500).json({ success: false, error: err.message });
     return null;

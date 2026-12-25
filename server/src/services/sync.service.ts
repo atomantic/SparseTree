@@ -1,5 +1,4 @@
 import fs from 'fs';
-import path from 'path';
 import type {
   Person,
   Database,
@@ -10,7 +9,7 @@ import type {
 } from '@fsf/shared';
 import { browserService } from './browser.service';
 import { providerService } from './provider.service';
-import { DATA_DIR } from '../utils/paths.js';
+import { resolveDatabaseFile } from '../utils/paths.js';
 import { logger } from '../lib/logger.js';
 
 /**
@@ -25,7 +24,7 @@ export const syncService = {
     personId: string
   ): Promise<ProviderComparison> {
     // Load local person data
-    const dbPath = path.join(DATA_DIR, `db-${dbId}.json`);
+    const dbPath = resolveDatabaseFile(dbId);
     if (!fs.existsSync(dbPath)) {
       throw new Error(`Database ${dbId} not found`);
     }
@@ -186,7 +185,7 @@ export const syncService = {
     externalId: string,
     dbId: string
   ): Promise<Person> {
-    const dbPath = path.join(DATA_DIR, `db-${dbId}.json`);
+    const dbPath = resolveDatabaseFile(dbId);
     if (!fs.existsSync(dbPath)) {
       throw new Error(`Database ${dbId} not found`);
     }
@@ -231,7 +230,7 @@ export const syncService = {
     targetProvider: BuiltInProvider
   ): Promise<{ editUrl: string }> {
     // Load local person data
-    const dbPath = path.join(DATA_DIR, `db-${dbId}.json`);
+    const dbPath = resolveDatabaseFile(dbId);
     if (!fs.existsSync(dbPath)) {
       throw new Error(`Database ${dbId} not found`);
     }
@@ -263,7 +262,7 @@ export const syncService = {
     provider: BuiltInProvider,
     direction: 'import' | 'export' | 'both'
   ): AsyncGenerator<SyncProgress, void, undefined> {
-    const dbPath = path.join(DATA_DIR, `db-${dbId}.json`);
+    const dbPath = resolveDatabaseFile(dbId);
     if (!fs.existsSync(dbPath)) {
       throw new Error(`Database ${dbId} not found`);
     }
