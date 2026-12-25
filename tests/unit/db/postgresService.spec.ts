@@ -157,7 +157,7 @@ describe('PostgreSQL query service', () => {
   it('applies and records the baseline once, then retries after a failed initialization', async () => {
     const { client, pool } = createPoolMock();
     client.query.mockRejectedValueOnce(new Error('schema unavailable'));
-    const service = createPostgresService({ pool, schemaSql: 'CREATE TABLE example (id TEXT)' });
+    const service = createPostgresService({ pool, schemaSql: 'CREATE TABLE example (id TEXT)', migrations: [] });
 
     await expect(service.initDb()).rejects.toThrow('schema unavailable');
     await expect(service.initDb()).resolves.toEqual({ applied: ['postgres_schema_baseline'], skipped: [] });
@@ -176,7 +176,7 @@ describe('PostgreSQL query service', () => {
   it('reports the baseline as pending when a database has no migration ledger', async () => {
     const { pool } = createPoolMock();
     pool.query.mockResolvedValueOnce(queryResult([{ exists: false }]));
-    const service = createPostgresService({ pool, schemaSql: 'CREATE TABLE example (id TEXT)' });
+    const service = createPostgresService({ pool, schemaSql: 'CREATE TABLE example (id TEXT)', migrations: [] });
 
     await expect(service.getSchemaMigrationStatus()).resolves.toMatchObject([
       { version: '001', name: 'postgres_schema_baseline', applied: false },

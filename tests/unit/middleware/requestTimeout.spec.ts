@@ -49,6 +49,7 @@ const MOUNTED_ROUTERS = [
   '/api/ancestry-update',
   '/api/map',
   '/api/audit',
+  '/api/verify',
   '/api/deaths',
   '/api',
 ] as const;

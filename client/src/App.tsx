@@ -19,6 +19,7 @@ const SparseTreeMapPage = lazy(() => import('./components/favorites/SparseTreeMa
 const DatabaseFavoritesPage = lazy(() => import('./components/favorites/DatabaseFavoritesPage').then(m => ({ default: m.DatabaseFavoritesPage })));
 const TreeStatsPage = lazy(() => import('./components/stats/TreeStatsPage').then(m => ({ default: m.TreeStatsPage })));
 const IntegrityPage = lazy(() => import('./components/integrity/IntegrityPage').then(m => ({ default: m.IntegrityPage })));
+const VerificationPage = lazy(() => import('./components/verification/VerificationPage').then(m => ({ default: m.VerificationPage })));
 const AuditPage = lazy(() => import('./components/audit/AuditPage').then(m => ({ default: m.AuditPage })));
 const AncestryUpdatePage = lazy(() => import('./components/ancestry-update').then(m => ({ default: m.AncestryUpdatePage })));
 const DeathsPage = lazy(() => import('./components/deaths/DeathsPage').then(m => ({ default: m.DeathsPage })));
@@ -57,6 +58,7 @@ function App() {
         <Route path="db/:dbId/stats" element={<Suspense fallback={<PageLoader />}><TreeStatsPage /></Suspense>} />
         <Route path="db/:dbId/integrity" element={<Suspense fallback={<PageLoader />}><IntegrityPage /></Suspense>} />
         <Route path="db/:dbId/integrity/:tab" element={<Suspense fallback={<PageLoader />}><IntegrityPage /></Suspense>} />
+        <Route path="verify/:dbId" element={<Suspense fallback={<PageLoader />}><VerificationPage /></Suspense>} />
         <Route path="db/:dbId/audit" element={<Suspense fallback={<PageLoader />}><AuditPage /></Suspense>} />
         <Route path="db/:dbId/audit/:tab" element={<Suspense fallback={<PageLoader />}><AuditPage /></Suspense>} />
         <Route path="db/:dbId/ancestry-update" element={<Suspense fallback={<PageLoader />}><AncestryUpdatePage /></Suspense>} />

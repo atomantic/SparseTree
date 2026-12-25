@@ -1031,3 +1031,26 @@ export interface AuditSummary {
   issuesBySeverity: Record<string, number>;
   issuesByStatus: Record<string, number>;
 }
+
+export type VerificationSubject =
+  | { subjectType: 'person'; personId: string; parentId?: never }
+  | { subjectType: 'parent_edge'; personId: string; parentId: string };
+
+export type VerificationDecision = 'confirmed' | 'rejected' | 'needs_research';
+export type VerificationDecisionInput = VerificationSubject & { decision: VerificationDecision; note?: string };
+
+export interface VerificationGeneration {
+  generation: number;
+  decided: number;
+  total: number;
+}
+
+export interface VerificationItem {
+  subject: VerificationSubject;
+  generation: number;
+  cursor: string;
+  person: PersonWithId;
+  parent?: PersonWithId;
+  relatives: Array<{ id: string; name: string; relationship: 'parent' | 'child' | 'spouse' }>;
+  issues: Array<Pick<AuditIssue, 'issueId' | 'personId' | 'severity' | 'description'>>;
+}
