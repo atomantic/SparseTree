@@ -194,117 +194,36 @@ See [Architecture](./architecture.md) for details.
 
 ---
 
-## Phase 16: Multi-Platform Sync 📋
+## Phase 16: Multi-Platform Sync ✅
 
-### Provider Cache Structure
+- Provider cache under `data/provider-cache/{provider}/{externalId}.json`
+- Side-by-side comparison with per-field "use this value" selection on the person page
+- Upload of selected fields and photos to FamilySearch, with photo uploads to Ancestry
+- Parent discovery that links provider IDs using name matching
+- Indexer page with live progress and stop control
 
-```
-data/
-├── cache/
-│   ├── familysearch/
-│   │   └── {fsPersonId}.json
-│   ├── ancestry/
-│   │   └── {ancestryPersonId}.json
-│   └── wikitree/
-│       └── {wikitreeId}.json
-└── sparsetree.db
-```
-
-### Planned Features
-
-1. **Download/Sync UI** (`/download` or `/sync`)
-   - Provider connection panel
-   - Download configuration (depth, direction, providers)
-   - Real-time progress tracking via SSE
-   - Pause/resume/cancel
-
-2. **Bidirectional Sync**
-   - Pull: Provider → SQLite
-   - Push: SQLite → Provider (via Playwright)
-   - Conflict resolution UI
-
-3. **Cross-Platform ID Linking**
-   - Script to trace ancestry on other platforms
-   - Matching heuristics (name, dates, places)
-   - Confidence scoring
-
-4. **Sample Data**
-   - Ship with John le Strange (9CNK-KN3) sample
-   - Pre-built SQLite database
-   - Import script for onboarding
+WikiTree and 23andMe are download-only.
 
 ---
 
-## Phase 17: Real-Time Event System 📋
+## Phase 17: Real-Time Event System (not pursued)
 
-Replace SSE endpoints with Socket.IO for proper bidirectional communication.
+This phase planned to replace SSE with Socket.IO. Socket.IO was added and later removed in favor of synchronous API calls and the existing SSE streams, which support cancellation when the client disconnects.
 
-### Goals
+---
 
-- Centralized event hub for all async operations
-- Bidirectional communication (e.g., cancel operations)
-- Reconnection handling
-- Event namespacing by feature
+## Phase 18: Tree Auditor ✅
 
-### Implementation Plan
-
-1. **Server Setup**
-   ```bash
-   npm install socket.io -w server
-   ```
-
-   ```typescript
-   // server/src/socket.ts
-   import { Server } from 'socket.io';
-
-   export const io = new Server(server, {
-     cors: { origin: ['http://localhost:6373'] }
-   });
-
-   io.on('connection', (socket) => {
-     // Join rooms by feature
-     socket.on('subscribe:database', (dbId) => {
-       socket.join(`db:${dbId}`);
-     });
-   });
-   ```
-
-2. **Client Setup**
-   ```bash
-   npm install socket.io-client -w client
-   ```
-
-   ```typescript
-   // client/src/services/socket.ts
-   import { io } from 'socket.io-client';
-
-   export const socket = io('http://localhost:6374');
-   ```
-
-3. **Event Categories**
-   - `database:refresh:progress` - Refresh progress
-   - `database:refresh:complete` - Refresh done
-   - `indexer:progress` - Indexing progress
-   - `sync:progress` - Sync progress
-   - `browser:status` - Browser connection changes
-   - `provider:session` - Login status changes
-
-4. **Migration Path**
-   - Keep SSE endpoints for backwards compatibility
-   - Add Socket.IO alongside
-   - Migrate client code gradually
-   - Remove SSE endpoints in future version
-
-### Benefits
-
-- Cancel long-running operations
-- Multi-tab coordination
-- Server-initiated updates
-- Reduced HTTP overhead
+- Breadth-first walk with pause, resume and cancel, persisted in PostgreSQL
+- Checks for impossible dates, parent age conflicts, placeholder names, missing gender, orphaned edges, unlinked providers, and date or place mismatches
+- Accept, reject and undo with a change log
+- Audit dashboard with filters and a tree overlay
 
 ---
 
 ## Future Work
+
+Scheduled work is tracked in [GitHub Issues](https://github.com/atomantic/SparseTree/issues). The ideas below are not scheduled.
 
 - Add more provider scrapers (FindAGrave, Heritage, Geni)
 - Improve 23AndMe scraper (canvas-based UI)
