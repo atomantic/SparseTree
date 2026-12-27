@@ -198,7 +198,7 @@ See [Architecture](./architecture.md) for details.
 
 - Provider cache under `data/provider-cache/{provider}/{externalId}.json`
 - Side-by-side comparison with per-field "use this value" selection on the person page
-- Upload of names, dates, places and photos to FamilySearch and Ancestry via browser automation
+- Upload of selected fields and photos to FamilySearch, with photo uploads to Ancestry
 - Parent discovery that links provider IDs using name matching
 - Indexer page with live progress and stop control
 
