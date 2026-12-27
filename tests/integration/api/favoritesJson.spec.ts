@@ -35,10 +35,17 @@ describe('JSON favorites API', () => {
     rmSync(DATA_DIR, { recursive: true, force: true });
   });
 
-  it.each(['post', 'delete'] as const)('rejects an encoded separator in a person ID on %s', async method => {
+  it.each([
+    ['post', 'family/person'],
+    ['delete', 'family/person'],
+    ['post', '../../unrelated'],
+    ['delete', '../../unrelated'],
+  ] as const)('rejects %s with an encoded invalid person ID %s', async (method, personId) => {
     const favoritesDir = path.join(DATA_DIR, 'favorites');
     const previousEntries = readdirSync(favoritesDir, { recursive: true }).sort();
-    const url = `/api/favorites/db/test-db/${encodeURIComponent('family/person')}`;
+    // The traversal ID would resolve to the unrelated sentinel outside favorites
+    // if the service did not validate the decoded path parameter.
+    const url = `/api/favorites/db/test-db/${encodeURIComponent(personId)}`;
     const call = request(app)[method](url);
     const response = await (method === 'post' ? call.send({ whyInteresting: 'Test favorite' }) : call)
       .expect(400);
