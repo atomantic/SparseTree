@@ -416,7 +416,7 @@ function ParentsTab({
           <button
             onClick={onStartDiscovery}
             disabled={gaps.length === 0}
-            className="flex items-center gap-2 px-3 py-2 min-h-[40px] rounded-lg bg-app-accent text-white text-sm hover:bg-app-accent/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex items-center gap-2 px-3 py-2 min-h-[40px] rounded-lg bg-app-accent text-white text-sm hover:bg-app-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Play size={14} />
             Discover All ({gaps.length})

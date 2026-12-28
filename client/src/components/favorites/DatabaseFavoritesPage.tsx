@@ -127,7 +127,7 @@ export function DatabaseFavoritesPage() {
           {total > 0 && (
             <Link
               to={`/favorites/sparse-tree/${dbId}`}
-              className="px-3 py-2 min-h-[40px] bg-app-accent text-app-text rounded hover:bg-app-accent/80 text-sm flex items-center gap-1"
+              className="px-3 py-2 min-h-[40px] bg-app-accent text-white rounded hover:bg-app-accent-hover text-sm flex items-center gap-1"
             >
               <Network size={14} />
               Sparse Tree

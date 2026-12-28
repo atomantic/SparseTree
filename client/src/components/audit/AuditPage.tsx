@@ -367,7 +367,7 @@ export function AuditPage() {
           {!isRunning && activeRun?.status !== 'paused' && (
             <button
               onClick={startAudit}
-              className="px-3 py-2 min-h-[40px] rounded-lg bg-app-accent text-white hover:bg-app-accent/90 transition-colors text-sm flex items-center gap-1"
+              className="px-3 py-2 min-h-[40px] rounded-lg bg-app-accent text-white hover:bg-app-accent-hover transition-colors text-sm flex items-center gap-1"
             >
               <Play size={14} /> Start Audit
             </button>
@@ -376,7 +376,7 @@ export function AuditPage() {
             <>
               <button
                 onClick={resumeAudit}
-                className="px-3 py-2 min-h-[40px] rounded-lg bg-app-accent text-white hover:bg-app-accent/90 transition-colors text-sm flex items-center gap-1"
+                className="px-3 py-2 min-h-[40px] rounded-lg bg-app-accent text-white hover:bg-app-accent-hover transition-colors text-sm flex items-center gap-1"
               >
                 <Play size={14} /> Resume
               </button>

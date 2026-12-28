@@ -193,7 +193,7 @@ export function GedcomPage() {
               type="file"
               accept=".ged,.gedcom"
               onChange={handleFileSelect}
-              className="w-full text-sm text-app-text-muted file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:text-sm file:font-semibold file:bg-app-accent file:text-app-text hover:file:bg-app-accent/80 cursor-pointer"
+              className="w-full text-sm text-app-text-muted file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:text-sm file:font-semibold file:bg-app-accent file:text-white hover:file:bg-app-accent-hover cursor-pointer"
             />
           </div>
 
@@ -286,7 +286,7 @@ export function GedcomPage() {
           <button
             onClick={handleImport}
             disabled={importing || !validation?.valid || !importName.trim()}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2 min-h-[40px] bg-app-accent text-app-text rounded hover:bg-app-accent/80 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full flex items-center justify-center gap-2 px-4 py-2 min-h-[40px] bg-app-accent text-white rounded hover:bg-app-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {importing ? (
               <>
@@ -366,7 +366,7 @@ export function GedcomPage() {
           <button
             onClick={handleExport}
             disabled={exporting || !selectedDbForExport}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2 min-h-[40px] bg-app-accent text-app-text rounded hover:bg-app-accent/80 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full flex items-center justify-center gap-2 px-4 py-2 min-h-[40px] bg-app-accent text-white rounded hover:bg-app-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {exporting ? (
               <>
