@@ -67,7 +67,7 @@ export function Sidebar() {
   const navLinkClasses = (path: string, indent = false) => `
     flex items-center gap-3 py-2 min-h-[44px] rounded-lg transition-colors
     ${isActive(path)
-      ? 'bg-app-accent text-app-text'
+      ? 'bg-app-accent text-white'
       : 'text-app-text-muted hover:bg-app-hover hover:text-app-text'
     }
     ${isCollapsed ? 'justify-center px-2' : 'px-3'}

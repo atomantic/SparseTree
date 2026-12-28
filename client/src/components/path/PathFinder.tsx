@@ -72,7 +72,7 @@ export function PathFinder() {
           <button
             onClick={handleFindPath}
             disabled={loading || !source || !target}
-            className="px-4 py-2 min-h-[40px] bg-app-accent text-app-text rounded-md hover:bg-app-accent-hover disabled:opacity-50"
+            className="px-4 py-2 min-h-[40px] bg-app-accent text-white rounded-md hover:bg-app-accent-hover disabled:opacity-50"
           >
             {loading ? 'Finding...' : 'Find Path'}
           </button>

@@ -72,6 +72,7 @@
 
 ## Fixed
 
+- **[issue-329] Higher-contrast text in both themes** — Dates, places, status labels, placeholders, and primary button labels are easier to read.
 - Provider badges and comparison labels now use consistent colors across the app, with higher-contrast text in the light theme.
 - The tree auditor now checks mismatched provider names, missing local parents, and likely duplicates that share a close relative. Stale provider records are listed in the Integrity page.
 

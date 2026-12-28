@@ -421,7 +421,7 @@ export function GenealogyProvidersPage() {
                   <button
                     onClick={() => handleOpenLogin(provider)}
                     disabled={isOpeningLoginThis || !browserStatus?.connected}
-                    className="flex items-center gap-2 px-4 py-2 min-h-[40px] bg-app-accent text-app-text rounded-lg hover:bg-app-accent/80 transition-colors disabled:opacity-50"
+                    className="flex items-center gap-2 px-4 py-2 min-h-[40px] bg-app-accent text-white rounded-lg hover:bg-app-accent-hover transition-colors disabled:opacity-50"
                   >
                     {isOpeningLoginThis ? (
                       <Loader2 size={16} className="animate-spin" />

@@ -340,7 +340,7 @@ export function RelationshipModal({ open, dbId, personId, initialType, onClose, 
                 <button
                   type="submit"
                   disabled={linking || !newName.trim()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded bg-app-accent/20 text-app-accent hover:opacity-80 disabled:opacity-50 transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded bg-app-accent/20 text-app-accent hover:bg-app-accent/30 disabled:opacity-50 transition-colors"
                 >
                   {linkingId === 'new' ? (
                     <><Loader2 size={14} className="animate-spin" /> Creating...</>

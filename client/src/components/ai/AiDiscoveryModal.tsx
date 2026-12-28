@@ -259,7 +259,7 @@ export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModal
 
               <button
                 onClick={startDiscovery}
-                className="w-full py-3 bg-app-accent text-app-text rounded-lg hover:bg-app-accent/80 transition-colors flex items-center justify-center gap-2"
+                className="w-full py-3 bg-app-accent text-white rounded-lg hover:bg-app-accent-hover transition-colors flex items-center justify-center gap-2"
               >
                 <Sparkles size={18} />
                 Start Discovery
@@ -478,7 +478,7 @@ export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModal
               <button
                 onClick={applySelected}
                 disabled={selectedCandidates.size === 0 || applying}
-                className="px-4 py-2 bg-app-accent text-app-text rounded hover:bg-app-accent/80 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                className="px-4 py-2 bg-app-accent text-white rounded hover:bg-app-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
               >
                 {applying ? (
                   <>
