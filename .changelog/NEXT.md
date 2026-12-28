@@ -106,6 +106,8 @@
 
 - **[issue-318] Purge works again and can erase a person** — `scripts/purge.ts` no longer crashes on nested data folders or deletes your augmentation data by default, and the new `--erase` option removes a person from PostgreSQL, data files and unshared photos.
 
+- **[issue-328] Person editing** — Edit and photo actions now appear on keyboard focus and stay visible on touchscreens.
+
 ## Security
 
 - **[issue-311] Genealogy text cannot run commands** — AI discovery and AI runs now pass prompts and provider arguments to command-line providers as literal text, so record contents are never executed by the shell and discovery works with those providers. Command-line providers are refused on Windows.

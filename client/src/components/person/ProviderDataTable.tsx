@@ -98,7 +98,7 @@ function PhotoThumbnail({
         <button
           onClick={handleClick}
           disabled={loading}
-          className="absolute inset-0 flex items-center justify-center bg-black/50 rounded opacity-0 group-hover:opacity-100 transition-opacity"
+          className="absolute inset-0 flex items-center justify-center bg-black/50 rounded opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 transition-opacity"
           title={buttonTitle}
         >
           {loading ? (
