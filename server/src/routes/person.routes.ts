@@ -483,6 +483,7 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
       });
     }
 
+    await databaseService.assertWritable();
     const canonical = await resolveCanonicalOrFail(personId, res);
     if (!canonical) return;
 
@@ -505,10 +506,6 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
     const ext = sourcePath.endsWith('.png') ? 'png' : 'jpg';
     const destPath = resolveInside(PHOTOS_DIR, `${canonical}.${ext}`);
 
-    // Copy the provider photo to the primary location
-    fs.copyFileSync(sourcePath, destPath);
-    logger.done('use-photo', `Set ${provider} photo as primary for ${canonical}`);
-
     // Update augmentation to mark this provider's photo as primary
     const aug = await augmentationService.getAugmentation(canonical);
     if (aug) {
@@ -516,6 +513,9 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
         current.photos.forEach(photo => { photo.isPrimary = photo.source === provider; });
       });
     }
+
+    fs.copyFileSync(sourcePath, destPath);
+    logger.done('use-photo', `Set ${provider} photo as primary for ${canonical}`);
 
     res.json({
       success: true,

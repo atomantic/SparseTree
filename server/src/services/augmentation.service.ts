@@ -1,4 +1,4 @@
-import { databaseService } from './database.service.js';
+import { assertWritable, databaseService } from './database.service.js';
 import fs from 'fs';
 import type { PersonAugmentation, PlatformType, PersonPhoto, PersonDescription, PlatformReference } from '@fsf/shared';
 import { idMappingService } from './id-mapping.service.js';
@@ -109,8 +109,10 @@ export function createAugmentationService(
   directory = AUGMENT_DIR,
   isEnabled: () => Promise<boolean> = () => databaseService.isPostgresEnabled(),
 ) {
-  const resolveCanonical = async (personId: string): Promise<string | null> => {
-    if (!await isEnabled()) return null;
+  const checkWritable = store === postgresService
+    ? () => databaseService.assertWritable()
+    : () => assertWritable(store, isEnabled);
+  const resolvePostgresCanonical = async (personId: string): Promise<string | null> => {
     await store.initDb();
     const row = await store.queryOne<{ person_id: string }>(
       `SELECT person_id FROM person WHERE person_id = @personId
@@ -118,6 +120,8 @@ export function createAugmentationService(
          WHERE source = 'familysearch' AND external_id = @personId LIMIT 1`, { personId });
     return row?.person_id ?? null;
   };
+  const resolveCanonical = async (personId: string) =>
+    await isEnabled() ? resolvePostgresCanonical(personId) : null;
   const saveFile = (data: PersonAugmentation): void => {
     fs.mkdirSync(directory, { recursive: true });
     fs.writeFileSync(resolveInside(directory, `${sanitizePersonId(data.id)}.json`), JSON.stringify(data, null, 2));
@@ -126,6 +130,7 @@ export function createAugmentationService(
     id, platforms: [], photos: [], descriptions: [], updatedAt: new Date().toISOString(),
   });
   return {
+    assertWritable: checkWritable,
     async getAugmentation(personId: string): Promise<PersonAugmentation | null> {
       const canonical = await resolveCanonical(personId);
       if (canonical) {
@@ -194,7 +199,8 @@ export function createAugmentationService(
 
     async saveAugmentation(data: PersonAugmentation): Promise<void> {
       sanitizePersonId(data.id);
-      const canonical = await resolveCanonical(data.id);
+      const enabled = await checkWritable();
+      const canonical = enabled ? await resolvePostgresCanonical(data.id) : null;
       if (canonical) {
         await store.transaction(async tx => {
           await tx.run('SELECT person_id FROM person WHERE person_id = @canonical FOR NO KEY UPDATE', { canonical });
@@ -209,9 +215,10 @@ export function createAugmentationService(
 
     /** Serialize read-modify-write updates across aliases, requests and processes. */
     async updateAugmentation(personId: string, update: (data: PersonAugmentation) => void): Promise<PersonAugmentation> {
-      const canonical = await resolveCanonical(personId);
+      const enabled = await checkWritable();
+      const canonical = enabled ? await resolvePostgresCanonical(personId) : null;
       if (!canonical) {
-        const data = await this.getOrCreate(personId);
+        const data = await this.getFileAugmentation(personId) ?? empty(personId);
         update(data);
         data.updatedAt = new Date().toISOString();
         saveFile(data);

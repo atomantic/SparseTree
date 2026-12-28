@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import { PostgresWriteUnavailableError } from '../services/database.service.js';
 import { logger } from '../lib/logger.js';
 import { InvalidPathError } from '../utils/paths.js';
 
@@ -10,6 +11,11 @@ export const errorHandler = (
 ) => {
   if (err instanceof InvalidPathError) {
     res.status(400).json({ success: false, error: err.message });
+    return;
+  }
+
+  if (err instanceof PostgresWriteUnavailableError) {
+    res.status(503).json({ success: false, error: err.message });
     return;
   }
 

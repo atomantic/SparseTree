@@ -99,6 +99,7 @@ describe('core database JSON fallback', () => {
       connectionString: `postgresql://test@localhost/postgres?host=${encodeURIComponent(path.join(directory, 'no-socket'))}`,
     });
     service = createDatabaseService(store, json, createPostgresDatabase(store));
+    await expect(service.assertWritable()).rejects.toThrow('PostgreSQL is not available, so nothing was saved');
     const response = await request(app()).get('/api/databases').expect(200);
     expect(response.body.data[0].id).toBe('ROOT-001');
     await store.closeDb();

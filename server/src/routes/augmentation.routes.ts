@@ -15,7 +15,6 @@ import {
 import { getProviderMappings, addProviderMapping, removeProviderMapping } from '../services/provider-mapping.service.js';
 import { logger } from '../lib/logger.js';
 import { sanitizePersonId, isValidUrl } from '../utils/validation.js';
-import { InvalidPathError } from '../utils/paths.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
 const router = Router();
@@ -86,15 +85,9 @@ function linkPlatform(
       return;
     }
 
-    const data = await linkFn(personId, url).catch(err => {
-      logger.error('augment', `Error linking ${label}: ${err.message}`);
-      res.status(500).json({ success: false, error: err.message });
-      return null;
-    });
-
-    if (data) {
-      res.json({ success: true, data });
-    }
+    await augmentationService.assertWritable();
+    const data = await linkFn(personId, url);
+    res.json({ success: true, data });
   });
 }
 
@@ -177,16 +170,8 @@ router.post('/:personId/fetch-photo/:platform', async (req: Request<{ personId: 
     return;
   }
 
-  const data = await fetchPhotoFromPlatform(personId, platform as any).catch(err => {
-    if (err instanceof InvalidPathError) throw err;
-    logger.error('augment', `Error fetching photo from ${platform}: ${err.message}`);
-    res.status(500).json({ success: false, error: err.message });
-    return null;
-  });
-
-  if (data) {
-    res.json({ success: true, data });
-  }
+  const data = await fetchPhotoFromPlatform(personId, platform as PlatformType);
+  res.json({ success: true, data });
 });
 
 // Get all provider mappings for a person

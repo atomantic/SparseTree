@@ -61,7 +61,9 @@ they can be read only by the explicit legacy metadata importer below.
 
 PostgreSQL is optional for read-only browsing. Without `DATABASE_URL`, or when a
 configured server is unavailable, the API starts with JSON-backed read-only views.
-Writes that need PostgreSQL return an error rather than being replayed against JSON.
+Writes that need PostgreSQL return an error. Favorites and saved person details
+can be edited in JSON when `DATABASE_URL` is unset. When PostgreSQL is configured
+and unavailable, these edits return HTTP 503 and leave the JSON records intact.
 The application listener keeps its localhost/private-network default; configuring a
 database does not change the listener or expose host controls.
 
