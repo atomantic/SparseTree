@@ -61,7 +61,7 @@ for (const { provider, triggerTitle, comparisonPath, photoSelected } of [
     });
 
     await page.goto(`/person/${dbId}/${personId}`);
-    const trigger = page.getByTitle(triggerTitle, { exact: true });
+    const trigger = page.getByTitle(triggerTitle, { exact: true }).filter({ visible: true });
     const dialog = page.getByRole('dialog', { name: `Upload to ${provider}` });
     const close = dialog.getByRole('button', { name: 'Close', exact: true });
     const initialUpload = dialog.getByRole('button', { name: `Upload (${photoSelected ? 3 : 2})`, exact: true });
