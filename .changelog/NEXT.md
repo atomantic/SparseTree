@@ -106,6 +106,8 @@
 
 ## Security
 
+- **[issue-312] Other websites can no longer use the local API** — Without an API token, requests with a non-loopback `Host`, a foreign or `null` `Origin`, or a cross-site browser fetch are refused with HTTP 403, blocking DNS rebinding and cross-site requests. The local web UI, `curl` and scripts keep working.
+
 - **[issue-284] Data file path containment** — Favorites, database, photo, and provider-cache operations keep IDs within their intended data directories. The API returns HTTP 400 for invalid file identifiers.
 
 - Updated workspace dependencies (`@types/react`, `lucide-react`, `tsx`, `vite`) and added a scoped `pm2` `semver` override (`^7.8.6`) to resolve GHSA-rfgr-cjwv-66j6 (CVE-2026-137201), bringing `npm audit` to zero vulnerabilities.
