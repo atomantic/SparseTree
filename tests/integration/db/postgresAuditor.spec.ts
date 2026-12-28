@@ -4,6 +4,7 @@ import { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuditProgress, ProviderCache } from '@fsf/shared';
 import { createPostgresService } from '../../../server/src/db/postgres.service.js';
+import { createAuditPersistence } from '../../../server/src/services/audit-persistence.js';
 import { createAuditorService } from '../../../server/src/services/auditor-agent.service.js';
 import { createAuditorRouter } from '../../../server/src/routes/auditor.routes.js';
 import { getCachedProviderData } from '../../../server/src/utils/providerCache.js';
@@ -286,6 +287,38 @@ describePostgres('PostgreSQL auditor persistence and lifecycle', () => {
     expect(events[0]).toMatchObject({ type: 'started', personsChecked: 1 });
     expect(events.at(-1)).toMatchObject({ type: 'completed', personsChecked: 4 });
     expect(await store.queryOne('SELECT owner_token FROM audit_run WHERE run_id = @runId', { runId })).toEqual({ owner_token: null });
+  });
+
+  it.each(['paused', 'cancelled'] as const)('recovers an interrupted audit as %s at startup', async status => {
+    const generator = walk('db', { batchSize: 1 });
+    const { runId } = (await generator.next()).value!;
+    await generator.next();
+
+    const before = await auditor.getRun(runId);
+    const { recoverAtStartup } = createAuditPersistence(store);
+    await recoverAtStartup();
+    expect(await auditor.getRun(runId)).toEqual(before);
+
+    if (status === 'cancelled') await auditor.cancelAudit(runId);
+    await generator.return(undefined);
+    // Simulate the durable row left by a crash after the session lock is gone.
+    await store.run(`UPDATE audit_run SET status = 'running', owner_token = 'dead-process',
+      control_request = @request, paused_at = NULL, completed_at = NULL WHERE run_id = @runId`,
+    { runId, request: status === 'cancelled' ? status : null });
+
+    await recoverAtStartup();
+    expect(await auditor.getRun(runId)).toMatchObject({
+      status, cursor: before?.cursor, personsChecked: 1,
+      completedAt: status === 'cancelled' ? expect.any(String) : null,
+    });
+    expect(await store.queryOne('SELECT owner_token, control_request FROM audit_run WHERE run_id = @runId', { runId }))
+      .toEqual({ owner_token: null, control_request: null });
+
+    if (status === 'paused') {
+      const events = await drain(walk('db', undefined, runId));
+      expect(events[0]).toMatchObject({ runId, type: 'started', personsChecked: 1 });
+      expect(events.at(-1)).toMatchObject({ runId, type: 'completed', personsChecked: 4 });
+    }
   });
 
   it('serializes accept/reject, preserves live fix counters, and undoes one applied change', async () => {

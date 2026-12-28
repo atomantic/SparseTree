@@ -69,15 +69,32 @@ export function createAuditPersistence(store: AuditStore) {
     'SELECT * FROM audit_run WHERE db_id = @dbId ORDER BY started_at DESC', { dbId: await dbKey(dbId) },
   )).map(rowToRun);
 
+  // Call only while holding the schema's audit worker lock.
+  const recoverInterruptedRuns = (query: Pick<AuditQuery, 'run'>) => query.run(
+    `UPDATE audit_run SET status = COALESCE(control_request, 'paused'),
+      paused_at = CURRENT_TIMESTAMP,
+      completed_at = CASE WHEN control_request = 'cancelled' THEN CURRENT_TIMESTAMP ELSE completed_at END,
+      owner_token = NULL, control_request = NULL WHERE status = 'running'`,
+  );
+
+  const recoverAtStartup = async () => {
+    const releaseWorker = await acquireWorker().catch(error => {
+      if (error instanceof AuditStartError && error.status === 409) return undefined;
+      throw error;
+    });
+    if (!releaseWorker) return;
+
+    try {
+      await recoverInterruptedRuns(store);
+    } finally {
+      await releaseWorker();
+    }
+  };
+
   const claimRun = async (dbId: string, config: AuditRunConfig, owner: string, resumeRunId?: string) => {
     const internalDbId = await dbKey(dbId);
     return store.transaction(async tx => {
-      // acquireWorker proved that no live worker owns this schema. Recover an
-      // interrupted process at its last complete checkpoint before claiming.
-      await tx.run(`UPDATE audit_run SET status = COALESCE(control_request, 'paused'),
-        paused_at = CURRENT_TIMESTAMP,
-        completed_at = CASE WHEN control_request = 'cancelled' THEN CURRENT_TIMESTAMP ELSE completed_at END,
-        owner_token = NULL, control_request = NULL WHERE status = 'running'`);
+      await recoverInterruptedRuns(tx);
       if (resumeRunId) {
         const row = await tx.queryOne<RunRow>(
           `UPDATE audit_run SET status = 'running', owner_token = @owner, control_request = NULL,
@@ -215,5 +232,5 @@ export function createAuditPersistence(store: AuditStore) {
     };
   };
 
-  return { acquireWorker, dbKey, getRun, getRunsByDb, claimRun, checkpoint, pauseAudit, cancelAudit, releaseRun, getIssues, getIssue, getRunSummary, getIssueOverlay };
+  return { acquireWorker, recoverAtStartup, dbKey, getRun, getRunsByDb, claimRun, checkpoint, pauseAudit, cancelAudit, releaseRun, getIssues, getIssue, getRunSummary, getIssueOverlay };
 }
