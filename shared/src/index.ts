@@ -912,8 +912,8 @@ export interface GeocodeProgress {
 export interface AncestryUpdateStatus {
   running: boolean;
   operationId: string | null;
-  dbId?: string;
-  progress?: AncestryUpdateProgress;
+  dbId: string | undefined;
+  progress: AncestryUpdateProgress | null;
 }
 
 // ============================================================================

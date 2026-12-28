@@ -5,7 +5,7 @@
  * Processes free hints, ensures records exist, and downloads provider data.
  */
 
-import type { AncestryUpdateProgress } from '@fsf/shared';
+import type { AncestryUpdateProgress, AncestryUpdateStatus } from '@fsf/shared';
 import { postgresService } from '../db/postgres.service.js';
 import { idMappingService } from './id-mapping.service.js';
 import { augmentationService } from './augmentation.service.js';
@@ -511,10 +511,11 @@ async function* runAncestryUpdate(
 /**
  * Get current progress status.
  */
-function getStatus(): { running: boolean; operationId: string | null; progress: AncestryUpdateProgress | null } {
+function getStatus(): AncestryUpdateStatus {
   return {
     running: tracker.isRunning(),
     operationId: tracker.getActiveId(),
+    dbId: activeProgress?.dbId,
     progress: activeProgress,
   };
 }
