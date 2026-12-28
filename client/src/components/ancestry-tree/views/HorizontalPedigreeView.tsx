@@ -41,17 +41,19 @@ export function HorizontalPedigreeView({
     if (!container || !content || !zoomRef.current) return;
 
     const containerRect = container.getBoundingClientRect();
-    const contentRect = content.getBoundingClientRect();
+    // Use layout dimensions: the bounding rect includes the current zoom.
+    const contentWidth = content.offsetWidth;
+    const contentHeight = content.offsetHeight;
 
     // Calculate scale to fit (with some padding)
-    const scaleX = (containerRect.width - 80) / contentRect.width;
-    const scaleY = (containerRect.height - 80) / contentRect.height;
+    const scaleX = (containerRect.width - 80) / contentWidth;
+    const scaleY = (containerRect.height - 80) / contentHeight;
     const scale = Math.min(scaleX, scaleY, 1);
     const finalScale = Math.max(0.3, Math.min(scale, 0.9));
 
     // Center the content
-    const scaledWidth = contentRect.width * finalScale;
-    const scaledHeight = contentRect.height * finalScale;
+    const scaledWidth = contentWidth * finalScale;
+    const scaledHeight = contentHeight * finalScale;
     const x = (containerRect.width - scaledWidth) / 2;
     const y = (containerRect.height - scaledHeight) / 2;
 

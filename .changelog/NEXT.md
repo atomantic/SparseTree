@@ -72,6 +72,7 @@
 
 ## Fixed
 
+- **[issue-362] Horizontal pedigree reset** — Reset view uses the unscaled tree dimensions so repeated resets and resets after manual zoom return to the same centered view.
 - Provider badges and comparison labels now use consistent colors across the app, with higher-contrast text in the light theme.
 - The tree auditor now checks mismatched provider names, missing local parents, and likely duplicates that share a close relative. Stale provider records are listed in the Integrity page.
 
