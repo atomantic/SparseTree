@@ -81,6 +81,8 @@
 - **[issue-331] Mobile menu keyboard navigation** — The closed drawer is skipped when tabbing. Opening it focuses Close menu, and closing it with Escape or Close menu returns focus to Open menu.
 
 - **[issue-329] Higher-contrast text in both themes** — Dates, places, status labels, placeholders, and primary button labels are easier to read.
+- **[issue-334] Keyboard focus stays in the ancestry tree** — Vertical ancestor toggles retain focus when showing or hiding a branch. Horizontal ancestor loading keeps focus on the same person, and zooming preserves focus in both views.
+
 - Provider badges and comparison labels now use consistent colors across the app, with higher-contrast text in the light theme.
 - The tree auditor now checks mismatched provider names, missing local parents, and likely duplicates that share a close relative. Stale provider records are listed in the Integrity page.
 
