@@ -1,5 +1,7 @@
 # Unreleased Changes
 
+- **[issue-417] Show newly loaded ancestors in Columns view** — Expanding a branch reveals new generations and updates the loaded depth. The visible-generation controls can hide and restore columns.
+
 - **[issue-427] Search pagination keeps submitted filters** — Next and Previous keep browsing the same results while you edit the fields. Search and Enter apply the edits from page 1.
 
 - **[issue-421] Missing trees show an error** — Opening a missing tree offers a way back to the dashboard, and opening another tree starts a fresh load.
