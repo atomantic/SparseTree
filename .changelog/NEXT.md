@@ -106,6 +106,8 @@
 
 ## Security
 
+- **[issue-311] Genealogy text cannot run commands** — AI discovery and AI runs now pass prompts and provider arguments to command-line providers as literal text, so record contents are never executed by the shell and discovery works with those providers. Command-line providers are refused on Windows.
+
 - **[issue-284] Data file path containment** — Favorites, database, photo, and provider-cache operations keep IDs within their intended data directories. The API returns HTTP 400 for invalid file identifiers.
 
 - Updated workspace dependencies (`@types/react`, `lucide-react`, `tsx`, `vite`) and added a scoped `pm2` `semver` override (`^7.8.6`) to resolve GHSA-rfgr-cjwv-66j6 (CVE-2026-137201), bringing `npm audit` to zero vulnerabilities.
