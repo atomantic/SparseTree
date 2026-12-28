@@ -82,6 +82,7 @@
 
 - **[issue-329] Higher-contrast text in both themes** — Dates, places, status labels, placeholders, and primary button labels are easier to read.
 - **[issue-334] Keyboard focus stays in the ancestry tree** — Vertical ancestor toggles retain focus when showing or hiding a branch. Horizontal ancestor loading keeps focus on the same person, and zooming preserves focus in both views.
+- **[issue-344] New roots include their ancestors** — Making a person a root now populates search, person lists, and statistics for the new tree. Calculate generations repairs older trees with missing memberships.
 
 - Provider badges and comparison labels now use consistent colors across the app, with higher-contrast text in the light theme.
 - The tree auditor now checks mismatched provider names, missing local parents, and likely duplicates that share a close relative. Stale provider records are listed in the Integrity page.
