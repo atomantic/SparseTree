@@ -85,7 +85,13 @@ export function PathFinder() {
         </div>
       )}
 
-      {result && (
+      {result && result.path.length === 0 && (
+        <p role="status" className="bg-app-card rounded-lg border border-app-border p-3 sm:p-4 text-app-text">
+          No connection found between these two people.
+        </p>
+      )}
+
+      {result && result.path.length > 0 && (
         <div className="bg-app-card rounded-lg border border-app-border p-3 sm:p-4">
           <h2 className="text-base sm:text-lg font-semibold mb-3 sm:mb-4 text-app-text">
             Path Found: {result.length} generations ({result.method} path)
