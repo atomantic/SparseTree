@@ -148,7 +148,7 @@ async function* discoverAllMissingLinks(
 
       if (result.error && result.discovered.length === 0) {
         errors++;
-        logger.error('bulk-discover', `Error discovering parents for ${childName}: ${result.error}`);
+        logger.error('bulk-discover', `Error discovering parents for ${childId}`);
       } else {
         discovered += result.discovered.length;
         skipped += result.skipped.length;

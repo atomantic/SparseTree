@@ -785,7 +785,7 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
       { source: provider, reason: `Applied from ${provider}` }
     );
 
-    logger.done('use-field', `Applied ${fieldName}=${value} from ${provider} for ${canonical}`);
+    logger.done('use-field', `Applied ${fieldName} from ${provider} for ${canonical}`);
 
     res.json({
       success: true,
@@ -963,7 +963,7 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
     }
 
     if (createdNew) {
-      logger.done('link-relationship', `Created person stub: ${trimmedNewPersonName} (${resolvedTargetId})`);
+      logger.done('link-relationship', `Created person stub ${resolvedTargetId}`);
     }
     logger.done('link-relationship', `Linked ${relationshipType}: ${canonical} ↔ ${resolvedTargetId}`);
 

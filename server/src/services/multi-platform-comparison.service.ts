@@ -126,7 +126,6 @@ async function resolveParentName(dbId: string, fsExternalId: string): Promise<st
 
   // 3. Fetch from FamilySearch API (also caches the result)
   const name = await familySearchRefreshService.fetchPersonDisplayName(fsExternalId).catch(() => null);
-  if (name) logger.data('comparison', `Resolved parent name from FS API: ${fsExternalId} → ${name}`);
   return name;
 }
 
@@ -542,7 +541,6 @@ function cacheScrapedParentInfo(
     if (fatherUrl) {
       scrapedData.fatherUrl = fatherUrl;
     }
-    logger.data('compare', `Cached father info: ${scrapedData.fatherName || 'Unknown'} (${scrapedData.fatherExternalId})`);
   }
 
   if (scrapedData.motherExternalId) {
@@ -557,7 +555,6 @@ function cacheScrapedParentInfo(
     if (motherUrl) {
       scrapedData.motherUrl = motherUrl;
     }
-    logger.data('compare', `Cached mother info: ${scrapedData.motherName || 'Unknown'} (${scrapedData.motherExternalId})`);
   }
 }
 
@@ -674,7 +671,7 @@ export const multiPlatformComparisonService = {
     // Scrape from provider - use the linked URL if available
     const scraper = getScraper(provider);
     const personUrl = platformRef.url || `https://www.${provider}.com`;
-    logger.browser('compare', `Scraping ${provider} from URL: ${personUrl}`);
+    logger.browser('compare', `Scraping ${provider} profile for ${canonicalId}`);
     const page = await browserService.createPage();
     let scrapedData: ScrapedPersonData | null = null;
 

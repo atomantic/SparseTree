@@ -577,7 +577,7 @@ export const aiDiscoveryService = {
     const minBirthYear = options?.minBirthYear ?? (excludeBiblical ? 500 : undefined);
     const maxGenerations = options?.maxGenerations;
     const customPrompt = options?.customPrompt;
-    logger.start('ai-discovery', `Quick discovery dbId=${dbId} sample=${sampleSize} excludeBiblical=${excludeBiblical} minBirthYear=${minBirthYear || 'none'} maxGenerations=${maxGenerations || 'none'} prompt=${customPrompt ? `"${customPrompt.slice(0, 50)}..."` : 'none'}`);
+    logger.start('ai-discovery', `Quick discovery dbId=${dbId} sample=${sampleSize} excludeBiblical=${excludeBiblical} minBirthYear=${minBirthYear || 'none'} maxGenerations=${maxGenerations || 'none'} customPrompt=${Boolean(customPrompt)}`);
 
     // Get existing favorites and dismissed to exclude
     const existingFavorites = await favoritesService.getFavoritesInDatabase(dbId);
