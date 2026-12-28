@@ -281,7 +281,7 @@ async function* runAncestryUpdate(
       signal?.throwIfAborted();
       yield activeProgress;
 
-      logger.browser('ancestry-update', `Processing ${person.personName} (gen ${person.generation}, ${i + 1}/${queue.length})`);
+      logger.browser('ancestry-update', `Processing ${person.personId} (gen ${person.generation}, ${i + 1}/${queue.length})`);
 
       // Step 1: Check if person has Ancestry link
       const ancestryLink = await getAncestryLink(person.personId);
@@ -317,7 +317,7 @@ async function* runAncestryUpdate(
       if (ancestryLink && !isTestMode) {
         signal?.throwIfAborted();
         const hintResult = await ancestryHintsService.processPersonHints(person.personId, signal).catch(err => {
-          logger.error('ancestry-update', `Error processing hints for ${person.personName}: ${err.message}`);
+          logger.error('ancestry-update', `Error processing hints for ${person.personId}`);
           return {
             personId: person.personId,
             treeId: ancestryLink.treeId,
@@ -392,8 +392,8 @@ async function* runAncestryUpdate(
           signal?.throwIfAborted();
           const refreshResult = await multiPlatformComparisonService
             .refreshFromProvider(dbId, person.personId, 'ancestry')
-            .catch(err => {
-              logger.error('ancestry-update', `Error downloading data for ${person.personName}: ${err.message}`);
+            .catch(() => {
+              logger.error('ancestry-update', `Error downloading data for ${person.personId}`);
               return null;
             });
 

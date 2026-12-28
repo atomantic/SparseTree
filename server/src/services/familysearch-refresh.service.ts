@@ -156,8 +156,6 @@ export const familySearchRefreshService = {
       };
     }
 
-    logger.data('fs-refresh', `Got: ${person.name || 'unknown'}, birth: ${person.birth?.date || 'n/a'}`);
-
     // Keep the raw JSON cache authoritative for future rebuilds.
     const safeCurrentId = sanitizePersonId(currentFsId);
     const safeOriginalId = sanitizePersonId(fsId);

@@ -14,7 +14,7 @@ import { localOverrideService } from './local-override.service.js';
 import { idMappingService } from './id-mapping.service.js';
 import { familySearchRefreshService } from './familysearch-refresh.service.js';
 import { postgresService } from '../db/postgres.service.js';
-import { logger } from '../lib/logger.js';
+import { logger, urlForLog } from '../lib/logger.js';
 import { DATA_DIR, PHOTOS_DIR, findLocalPhoto, hasLocalPhoto, localPhotoRoute } from '../utils/paths.js';
 
 export function resolveFamilySearchPhoto(canonicalId: string, photosDir = PHOTOS_DIR) {
@@ -435,7 +435,7 @@ export const familySearchUploadService = {
 
     // Navigate to FamilySearch vitals page for editing
     const vitalsUrl = `https://www.familysearch.org/tree/person/vitals/${fsId}`;
-    logger.browser('upload', `Navigating to ${vitalsUrl}`);
+    logger.browser('upload', `Navigating to ${urlForLog(vitalsUrl)}`);
     const page = await browserService.navigateTo(vitalsUrl);
 
     if (!page) {
@@ -445,9 +445,9 @@ export const familySearchUploadService = {
 
     // Wait for page to load and for auth redirect to complete
     // FamilySearch uses client-side JS to check auth and redirect to login
-    logger.browser('upload', `Waiting for domcontentloaded, current URL: ${page.url()}`);
+    logger.browser('upload', `Waiting for domcontentloaded, current URL: ${urlForLog(page.url())}`);
     await page.waitForLoadState('domcontentloaded', { timeout: 10000 }).catch(() => null);
-    logger.browser('upload', `After domcontentloaded, URL: ${page.url()}`);
+    logger.browser('upload', `After domcontentloaded, URL: ${urlForLog(page.url())}`);
 
     // Wait for URL to stabilize - either stays on vitals or redirects to login
     logger.browser('upload', 'Waiting for URL to stabilize (vitals or login)...');
@@ -455,25 +455,25 @@ export const familySearchUploadService = {
       url => url.toString().includes('/vitals/') || url.toString().includes('ident.familysearch.org'),
       { timeout: 10000 }
     ).catch(() => null);
-    logger.browser('upload', `URL stabilized at: ${page.url()}`);
+    logger.browser('upload', `URL stabilized at: ${urlForLog(page.url())}`);
 
     // Handle login if redirected
     const postLoginUrl = await this.handleLoginIfNeeded(page);
     if (postLoginUrl !== null) {
-      logger.browser('upload', `Post-login URL: ${postLoginUrl}`);
+      logger.browser('upload', `Post-login URL: ${urlForLog(postLoginUrl)}`);
       // Only re-navigate if OAuth didn't land us on the vitals page
       if (!postLoginUrl.includes(`/vitals/${fsId}`)) {
-        logger.browser('upload', `Re-navigating to vitals page: ${vitalsUrl}`);
+        logger.browser('upload', `Re-navigating to vitals page: ${urlForLog(vitalsUrl)}`);
         await page.goto(vitalsUrl, { waitUntil: 'domcontentloaded' });
-        logger.browser('upload', `After re-navigation, URL: ${page.url()}`);
+        logger.browser('upload', `After re-navigation, URL: ${urlForLog(page.url())}`);
       }
     }
 
     // Verify we're actually logged in now
     const currentUrl = page.url();
-    logger.browser('upload', `Final URL check: ${currentUrl}`);
+    logger.browser('upload', `Final URL check: ${urlForLog(currentUrl)}`);
     if (currentUrl.includes('ident.familysearch.org') || currentUrl.includes('/signin') || currentUrl.includes('/identity/login')) {
-      logger.error('upload', `Still on login page: ${currentUrl}`);
+      logger.error('upload', `Still on login page: ${urlForLog(currentUrl)}`);
       result.errors.push({ field: '*', error: 'Not logged in to FamilySearch. Please log in via the browser.' });
       return result;
     }
@@ -573,7 +573,7 @@ export const familySearchUploadService = {
    */
   async handleLoginIfNeeded(page: Page): Promise<string | null> {
     const url = page.url();
-    logger.auth('upload', `Checking if login needed, current URL: ${url}`);
+    logger.auth('upload', `Checking if login needed, current URL: ${urlForLog(url)}`);
 
     const isLoginPage = url.includes('ident.familysearch.org') ||
       url.includes('/identity/login') ||
@@ -600,29 +600,29 @@ export const familySearchUploadService = {
 
     logger.auth('upload', '🖱️ Clicking Continue with Google button...');
     await googleButton.click();
-    logger.auth('upload', `After click, URL: ${page.url()}`);
+    logger.auth('upload', `After click, URL: ${urlForLog(page.url())}`);
 
     // Wait for Google OAuth flow to complete and redirect back to FamilySearch
     // Google may auto-login if session is active, or show account picker
     logger.auth('upload', 'Waiting for OAuth redirect back to familysearch.org/tree/ (30s timeout)...');
     await page.waitForURL(url => url.toString().includes('familysearch.org/tree/'), { timeout: 30000 })
       .catch(() => {
-        logger.auth('upload', `OAuth redirect wait timed out, current URL: ${page.url()}`);
+        logger.auth('upload', `OAuth redirect wait timed out, current URL: ${urlForLog(page.url())}`);
       });
 
-    logger.auth('upload', `After OAuth wait, URL: ${page.url()}`);
+    logger.auth('upload', `After OAuth wait, URL: ${urlForLog(page.url())}`);
 
     // Wait for page to be interactive (no fixed delays - callers wait for elements)
     await page.waitForLoadState('domcontentloaded', { timeout: 10000 }).catch(() => null);
-    logger.auth('upload', `After domcontentloaded, URL: ${page.url()}`);
+    logger.auth('upload', `After domcontentloaded, URL: ${urlForLog(page.url())}`);
 
     const finalUrl = page.url();
     if (finalUrl.includes('ident.familysearch.org') || finalUrl.includes('/identity/login')) {
-      logger.error('upload', `❌ Still on login page after OAuth: ${finalUrl}`);
+      logger.error('upload', `❌ Still on login page after OAuth: ${urlForLog(finalUrl)}`);
       return null;
     }
 
-    logger.ok('upload', `✅ Successfully logged in via Google, final URL: ${finalUrl}`);
+    logger.ok('upload', `✅ Successfully logged in via Google, final URL: ${urlForLog(finalUrl)}`);
     return finalUrl;
   },
 
@@ -633,9 +633,9 @@ export const familySearchUploadService = {
   async uploadPhoto(page: Page, fsId: string, photoPath: string): Promise<{ success: boolean; error?: string; photoSynced?: boolean }> {
     // Navigate to person details page
     const detailsUrl = `https://www.familysearch.org/tree/person/details/${fsId}`;
-    logger.photo('upload', `Navigating to ${detailsUrl}`);
+    logger.photo('upload', `Navigating to ${urlForLog(detailsUrl)}`);
     await page.goto(detailsUrl, { waitUntil: 'domcontentloaded' });
-    logger.photo('upload', `After navigation, URL: ${page.url()}`);
+    logger.photo('upload', `After navigation, URL: ${urlForLog(page.url())}`);
 
     // Wait for URL to stabilize - either stays on details or redirects to login
     logger.photo('upload', 'Waiting for URL to stabilize (details or login)...');
@@ -643,24 +643,24 @@ export const familySearchUploadService = {
       url => url.toString().includes('/details/') || url.toString().includes('ident.familysearch.org'),
       { timeout: 10000 }
     ).catch(() => null);
-    logger.photo('upload', `URL stabilized at: ${page.url()}`);
+    logger.photo('upload', `URL stabilized at: ${urlForLog(page.url())}`);
 
     // Handle login if redirected
     const postLoginUrl = await this.handleLoginIfNeeded(page);
     if (postLoginUrl !== null) {
-      logger.photo('upload', `Post-login URL: ${postLoginUrl}`);
+      logger.photo('upload', `Post-login URL: ${urlForLog(postLoginUrl)}`);
       // Only re-navigate if OAuth didn't land us on the details page
       if (!postLoginUrl.includes(`/details/${fsId}`)) {
-        logger.photo('upload', `Re-navigating to details page: ${detailsUrl}`);
+        logger.photo('upload', `Re-navigating to details page: ${urlForLog(detailsUrl)}`);
         await page.goto(detailsUrl, { waitUntil: 'domcontentloaded' });
-        logger.photo('upload', `After re-navigation, URL: ${page.url()}`);
+        logger.photo('upload', `After re-navigation, URL: ${urlForLog(page.url())}`);
       }
     }
 
     const currentUrl = page.url();
-    logger.photo('upload', `Final URL check: ${currentUrl}`);
+    logger.photo('upload', `Final URL check: ${urlForLog(currentUrl)}`);
     if (currentUrl.includes('ident.familysearch.org') || currentUrl.includes('/signin') || currentUrl.includes('/identity/login')) {
-      logger.error('upload', `Still on login page: ${currentUrl}`);
+      logger.error('upload', `Still on login page: ${urlForLog(currentUrl)}`);
       return { success: false, error: 'Not logged in to FamilySearch' };
     }
     logger.photo('upload', 'Authenticated, ready to upload photo');
@@ -938,7 +938,7 @@ export const familySearchUploadService = {
       return { success: false, error: `Could not find ${eventLabel} ${fieldType} input field in the edit dialog` };
     }
 
-    logger.browser('upload', `Filling ${eventLabel} ${fieldType}: "${value}"`);
+    logger.browser('upload', `Filling ${eventLabel} ${fieldType}`);
     await input.fill(value);
     await page.waitForTimeout(1000); // Wait for autocomplete dropdown to appear
 

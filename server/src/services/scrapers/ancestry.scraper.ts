@@ -203,8 +203,6 @@ async function extractAncestryPerson(page: Page, personId: string): Promise<Scra
     data.name = await page.$eval('h1', el => el.textContent?.trim() || '').catch(() => '');
   }
 
-  logger.data('ancestry', `Extracted name: "${data.name}"`);
-
   // Extract photo from the PROFILE image only (not family members)
   // The profile photo is in #profileImage or within the .personCardContainer header
   // IMPORTANT: Do NOT match photos in .researchList (those are family members)
@@ -246,7 +244,7 @@ async function extractAncestryPerson(page: Page, personId: string): Promise<Scra
       normalizedUrl = 'https://www.ancestry.com' + photoSrc;
     }
     data.photoUrl = normalizedUrl;
-    logger.photo('ancestry', `Extracted profile photo: ${normalizedUrl.substring(0, 80)}...`);
+    logger.photo('ancestry', `Found profile photo for ${personId}`);
   } else {
     logger.data('ancestry', `No profile photo found (person has placeholder icon)`);
   }
@@ -423,8 +421,6 @@ async function extractAncestryPerson(page: Page, personId: string): Promise<Scra
     data.death = { date: vitalInfo.deathDate, place: vitalInfo.deathPlace };
   }
 
-  logger.data('ancestry', `Extracted birth: ${vitalInfo.birthDate} @ ${vitalInfo.birthPlace}, death: ${vitalInfo.deathDate} @ ${vitalInfo.deathPlace}`);
-
   // Extract parent IDs and names from Relationships section
   const parents = await extractAncestryParents(page);
   data.fatherExternalId = parents.fatherId;
@@ -432,11 +428,10 @@ async function extractAncestryPerson(page: Page, personId: string): Promise<Scra
   data.fatherName = parents.fatherName;
   data.motherName = parents.motherName;
 
-  logger.data('ancestry', `Extracted parents: father=${parents.fatherId}(${parents.fatherName}), mother=${parents.motherId}(${parents.motherName})`);
+  logger.data('ancestry', `Extracted parents for ${personId}: father=${parents.fatherId ?? 'none'}, mother=${parents.motherId ?? 'none'}`);
 
   return data;
 }
-
 
 /**
  * Extract parent IDs and names from Ancestry Relationships section

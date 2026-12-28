@@ -38,7 +38,7 @@ export const createAiDiscoveryRouter = (services: AiDiscoveryRouterServices = {}
     const { dbId } = req.params;
     const { sampleSize, excludeBiblical, minBirthYear, maxGenerations, customPrompt } = req.body;
 
-    logger.start('ai-discovery', `Quick discovery request dbId=${dbId} sample=${sampleSize || 100} excludeBiblical=${excludeBiblical || false} maxGenerations=${maxGenerations || 'all'} prompt=${customPrompt ? `"${customPrompt.slice(0, 50)}..."` : 'none'}`);
+    logger.start('ai-discovery', `Quick discovery request dbId=${dbId} sample=${sampleSize || 100} excludeBiblical=${excludeBiblical || false} maxGenerations=${maxGenerations || 'all'} customPrompt=${Boolean(customPrompt)}`);
 
     const result = await aiDiscoveryService.quickDiscovery(dbId, {
       sampleSize: sampleSize || 100,
