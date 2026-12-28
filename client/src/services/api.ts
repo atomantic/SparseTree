@@ -411,7 +411,8 @@ export const api = {
     }),
 
   // GEDCOM Import/Export
-  getGedcomExportUrl: (dbId: string) => `${BASE_URL}/gedcom/export/${dbId}`,
+  getGedcomExportUrl: (dbId: string, includeLiving = false) =>
+    `${BASE_URL}/gedcom/export/${dbId}${includeLiving ? '?includeLiving=true' : ''}`,
 
   importGedcom: (content: string, dbName: string) =>
     fetchJson<{ dbId: string; personCount: number }>('/gedcom/import', {

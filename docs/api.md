@@ -133,10 +133,12 @@ Backend runs on port 6374 by default. Application JSON endpoints use the envelop
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/gedcom/export/:dbId` | Download GEDCOM file |
+| GET | `/api/gedcom/export/:dbId` | Download GEDCOM file; `?includeLiving=true` includes details of possibly living people |
 | POST | `/api/gedcom/import` | Import GEDCOM |
 | POST | `/api/gedcom/validate` | Validate GEDCOM |
 | POST | `/api/gedcom/preview` | Preview GEDCOM contents |
+
+By default, the export writes each possibly living person as `Living` with only sex and family links. A person is possibly living if marked living, or born within the last 110 years with no death or burial record.
 
 ## Sync
 
