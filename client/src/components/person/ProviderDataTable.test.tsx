@@ -6,38 +6,18 @@ import { ProviderDataTable } from './ProviderDataTable';
 
 vi.mock('../../services/api', () => ({
   api: {
-    getMultiPlatformComparison: vi.fn(),
+    getMultiPlatformComparison: vi.fn().mockRejectedValue(new Error('No comparison fixture')),
   },
 }));
 
 afterEach(cleanup);
 
-it('labels provider refinements and offers Use without counting them as conflicts', async () => {
+function renderProviders() {
   const platform = {
     platform: 'ancestry', externalId: 'ancestor', url: 'https://www.ancestry.com/', linkedAt: '2026-01-01',
   } as const;
-  const fields: MultiPlatformComparison['fields'] = [
-    {
-      fieldName: 'name', label: 'Name', localValue: 'John Smith',
-      providerValues: { ancestry: { value: 'John Adam Smith', status: 'more_detail' } },
-    },
-    {
-      fieldName: 'birthPlace', label: 'Birth Place', localValue: 'Ohio',
-      providerValues: { ancestry: { value: 'Texas', status: 'different' } },
-    },
-    {
-      fieldName: 'birthDate', label: 'Birth Date', localValue: null,
-      providerValues: { ancestry: { value: '1933', status: 'missing_local' } },
-    },
-  ];
-  vi.mocked(api.getMultiPlatformComparison).mockResolvedValue({
-    personId: 'person', canonicalId: 'person', displayName: 'John Smith', fields,
-    providers: [{ provider: 'ancestry', isLinked: true }],
-    summary: { totalFields: 3, matchingFields: 0, differingFields: 1, missingOnProviders: {} },
-    generatedAt: '2026-01-01',
-  });
-
-  const noop = vi.fn();
+  const onShowLinkInput = vi.fn();
+  const onShowAncestryUploadDialog = vi.fn();
   const noopAsync = vi.fn(async () => {});
   render(
     <ProviderDataTable
@@ -54,14 +34,40 @@ it('labels provider refinements and offers Use without counting them as conflict
       onSyncFromFamilySearch={noopAsync}
       onScrapePhoto={noopAsync}
       onFetchPhoto={noopAsync}
-      onShowUploadDialog={noop}
-      onShowAncestryUploadDialog={noop}
-      onShowLinkInput={noop}
+      onShowUploadDialog={vi.fn()}
+      onShowAncestryUploadDialog={onShowAncestryUploadDialog}
+      onShowLinkInput={onShowLinkInput}
       syncLoading={false}
       scrapeLoading={false}
       fetchingPhotoFrom={null}
     />
   );
+  return { onShowLinkInput, onShowAncestryUploadDialog };
+}
+
+it('labels provider refinements and offers Use without counting them as conflicts', async () => {
+  const fields: MultiPlatformComparison['fields'] = [
+    {
+      fieldName: 'name', label: 'Name', localValue: 'John Smith',
+      providerValues: { ancestry: { value: 'John Adam Smith', status: 'more_detail' } },
+    },
+    {
+      fieldName: 'birthPlace', label: 'Birth Place', localValue: 'Ohio',
+      providerValues: { ancestry: { value: 'Texas', status: 'different' } },
+    },
+    {
+      fieldName: 'birthDate', label: 'Birth Date', localValue: null,
+      providerValues: { ancestry: { value: '1933', status: 'missing_local' } },
+    },
+  ];
+  vi.mocked(api.getMultiPlatformComparison).mockResolvedValueOnce({
+    personId: 'person', canonicalId: 'person', displayName: 'John Smith', fields,
+    providers: [{ provider: 'ancestry', isLinked: true }],
+    summary: { totalFields: 3, matchingFields: 0, differingFields: 1, missingOnProviders: {} },
+    generatedAt: '2026-01-01',
+  });
+
+  renderProviders();
 
   const desktopRow = await screen.findByRole('row', { name: /Ancestry.*John Adam Smith/ });
   expect(within(desktopRow).getByText('1 diff')).toBeTruthy();
@@ -74,5 +80,51 @@ it('labels provider refinements and offers Use without counting them as conflict
   const mobileField = screen.getAllByText('More detail').find(label => !desktopCell.contains(label))
     ?.closest('.border-b');
   expect(mobileField).toBeInstanceOf(HTMLElement);
-  expect(within(mobileField as HTMLElement).getByRole('button', { name: 'Use' })).toBeTruthy();
+  expect(within(mobileField as HTMLElement).getByRole('button', { name: 'Use Name from Ancestry' })).toBeTruthy();
+});
+
+// Happy DOM does not synthesize the native click from a key press.
+function pressButton(button: HTMLElement, key: 'Enter' | ' ') {
+  expect(button).toBeInstanceOf(HTMLButtonElement);
+  expect(document.activeElement).toBe(button);
+  expect(fireEvent.keyDown(button, { key })).toBe(true);
+  expect(fireEvent.keyUp(button, { key })).toBe(true);
+  fireEvent.click(button, { detail: 0 });
+}
+
+it('allows keyboard activation of card actions independently of the card toggle', () => {
+  const { onShowAncestryUploadDialog, onShowLinkInput } = renderProviders();
+  const ancestryToggle = screen.getByRole('button', { name: 'Ancestry Linked' });
+  const upload = screen.getByRole('button', { name: 'Upload to Ancestry' });
+  upload.focus();
+  pressButton(upload, 'Enter');
+  expect(onShowAncestryUploadDialog).toHaveBeenCalledOnce();
+  expect(ancestryToggle.getAttribute('aria-expanded')).toBe('false');
+
+  const wikiTreeToggle = screen.getByRole('button', { name: /^WikiTree/ });
+  const link = screen.getByRole('button', { name: 'Link WikiTree' });
+  link.focus();
+  pressButton(link, ' ');
+  expect(onShowLinkInput).toHaveBeenCalledWith('wikitree');
+  expect(wikiTreeToggle.getAttribute('aria-expanded')).toBe('false');
+
+  const profile = screen.getByRole('link', { name: 'Open Ancestry profile' });
+  expect(profile.getAttribute('href')).toBe('https://www.ancestry.com/');
+  expect(ancestryToggle.contains(profile)).toBe(false);
+  expect(ancestryToggle.contains(upload)).toBe(false);
+});
+
+it('keeps keyboard focus on the toggle as its expanded state changes', () => {
+  renderProviders();
+  const toggle = screen.getByRole('button', { name: 'Ancestry Linked' });
+  toggle.focus();
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+
+  pressButton(toggle, 'Enter');
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect(document.activeElement).toBe(toggle);
+
+  pressButton(toggle, ' ');
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(document.activeElement).toBe(toggle);
 });

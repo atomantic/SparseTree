@@ -1,5 +1,5 @@
 import { getProviderDisplay, PROVIDER_DISPLAY } from '../../constants/providers';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { ExternalLink, Download, Upload, Camera, Link2, Loader2, Check, AlertCircle, User, ArrowRight, ChevronDown, Zap } from 'lucide-react';
 import toast from 'react-hot-toast';
 import type { PersonAugmentation, MultiPlatformComparison, BuiltInProvider, ComparisonStatus, PlatformType } from '@fsf/shared';
@@ -55,6 +55,20 @@ function canApplyProviderStatus(status: ComparisonStatus): boolean {
   return status === 'different' || status === 'missing_local' || status === 'more_detail';
 }
 
+function PhotoPreview({ src, alt, isPrimary }: { src: string | null; alt: string; isPrimary: boolean }) {
+  return src ? (
+    <img
+      src={src}
+      alt={alt}
+      className={`w-8 h-8 shrink-0 rounded object-cover border ${isPrimary ? 'border-app-accent ring-1 ring-app-accent' : 'border-app-border'}`}
+    />
+  ) : (
+    <span className="w-8 h-8 shrink-0 rounded bg-app-bg border border-app-border flex items-center justify-center">
+      <User size={14} className="text-app-text-subtle" />
+    </span>
+  );
+}
+
 function PhotoThumbnail({
   src,
   alt,
@@ -75,11 +89,7 @@ function PhotoThumbnail({
   isPrimary?: boolean;
 }) {
   if (!src) {
-    return (
-      <div className="w-8 h-8 rounded bg-app-bg border border-app-border flex items-center justify-center">
-        <User size={14} className="text-app-text-subtle" />
-      </div>
-    );
+    return <PhotoPreview src={src} alt={alt} isPrimary={isPrimary} />;
   }
 
   // Determine which action to show: download (fetch) or use as primary
@@ -89,11 +99,7 @@ function PhotoThumbnail({
 
   return (
     <div className="relative group">
-      <img
-        src={src}
-        alt={alt}
-        className={`w-8 h-8 rounded object-cover border ${isPrimary ? 'border-app-accent ring-1 ring-app-accent' : 'border-app-border'}`}
-      />
+      <PhotoPreview src={src} alt={alt} isPrimary={isPrimary} />
       {showAction && handleClick && (
         <button
           onClick={handleClick}
@@ -163,6 +169,206 @@ interface MobileProviderCardsProps {
   getDifferenceCount: (provider: string) => number;
 }
 
+function ProviderCard({
+  providerKey,
+  photoUrl,
+  hasProviderPhoto,
+  url,
+  isLinked,
+  differenceCount,
+  isPrimary = false,
+  onDownload,
+  onUpload,
+  onLink,
+  onFetchPhotoAction,
+  onUsePhotoAction,
+  downloading,
+  fetchingPhoto,
+  showPhotoUseButton,
+  showPhotoSetPrimaryButton,
+  applyingField,
+  localData,
+  renderMobileField,
+}: {
+  providerKey: PlatformType | 'sparsetree';
+  photoUrl: string | null;
+  hasProviderPhoto: boolean;
+  url?: string;
+  isLinked: boolean;
+  differenceCount: number;
+  isPrimary?: boolean;
+  onDownload?: () => void;
+  onUpload?: () => void;
+  onLink?: () => void;
+  onFetchPhotoAction?: () => void;
+  onUsePhotoAction?: () => void;
+  downloading?: boolean;
+  fetchingPhoto?: boolean;
+  showPhotoUseButton?: boolean;
+  showPhotoSetPrimaryButton?: boolean;
+  applyingField: string | null;
+  localData: ProviderDataTableProps['localData'];
+  renderMobileField: (fieldName: string, localValue: string | undefined, provider: string, showUseButton?: boolean) => ReactNode;
+}) {
+  const [isExpanded, setIsExpanded] = useState(isPrimary);
+  const providerInfo = getProviderDisplay(providerKey);
+
+  return (
+    <div className="border-b border-app-border/50 last:border-0">
+      <div className={`flex items-center gap-1 py-1.5 pl-1.5 pr-2.5 ${isPrimary ? 'bg-app-accent/5' : ''}`}>
+        <button
+          type="button"
+          aria-expanded={isExpanded}
+          onClick={() => setIsExpanded(expanded => !expanded)}
+          className="flex flex-1 min-w-0 items-center gap-2 rounded p-1 text-left cursor-pointer hover:bg-app-hover/30"
+        >
+          <PhotoPreview src={photoUrl} alt="" isPrimary={isPrimary && hasProviderPhoto} />
+          <span className="flex-1 min-w-0">
+            <span className={`block text-xs font-medium ${isLinked ? providerInfo.text : 'text-app-text-muted'}`}>
+              {providerInfo.name}
+            </span>
+            <span className="flex items-center gap-1 mt-0.5">
+              {isPrimary ? (
+                <span className="text-[10px] text-app-accent font-medium">Primary</span>
+              ) : isLinked ? (
+                differenceCount > 0 ? (
+                  <span className="text-[10px] text-amber-600 dark:text-amber-400 flex items-center gap-0.5">
+                    <AlertCircle size={8} /> {differenceCount} diff
+                  </span>
+                ) : (
+                  <span className="text-[10px] text-green-600 dark:text-green-400 flex items-center gap-0.5">
+                    <Check size={8} /> Linked
+                  </span>
+                )
+              ) : (
+                <span className="text-[10px] text-app-text-subtle">Not linked</span>
+              )}
+            </span>
+          </span>
+          <ChevronDown
+            size={16}
+            className={`shrink-0 text-app-text-muted transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+          />
+        </button>
+        {url && (
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`p-1.5 rounded ${providerInfo.bg} ${providerInfo.text} hover:opacity-80`}
+            aria-label={`Open ${providerInfo.name} profile`}
+            title={`Open ${providerInfo.name} profile`}
+          >
+            <ExternalLink size={14} />
+          </a>
+        )}
+        {isLinked && onDownload && (
+          <button
+            type="button"
+            onClick={onDownload}
+            disabled={downloading}
+            className={`p-1.5 rounded ${providerInfo.bg} ${providerInfo.text} hover:opacity-80 disabled:opacity-50`}
+            aria-label={`Download from ${providerInfo.name}`}
+            title={`Download from ${providerInfo.name}`}
+          >
+            {downloading ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+          </button>
+        )}
+        {isLinked && onUpload && (
+          <button
+            type="button"
+            onClick={onUpload}
+            className={`p-1.5 rounded ${providerInfo.bg} ${providerInfo.text} hover:opacity-80`}
+            aria-label={`Upload to ${providerInfo.name}`}
+            title={`Upload to ${providerInfo.name}`}
+          >
+            <Upload size={14} />
+          </button>
+        )}
+        {!isLinked && onLink && (
+          <button
+            type="button"
+            onClick={onLink}
+            className={`p-1.5 rounded ${providerInfo.bg} ${providerInfo.text} hover:opacity-80`}
+            aria-label={`Link ${providerInfo.name}`}
+            title={`Link ${providerInfo.name}`}
+          >
+            <Link2 size={14} />
+          </button>
+        )}
+      </div>
+
+      {/* Expanded content */}
+      {isExpanded && (
+        <div className="px-3 pb-2.5 bg-app-bg/30">
+          {/* Photo row with use button */}
+          {providerKey !== 'sparsetree' && (showPhotoUseButton || showPhotoSetPrimaryButton) && (
+            <div className="flex items-center justify-between py-1.5 border-b border-app-border/30">
+              <div>
+                <div className="text-[10px] text-app-text-muted uppercase">Photo</div>
+                <div className="text-xs text-app-text">
+                  {hasProviderPhoto ? 'Available' : 'Not fetched'}
+                </div>
+              </div>
+              {showPhotoUseButton && onFetchPhotoAction && (
+                <button
+                  type="button"
+                  onClick={onFetchPhotoAction}
+                  aria-label={`Fetch photo from ${providerInfo.name}`}
+                  disabled={fetchingPhoto}
+                  className="px-2 py-1 rounded text-[10px] bg-app-accent/20 text-app-accent hover:bg-app-accent/30 disabled:opacity-50"
+                >
+                  {fetchingPhoto ? <Loader2 size={10} className="animate-spin" /> : 'Fetch'}
+                </button>
+              )}
+              {showPhotoSetPrimaryButton && onUsePhotoAction && (
+                <button
+                  type="button"
+                  onClick={onUsePhotoAction}
+                  aria-label={`Use as Primary photo from ${providerInfo.name}`}
+                  disabled={applyingField === `photo-${providerKey}`}
+                  className="px-2 py-1 rounded text-[10px] bg-app-accent/20 text-app-accent hover:bg-app-accent/30 disabled:opacity-50"
+                >
+                  {applyingField === `photo-${providerKey}` ? <Loader2 size={10} className="animate-spin" /> : 'Use as Primary'}
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Fields */}
+          {providerKey === 'sparsetree' ? (
+            // SparseTree shows local data
+            <>
+              {renderMobileField('name', localData.name, 'sparsetree', false)}
+              {renderMobileField('birthDate', localData.birthDate, 'sparsetree', false)}
+              {renderMobileField('birthPlace', localData.birthPlace, 'sparsetree', false)}
+              {renderMobileField('deathDate', localData.deathDate || 'Living', 'sparsetree', false)}
+              {renderMobileField('deathPlace', localData.deathPlace, 'sparsetree', false)}
+              {renderMobileField('fatherName', localData.fatherName, 'sparsetree', false)}
+              {renderMobileField('motherName', localData.motherName, 'sparsetree', false)}
+            </>
+          ) : isLinked ? (
+            // Provider shows their data with "Use" buttons
+            <>
+              {renderMobileField('name', localData.name, providerKey)}
+              {renderMobileField('birthDate', localData.birthDate, providerKey)}
+              {renderMobileField('birthPlace', localData.birthPlace, providerKey)}
+              {renderMobileField('deathDate', localData.deathDate, providerKey)}
+              {renderMobileField('deathPlace', localData.deathPlace, providerKey)}
+              {renderMobileField('fatherName', localData.fatherName, providerKey)}
+              {renderMobileField('motherName', localData.motherName, providerKey)}
+            </>
+          ) : (
+            <div className="py-2 text-xs text-app-text-subtle text-center">
+              Link this provider to see data
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function MobileProviderCards({
   localData,
   sparseTreePhotoUrl,
@@ -200,20 +406,6 @@ function MobileProviderCards({
   getLocalUrl,
   getDifferenceCount,
 }: MobileProviderCardsProps) {
-  const [expandedProviders, setExpandedProviders] = useState<Set<string>>(new Set(['sparsetree']));
-
-  const toggleProvider = (provider: string) => {
-    setExpandedProviders(prev => {
-      const next = new Set(prev);
-      if (next.has(provider)) {
-        next.delete(provider);
-      } else {
-        next.add(provider);
-      }
-      return next;
-    });
-  };
-
   // Render a field row for mobile
   const renderMobileField = (
     fieldName: string,
@@ -262,8 +454,10 @@ function MobileProviderCards({
         </div>
         {canUse && (
           <button
+            type="button"
             onClick={() => handleUseValue(fieldName, provider as BuiltInProvider, pv.value)}
             disabled={isApplying}
+            aria-label={`Use ${FIELD_LABELS[fieldName]} from ${getProviderDisplay(provider).name}`}
             className="flex-shrink-0 px-2 py-1 rounded text-[10px] bg-app-accent/20 text-app-accent hover:bg-app-accent/30 disabled:opacity-50"
           >
             {isApplying ? <Loader2 size={10} className="animate-spin" /> : 'Use'}
@@ -273,218 +467,13 @@ function MobileProviderCards({
     );
   };
 
-  // Provider card component
-  const ProviderCard = ({
-    providerKey,
-    photoUrl,
-    hasProviderPhoto,
-    url,
-    isLinked,
-    differenceCount,
-    isPrimary = false,
-    onDownload,
-    onUpload,
-    onLink,
-    onFetchPhotoAction,
-    onUsePhotoAction,
-    downloading,
-    fetchingPhoto,
-    showPhotoUseButton,
-    showPhotoSetPrimaryButton,
-  }: {
-    providerKey: PlatformType | 'sparsetree';
-    photoUrl: string | null;
-    hasProviderPhoto: boolean;
-    url?: string;
-    isLinked: boolean;
-    differenceCount: number;
-    isPrimary?: boolean;
-    onDownload?: () => void;
-    onUpload?: () => void;
-    onLink?: () => void;
-    onFetchPhotoAction?: () => void;
-    onUsePhotoAction?: () => void;
-    downloading?: boolean;
-    fetchingPhoto?: boolean;
-    showPhotoUseButton?: boolean;
-    showPhotoSetPrimaryButton?: boolean;
-  }) => {
-    const isExpanded = expandedProviders.has(providerKey);
-    const providerInfo = getProviderDisplay(providerKey);
-
-    return (
-      <div className="border-b border-app-border/50 last:border-0">
-        {/* Card Header - always visible. Uses role=button (not <button>) because it
-            contains nested interactive elements (links, action buttons), which is invalid HTML. */}
-        <div
-          role="button"
-          tabIndex={0}
-          aria-expanded={isExpanded}
-          onClick={() => toggleProvider(providerKey)}
-          onKeyDown={e => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              toggleProvider(providerKey);
-            }
-          }}
-          className={`w-full flex items-center gap-2 p-2.5 text-left cursor-pointer ${isPrimary ? 'bg-app-accent/5' : 'hover:bg-app-hover/30'}`}
-        >
-          {/* Photo */}
-          <PhotoThumbnail
-            src={photoUrl}
-            alt={providerInfo.name}
-            isPrimary={isPrimary && hasProviderPhoto}
-          />
-
-          {/* Provider name + status */}
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-1.5">
-              {url ? (
-                <a
-                  href={url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={`text-xs font-medium ${providerInfo.text} hover:opacity-80`}
-                  onClick={e => e.stopPropagation()}
-                >
-                  {providerInfo.name}
-                  <ExternalLink size={10} className="inline ml-0.5" />
-                </a>
-              ) : (
-                <span className={`text-xs font-medium ${isLinked ? providerInfo.text : 'text-app-text-muted'}`}>
-                  {providerInfo.name}
-                </span>
-              )}
-            </div>
-            <div className="flex items-center gap-1 mt-0.5">
-              {isPrimary ? (
-                <span className="text-[10px] text-app-accent font-medium">Primary</span>
-              ) : isLinked ? (
-                differenceCount > 0 ? (
-                  <span className="text-[10px] text-amber-600 dark:text-amber-400 flex items-center gap-0.5">
-                    <AlertCircle size={8} /> {differenceCount} diff
-                  </span>
-                ) : (
-                  <span className="text-[10px] text-green-600 dark:text-green-400 flex items-center gap-0.5">
-                    <Check size={8} /> Linked
-                  </span>
-                )
-              ) : (
-                <span className="text-[10px] text-app-text-subtle">Not linked</span>
-              )}
-            </div>
-          </div>
-
-          {/* Action buttons (shown even when collapsed) */}
-          <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
-            {isLinked && onDownload && (
-              <button
-                onClick={onDownload}
-                disabled={downloading}
-                className={`p-1.5 rounded ${providerInfo.bg} ${providerInfo.text} hover:opacity-80 disabled:opacity-50`}
-                title="Download"
-              >
-                {downloading ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-              </button>
-            )}
-            {isLinked && onUpload && (
-              <button
-                onClick={onUpload}
-                className={`p-1.5 rounded ${providerInfo.bg} ${providerInfo.text} hover:opacity-80`}
-                title="Upload"
-              >
-                <Upload size={14} />
-              </button>
-            )}
-            {!isLinked && onLink && (
-              <button
-                onClick={onLink}
-                className={`p-1.5 rounded ${providerInfo.bg} ${providerInfo.text} hover:opacity-80`}
-                title="Link"
-              >
-                <Link2 size={14} />
-              </button>
-            )}
-          </div>
-
-          {/* Expand indicator */}
-          <ChevronDown
-            size={16}
-            className={`text-app-text-muted transition-transform ${isExpanded ? 'rotate-180' : ''}`}
-          />
-        </div>
-
-        {/* Expanded content */}
-        {isExpanded && (
-          <div className="px-3 pb-2.5 bg-app-bg/30">
-            {/* Photo row with use button */}
-            {providerKey !== 'sparsetree' && (showPhotoUseButton || showPhotoSetPrimaryButton) && (
-              <div className="flex items-center justify-between py-1.5 border-b border-app-border/30">
-                <div>
-                  <div className="text-[10px] text-app-text-muted uppercase">Photo</div>
-                  <div className="text-xs text-app-text">
-                    {hasProviderPhoto ? 'Available' : 'Not fetched'}
-                  </div>
-                </div>
-                {showPhotoUseButton && onFetchPhotoAction && (
-                  <button
-                    onClick={onFetchPhotoAction}
-                    disabled={fetchingPhoto}
-                    className="px-2 py-1 rounded text-[10px] bg-app-accent/20 text-app-accent hover:bg-app-accent/30 disabled:opacity-50"
-                  >
-                    {fetchingPhoto ? <Loader2 size={10} className="animate-spin" /> : 'Fetch'}
-                  </button>
-                )}
-                {showPhotoSetPrimaryButton && onUsePhotoAction && (
-                  <button
-                    onClick={onUsePhotoAction}
-                    disabled={applyingField === `photo-${providerKey}`}
-                    className="px-2 py-1 rounded text-[10px] bg-app-accent/20 text-app-accent hover:bg-app-accent/30 disabled:opacity-50"
-                  >
-                    {applyingField === `photo-${providerKey}` ? <Loader2 size={10} className="animate-spin" /> : 'Use as Primary'}
-                  </button>
-                )}
-              </div>
-            )}
-
-            {/* Fields */}
-            {providerKey === 'sparsetree' ? (
-              // SparseTree shows local data
-              <>
-                {renderMobileField('name', localData.name, 'sparsetree', false)}
-                {renderMobileField('birthDate', localData.birthDate, 'sparsetree', false)}
-                {renderMobileField('birthPlace', localData.birthPlace, 'sparsetree', false)}
-                {renderMobileField('deathDate', localData.deathDate || 'Living', 'sparsetree', false)}
-                {renderMobileField('deathPlace', localData.deathPlace, 'sparsetree', false)}
-                {renderMobileField('fatherName', localData.fatherName, 'sparsetree', false)}
-                {renderMobileField('motherName', localData.motherName, 'sparsetree', false)}
-              </>
-            ) : isLinked ? (
-              // Provider shows their data with "Use" buttons
-              <>
-                {renderMobileField('name', localData.name, providerKey)}
-                {renderMobileField('birthDate', localData.birthDate, providerKey)}
-                {renderMobileField('birthPlace', localData.birthPlace, providerKey)}
-                {renderMobileField('deathDate', localData.deathDate, providerKey)}
-                {renderMobileField('deathPlace', localData.deathPlace, providerKey)}
-                {renderMobileField('fatherName', localData.fatherName, providerKey)}
-                {renderMobileField('motherName', localData.motherName, providerKey)}
-              </>
-            ) : (
-              <div className="py-2 text-xs text-app-text-subtle text-center">
-                Link this provider to see data
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    );
-  };
+  const cardFields = { localData, renderMobileField, applyingField };
 
   return (
     <div className="md:hidden">
       {/* SparseTree - Primary */}
       <ProviderCard
+        {...cardFields}
         providerKey="sparsetree"
         photoUrl={sparseTreePhotoUrl}
         hasProviderPhoto={hasPhoto}
@@ -495,6 +484,7 @@ function MobileProviderCards({
 
       {/* FamilySearch */}
       <ProviderCard
+        {...cardFields}
         providerKey="familysearch"
         photoUrl={fsPhotoUrl}
         hasProviderPhoto={hasFsPhoto}
@@ -513,6 +503,7 @@ function MobileProviderCards({
 
       {/* Ancestry */}
       <ProviderCard
+        {...cardFields}
         providerKey="ancestry"
         photoUrl={ancestryPhotoUrl}
         hasProviderPhoto={hasAncestryPhoto}
@@ -532,6 +523,7 @@ function MobileProviderCards({
 
       {/* WikiTree */}
       <ProviderCard
+        {...cardFields}
         providerKey="wikitree"
         photoUrl={wikiTreePhotoUrl}
         hasProviderPhoto={hasWikiTreePhoto}
@@ -550,6 +542,7 @@ function MobileProviderCards({
 
       {/* Wikipedia */}
       <ProviderCard
+        {...cardFields}
         providerKey="wikipedia"
         photoUrl={wikiPhotoUrl}
         hasProviderPhoto={hasWikiPhoto}
@@ -564,6 +557,7 @@ function MobileProviderCards({
 
       {/* LinkedIn */}
       <ProviderCard
+        {...cardFields}
         providerKey="linkedin"
         photoUrl={linkedInPhotoUrl}
         hasProviderPhoto={hasLinkedInPhoto}

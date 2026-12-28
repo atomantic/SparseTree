@@ -183,6 +183,10 @@ export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModal
                 adding to your favorites. The AI will look for notable occupations, unusual
                 life stories, significant migrations, and connections to historical events.
               </p>
+              <p className="text-app-text-secondary">
+                Details of the selected ancestors are sent to your active AI provider.
+                People who may be living are left out.
+              </p>
 
               <div className="bg-app-bg border border-app-border rounded-lg p-4 space-y-4">
                 <div>

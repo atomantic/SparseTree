@@ -1,5 +1,7 @@
 # Unreleased Changes
 
+- **[issue-339] Users can remove added aliases and occupations** — Local claims are highlighted and show a remove button; provider claims remain read-only.
+
 ## Browser automation
 
 - SparseTree now reuses an already-running shared browser (e.g. PortOS's Chrome on CDP port 5556) instead of always launching its own. When a shared browser is reachable it connects to that one and skips starting a second Chrome process; it only launches its own browser (port 9920) as a fallback when no shared browser is found. The Browser settings page shows whether the active browser is "Shared" or "Own", and the shared ports / preference are configurable.
@@ -72,6 +74,9 @@
 
 ## Fixed
 
+- **[issue-314] AI discovery excludes possibly living people** — Discovery leaves out people flagged as living and people born within the last 110 years who have no death or burial record. The discovery dialog explains that selected ancestor details go to the active AI provider.
+- **[issue-331] Mobile menu keyboard navigation** — The closed drawer is skipped when tabbing. Opening it focuses Close menu, and closing it with Escape or Close menu returns focus to Open menu.
+
 - Provider badges and comparison labels now use consistent colors across the app, with higher-contrast text in the light theme.
 - The tree auditor now checks mismatched provider names, missing local parents, and likely duplicates that share a close relative. Stale provider records are listed in the Integrity page.
 
@@ -89,6 +94,7 @@
 - **[issue-175] Responsive ancestry tree controls** — Tree view headers now wrap cleanly at narrow widths, truncate long titles, and keep generation and zoom buttons at 44×44px touch targets.
 - **[issue-172] Relationship search results stay current** — Debounced searches are invalidated when the query, dialog visibility, or database context changes, so stale responses cannot replace visible candidates or clear a newer search's loading state.
 - **[issue-171] Accessible application dialogs** — Credential and relationship dialogs now expose labelled modal semantics, keep keyboard focus contained, restore focus when closed, and provide names for their controls.
+- **[issue-325] Keyboard-accessible provider uploads** — The Ancestry and FamilySearch upload dialogs keep focus inside, expose each field and photo as a labelled checkbox, and show upload errors where you can act on them.
 - **[issue-177] Mobile sidebar touch targets meet 44px minimum** — Primary navigation links, database expanders, the drawer close button, and the theme toggle in the mobile sidebar now render at a 44x44px minimum, matching the hamburger button, instead of the previous 40px.
 - **[issue-163] Provider operation failures stay actionable** — Browser connection and provider scraper failures now surface as recoverable errors instead of being reported as a logged-out session or an empty tree list.
 - **[issue-162] Provider refresh page cleanup** — Provider comparison refreshes now close their temporary browser page even when Ancestry navigation or scraping fails, preventing failed retries from accumulating pages in the shared browser.
@@ -105,8 +111,11 @@
 - **[issue-281] Day-first dates keep the real year** — Lifespans now use the year from dates such as "3 May 1979" instead of the day, and `npx tsx scripts/rebuild.ts --all` corrects the stored date years.
 
 - **[issue-318] Purge works again and can erase a person** — `scripts/purge.ts` no longer crashes on nested data folders or deletes your augmentation data by default, and the new `--erase` option removes a person from PostgreSQL, data files and unshared photos.
+- **[issue-326] Keyboard access for narrow provider cards** — Profile links and provider actions respond to the keyboard, and expanding or collapsing a card keeps focus on its toggle.
 
 ## Security
+
+- **[issue-320] FamilySearch test fixture anonymized** — Replaced real contributor and genealogy record identifiers, identity details, dates, and places with synthetic values while preserving the response structure used by both specs. The original fixture remains in Git history.
 
 - **[issue-311] Genealogy text cannot run commands** — AI discovery and AI runs now pass prompts and provider arguments to command-line providers as literal text, so record contents are never executed by the shell and discovery works with those providers. Command-line providers are refused on Windows.
 - **[issue-312] Other websites can no longer use the local API** — Without an API token, requests with a non-loopback `Host`, a foreign or `null` `Origin`, or a cross-site browser fetch are refused with HTTP 403, blocking DNS rebinding and cross-site requests. The local web UI, `curl` and scripts keep working.

@@ -4,6 +4,7 @@ import { idMappingService } from './id-mapping.service.js';
 import { postgresService } from '../db/postgres.service.js';
 import { getAIToolkit } from './ai-toolkit.service.js';
 import { logger } from '../lib/logger.js';
+import { isPossiblyLiving } from '../utils/isPossiblyLiving.js';
 import type { Person } from '@fsf/shared';
 
 /**
@@ -456,9 +457,9 @@ export const aiDiscoveryService = {
     const db = await databaseService.getDatabase(dbId);
     const allPersonIds = Object.keys(db);
 
-    // Filter out existing favorites and limit
+    // Exclude existing favorites and possibly living people before sampling.
     const personsToAnalyze = allPersonIds
-      .filter(id => !existingFavoriteIds.has(id))
+      .filter(id => !existingFavoriteIds.has(id) && !isPossiblyLiving(db[id]))
       .slice(0, maxPersons);
 
     progress.totalPersons = personsToAnalyze.length;
@@ -587,6 +588,10 @@ export const aiDiscoveryService = {
     const excludeIds = new Set([...existingFavoriteIds, ...dismissedIds]);
     logger.data('ai-discovery', `Excluding ${existingFavoriteIds.size} existing favorites and ${dismissedIds.size} dismissed`);
 
+    const db = await databaseService.getDatabase(dbId);
+    const eligiblePersons = Object.entries(db)
+      .filter(([id, person]) => !excludeIds.has(id) && !isPossiblyLiving(person));
+
     // Get persons with interesting attributes first (prioritize those with bios, occupations)
     let personsToAnalyze: Array<{ id: string; person: Person }> = [];
 
@@ -605,7 +610,7 @@ export const aiDiscoveryService = {
 
     if (postgresEnabled) {
       const internalDbId = await databaseService.resolveDbId(dbId);
-      // Use SQL to prioritize interesting persons
+      // Rank only eligible people so excluded records never take up sample slots.
       const birthYearFilter = minBirthYear !== undefined
         ? `AND EXISTS (
              SELECT 1 FROM vital_event ve
@@ -619,15 +624,12 @@ export const aiDiscoveryService = {
         ? `AND dm.generation IS NOT NULL AND dm.generation <= @maxGenerations`
         : '';
 
-      const rows = await postgresService.queryAll<{
-        person_id: string;
-        display_name: string;
-        bio: string | null;
-      }>(
-        `SELECT p.person_id, p.display_name, p.bio
+      const rows = await postgresService.queryAll<{ person_id: string }>(
+        `SELECT p.person_id
          FROM database_membership dm
          JOIN person p ON dm.person_id = p.person_id
          WHERE dm.db_id = @dbId
+         AND p.person_id = ANY(@eligibleIds::text[])
          ${birthYearFilter}
          ${generationFilter}
          ORDER BY
@@ -636,21 +638,13 @@ export const aiDiscoveryService = {
              AND c.predicate = 'occupation' AND c.value_text IS NOT NULL) THEN 0 ELSE 1 END,
            p.person_id
          LIMIT @limit`,
-        { dbId: internalDbId, limit: sampleSize * 2, minBirthYear, maxGenerations } // Get extra to filter out favorites
+        { dbId: internalDbId, eligibleIds: eligiblePersons.map(([id]) => id), limit: sampleSize, minBirthYear, maxGenerations }
       );
 
-      const db = await databaseService.getDatabase(dbId);
-      personsToAnalyze = rows
-        .filter(r => !excludeIds.has(r.person_id))
-        .slice(0, sampleSize)
-        .map(r => ({ id: r.person_id, person: db[r.person_id] }))
-        .filter(p => p.person);
+      personsToAnalyze = rows.map(({ person_id: id }) => ({ id, person: db[id] }));
     } else {
-      // Fallback to loading all
-      const db = await databaseService.getDatabase(dbId);
-      personsToAnalyze = Object.entries(db)
-        .filter(([id, person]) => {
-          if (excludeIds.has(id)) return false;
+      personsToAnalyze = eligiblePersons
+        .filter(([, person]) => {
           if (minBirthYear !== undefined) {
             const birthYear = getBirthYear(person);
             if (birthYear !== null && birthYear < minBirthYear) return false;
@@ -662,7 +656,7 @@ export const aiDiscoveryService = {
     }
 
     if (personsToAnalyze.length === 0) {
-      logger.skip('ai-discovery', `No persons to analyze (all may be favorites already)`);
+      logger.skip('ai-discovery', 'No eligible persons to analyze');
       return {
         dbId,
         candidates: [],
@@ -687,8 +681,6 @@ export const aiDiscoveryService = {
     logger.data('ai-discovery', `Parsing AI response...`);
     const aiCandidates = parseAiResponse(output);
     logger.ok('ai-discovery', `AI identified ${aiCandidates.length} interesting candidates`);
-    const db = await databaseService.getDatabase(dbId);
-
     const candidates: DiscoveryCandidate[] = [];
     for (const candidate of aiCandidates) {
       const person = db[candidate.personId];

@@ -20,6 +20,7 @@ import type { RelationshipType } from '../../types/relationship';
 
 import { PersonAuditIssues } from './PersonAuditIssues';
 import { CauseOfDeathSection } from './CauseOfDeathSection';
+import { ClaimTag } from './ClaimTag';
 
 interface CachedLineage {
   path: PathResult;
@@ -942,23 +943,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
                 [...buildClaimsListItems('alias')]
                   .sort((a, b) => a.value.toLowerCase().localeCompare(b.value.toLowerCase()))
                   .map(item => (
-                    <span
-                      key={item.id}
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs ${
-                        item.source === 'user' ? 'bg-app-accent/20 text-app-accent' : 'bg-app-bg text-app-text-secondary'
-                      }`}
-                    >
-                      {item.value}
-                      {item.source === 'user' && (
-                        <button
-                          onClick={() => handleDeleteClaim(item.id)}
-                          className="hover:text-app-error"
-                          title="Remove"
-                        >
-                          ×
-                        </button>
-                      )}
-                    </span>
+                    <ClaimTag key={item.id} item={item} kind="alias" onRemove={handleDeleteClaim} />
                   ))
               ) : (
                 !addingAlias && <span className="text-xs text-app-text-subtle">No aliases</span>
@@ -990,23 +975,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
             <div className="flex flex-wrap gap-1.5">
               {buildClaimsListItems('occupation').length > 0 ? (
                 buildClaimsListItems('occupation').map(item => (
-                  <span
-                    key={item.id}
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs ${
-                      item.source === 'user' ? 'bg-app-warning/20 text-app-warning' : 'bg-app-bg text-app-text-secondary'
-                    }`}
-                  >
-                    {item.value}
-                    {item.source === 'user' && (
-                      <button
-                        onClick={() => handleDeleteClaim(item.id)}
-                        className="hover:text-app-error"
-                        title="Remove"
-                      >
-                        ×
-                      </button>
-                    )}
-                  </span>
+                  <ClaimTag key={item.id} item={item} kind="occupation" onRemove={handleDeleteClaim} />
                 ))
               ) : (
                 !addingOccupation && <span className="text-xs text-app-text-subtle">No occupations</span>
