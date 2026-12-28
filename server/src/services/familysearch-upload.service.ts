@@ -167,7 +167,7 @@ async function getFamilySearchDataFromCache(canonicalId: string, fsId: string): 
   // Get alternate names from claims (aliases)
   const aliasClaims = await postgresService.queryAll<{ value_text: string }>(
     `SELECT value_text FROM claim
-     WHERE person_id = @personId AND predicate = 'alias'`,
+     WHERE person_id = @personId AND predicate = 'alias' AND source = 'familysearch'`,
     { personId: canonicalId }
   );
 

@@ -291,8 +291,8 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
 
     const data = await api.linkPlatform(personId, platform, url.trim())
       .catch(err => {
-        toast.error(err.message);
-        return null;
+        setLinkingLoading(false);
+        throw err;
       });
 
     if (data) {

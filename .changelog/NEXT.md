@@ -151,6 +151,18 @@
 - **[issue-318] Purge works again and can erase a person** — `scripts/purge.ts` no longer crashes on nested data folders or deletes your augmentation data by default, and the new `--erase` option removes a person from PostgreSQL, data files and unshared photos.
 - **[issue-326] Keyboard access for narrow provider cards** — Profile links and provider actions respond to the keyboard, and expanding or collapsing a card keeps focus on its toggle.
 
+- **[issue-321] Parse full birth dates in quick AI discovery** — JSON-only discovery now uses the shared date parser, so day-first birth dates are filtered by their year when excluding ancient people.
+
+- **[issue-324] Dialog failures stay visible and accessible** — Platform link and relationship search/link/create errors now appear inside their open dialogs as announced alerts; platform URL errors are associated with the input, and credential errors are announced.
+
+- **[issue-337] Expose navigation and disclosure state to assistive technology** — Active sidebar links and page tabs announce the current page, expandable controls expose their state, and the ancestry view menu closes on Escape and returns focus to its button.
+
+- **[issue-338] Tree auditor person cards have clear accessible controls** — Each person card uses one named link for the avatar and details, and the ancestor control announces who it loads.
+
+- **[issue-347] Compare only FamilySearch aliases as already uploaded** — Locally added aliases remain visible as alternate names that can be uploaded.
+
+- **[issue-350] Bad requests and missing trees return client errors** — Malformed or oversized JSON, missing request bodies, unknown trees and invalid root creation now return their appropriate 400, 404, 409 or 413 status with the standard error response. Expected client errors are logged as warnings; unexpected failures keep their 500 stack-trace logging.
+
 ## Security
 
 - **[issue-320] FamilySearch test fixture anonymized** — Replaced real contributor and genealogy record identifiers, identity details, dates, and places with synthetic values while preserving the response structure used by both specs. The original fixture remains in Git history.
