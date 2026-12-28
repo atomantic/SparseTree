@@ -29,7 +29,9 @@ function DeleteConfirmModal({ database, onConfirm, onCancel, isDeleting }: Delet
           {database.rootName || database.rootId}
         </p>
         <p className="text-app-text-muted text-xs sm:text-sm mb-4 sm:mb-6">
-          This removes the root entry only. The {database.personCount.toLocaleString()} ancestors remain in the database and can be accessed from other roots or by making this person a root again.
+          Removing this tree permanently deletes its favorites, notes and verification decisions.
+          With PostgreSQL, the people stay in the database and you can make this person a root again.
+          Without PostgreSQL, the people in this tree are also removed from the app.
         </p>
         <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 sm:justify-end">
           <button
