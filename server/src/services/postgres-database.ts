@@ -8,7 +8,9 @@ import { matchesAnniversary, sortAnniversaries } from './database-stats.js';
 
 export type PostgresStore = ReturnType<typeof createPostgresService>;
 
-export class DatabaseNotFoundError extends Error {}
+export class DatabaseNotFoundError extends Error {
+  readonly status = 404;
+}
 
 const DEFAULT_ANCESTOR_DEPTH = 100;
 
@@ -305,7 +307,7 @@ export function createPostgresDatabase(
   const refreshRootCount = async (rootId: string): Promise<DatabaseInfo> => {
     const dbId = await resolveDbId(rootId);
     const root = await store.queryOne<RootRow>('SELECT * FROM database_info WHERE db_id = @dbId', { dbId });
-    if (!root) throw new Error('Root not found');
+    if (!root) throw new DatabaseNotFoundError('Root not found');
     const count = await store.queryOne<{ count: number }>(
       'SELECT COUNT(*)::int AS count FROM database_membership WHERE db_id = @dbId', { dbId },
     );
@@ -363,12 +365,12 @@ export function createPostgresDatabase(
     },
     async createRoot(personId: string, options?: { maxGenerations?: number }): Promise<DatabaseInfo> {
       const canonical = await resolvePersonId(personId);
-      if (!canonical) throw new Error('Person not found in database');
-      if (await resolveDbId(canonical)) throw new Error('Person is already a root');
+      if (!canonical) throw Object.assign(new Error('Person not found in database'), { status: 404 });
+      if (await resolveDbId(canonical)) throw Object.assign(new Error('Person is already a root'), { status: 409 });
       const maxGenerations = options?.maxGenerations ?? null;
       await store.transaction(async tx => {
         const person = await tx.queryOne<{ display_name: string }>('SELECT display_name FROM person WHERE person_id = @canonical', { canonical });
-        if (!person) throw new Error('Person not found in database');
+        if (!person) throw Object.assign(new Error('Person not found in database'), { status: 404 });
         await tx.run(
           `INSERT INTO database_info (db_id, root_id, root_name, max_generations, is_sample)
            VALUES (@canonical, @canonical, @name, @maxGenerations, FALSE)`,
@@ -381,7 +383,7 @@ export function createPostgresDatabase(
     },
     async updateRoot(rootId: string, options?: { maxGenerations?: number | null }): Promise<DatabaseInfo> {
       const dbId = await resolveDbId(rootId);
-      if (!dbId) throw new Error('Root not found');
+      if (!dbId) throw new DatabaseNotFoundError('Root not found');
       if (options?.maxGenerations !== undefined) {
         await store.run('UPDATE database_info SET max_generations = @depth, updated_at = CURRENT_TIMESTAMP WHERE db_id = @dbId', { depth: options.maxGenerations, dbId });
       }
@@ -390,12 +392,12 @@ export function createPostgresDatabase(
     refreshRootCount,
     async calculateMaxGenerations(rootId: string): Promise<DatabaseInfo> {
       const dbId = await resolveDbId(rootId);
-      if (!dbId) throw new Error('Root not found');
+      if (!dbId) throw new DatabaseNotFoundError('Root not found');
       await store.transaction(async tx => {
         const root = await tx.queryOne<{ root_id: string | null; max_generations: number | null }>(
           'SELECT root_id, max_generations FROM database_info WHERE db_id = @dbId FOR UPDATE', { dbId },
         );
-        if (!root) throw new Error('Root not found');
+        if (!root) throw new DatabaseNotFoundError('Root not found');
         const [membership] = await tx.queryAll<MembershipStats>(
           'SELECT COUNT(*)::int AS count, MAX(generation) AS max_gen FROM database_membership WHERE db_id = @dbId', { dbId },
         );
@@ -425,7 +427,7 @@ export function createPostgresDatabase(
     },
     async getTreeStats(rootId: string) {
       const dbId = await resolveDbId(rootId);
-      if (!dbId) throw new Error('Root not found');
+      if (!dbId) throw new DatabaseNotFoundError('Root not found');
       return getPostgresTreeStats(store, dbId);
     },
     async getOnThisDay(rootId: string, month: number, day: number): Promise<OnThisDayEvent[]> {
