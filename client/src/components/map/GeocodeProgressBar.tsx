@@ -75,7 +75,9 @@ export function GeocodeProgressBar({ ungeocoded, geocodeStats, dbId, onComplete 
     eventSourceRef.current = null;
     setIsGeocoding(false);
     setProgress(null);
-  }, []);
+    // Places found before the cancel are already saved, so show them.
+    onComplete();
+  }, [onComplete]);
 
   // Clean up EventSource on unmount
   useEffect(() => () => {
