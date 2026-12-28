@@ -1,5 +1,6 @@
 # Unreleased Changes
 
+- **[issue-347] Compare only FamilySearch aliases as already uploaded** — Locally added aliases remain visible as alternate names that can be uploaded.
 - **[issue-339] Users can remove added aliases and occupations** — Local claims are highlighted and show a remove button; provider claims remain read-only.
 
 ## Privacy
