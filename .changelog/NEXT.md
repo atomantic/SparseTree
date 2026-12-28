@@ -73,6 +73,8 @@
 ## Fixed
 
 - **[issue-314] AI discovery excludes possibly living people** — Discovery leaves out people flagged as living and people born within the last 110 years who have no death or burial record. The discovery dialog explains that selected ancestor details go to the active AI provider.
+- **[issue-331] Mobile menu keyboard navigation** — The closed drawer is skipped when tabbing. Opening it focuses Close menu, and closing it with Escape or Close menu returns focus to Open menu.
+
 - Provider badges and comparison labels now use consistent colors across the app, with higher-contrast text in the light theme.
 - The tree auditor now checks mismatched provider names, missing local parents, and likely duplicates that share a close relative. Stale provider records are listed in the Integrity page.
 
