@@ -363,7 +363,7 @@ function ReportCard({ icon, title, description, available, url, testType, isRunn
           disabled={isAnyRunning}
           className={`w-full flex items-center justify-center gap-2 px-4 py-2 min-h-[40px] rounded-lg transition-colors ${
             isRunning
-              ? 'bg-app-accent text-app-text'
+              ? 'bg-app-accent text-white'
               : isAnyRunning
                 ? 'bg-app-border text-app-text-muted cursor-not-allowed'
                 : 'bg-app-accent/20 text-app-accent hover:bg-app-accent/30'

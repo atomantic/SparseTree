@@ -179,7 +179,7 @@ export const parentDiscoveryService = {
     // Build the person URL and navigate worker page to it
     // (Ancestry scraper reads tree ID from the page URL before navigating to facts)
     const personUrl = buildProviderUrl(provider, externalId, treeId);
-    logger.start('discover', `🔍 Discovering ${provider} parent IDs for ${personId} from ${personUrl}`);
+    logger.start('discover', `Discovering ${provider} parent IDs for ${canonicalId}`);
 
     signal?.throwIfAborted();
     const page = await browserService.getWorkerPage(personUrl);
@@ -197,11 +197,11 @@ export const parentDiscoveryService = {
           reason: 'not_found_on_provider',
         });
       }
-      logger.data('discover', `No parents found on ${provider} page for ${externalId}`);
+      logger.data('discover', `No parents found on ${provider} page for ${canonicalId}`);
       return result;
     }
 
-    logger.data('discover', `Scraped parents: father=${scrapedParents.fatherId}(${scrapedParents.fatherName}), mother=${scrapedParents.motherId}(${scrapedParents.motherName})`);
+    logger.data('discover', `Scraped parents for ${canonicalId}: father=${scrapedParents.fatherId ? 'found' : 'not found'}, mother=${scrapedParents.motherId ? 'found' : 'not found'}`);
 
     // Match scraped parents to local parents by role
     for (const parent of parentsNeedingDiscovery) {
@@ -252,7 +252,7 @@ export const parentDiscoveryService = {
         nameMatch,
       });
 
-      logger.done('discover', `🔗 Linked ${parent.role} ${parent.name} → ${provider}:${matchedExternalId} (confidence: ${confidence})`);
+      logger.done('discover', `Linked ${provider} profile for parent ${parent.parentId} of ${canonicalId} (confidence: ${confidence})`);
     }
 
     return result;

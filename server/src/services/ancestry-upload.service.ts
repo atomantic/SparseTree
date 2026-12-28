@@ -442,7 +442,7 @@ export const ancestryUploadService = {
 
         await fnameInput.fill(firstName);
         await lnameInput.fill(lastName);
-        logger.browser('ancestry-upload', `Filled name: "${firstName}" "${lastName}"`);
+        logger.browser('ancestry-upload', 'Filled name fields');
         return { success: true };
       }
 
@@ -507,7 +507,7 @@ export const ancestryUploadService = {
       await input.fill(value);
     }
 
-    logger.browser('ancestry-upload', `Filled ${field}: "${value}"`);
+    logger.browser('ancestry-upload', `Filled ${field}`);
     return { success: true };
   },
 

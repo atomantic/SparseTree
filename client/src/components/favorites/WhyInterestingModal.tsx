@@ -217,7 +217,7 @@ export function WhyInterestingModal({
             <button
               type="submit"
               disabled={isLoading || !whyInteresting.trim()}
-              className="px-4 py-2 bg-app-accent text-app-text rounded hover:bg-app-accent/80 transition-colors disabled:opacity-50 flex items-center gap-2"
+              className="px-4 py-2 bg-app-accent text-white rounded hover:bg-app-accent-hover transition-colors disabled:opacity-50 flex items-center gap-2"
             >
               {isLoading ? (
                 <>

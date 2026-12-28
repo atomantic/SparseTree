@@ -58,7 +58,7 @@ testRunnerRouter.post('/run/:type', async (req, res) => {
 // POST /api/test-runner/stop - Stop current test run
 testRunnerRouter.post('/stop', (_req, res) => {
   const stopped = testRunnerService.stopTests();
-  res.json({ success: stopped, data: { stopped } });
+  res.json({ success: true, data: { stopped } });
 });
 
 // GET /api/test-runner/events - SSE stream for test output

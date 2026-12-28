@@ -253,7 +253,7 @@ export function AuditTreeView({ dbId, onPersonIssuesClick }: AuditTreeViewProps)
           <button
             onClick={handlePathAudit}
             disabled={pathAuditing || !pathTarget.trim()}
-            className="px-3 py-1.5 rounded-lg bg-app-accent text-white hover:bg-app-accent/90 transition-colors text-sm flex items-center gap-1 disabled:opacity-50"
+            className="px-3 py-1.5 rounded-lg bg-app-accent text-white hover:bg-app-accent-hover transition-colors text-sm flex items-center gap-1 disabled:opacity-50"
           >
             {pathAuditing ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}
             Audit Path

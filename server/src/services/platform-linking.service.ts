@@ -7,7 +7,7 @@ import { isPlaceholderImage } from './scrapers/base.scraper.js';
 import { relationshipService } from './relationship.service.js';
 import { idMappingService } from './id-mapping.service.js';
 import { augmentationService, registerExternalIdentityIfEnabled } from './augmentation.service.js';
-import { logger } from '../lib/logger.js';
+import { logger, urlForLog } from '../lib/logger.js';
 import { ensureBrowserConnected } from '../utils/browserConnect.js';
 import { fetchHtml } from '../utils/fetchHtml.js';
 import { normalizePhotoUrl } from '../utils/normalizePhotoUrl.js';
@@ -55,7 +55,6 @@ export async function scrapeWikipedia(url: string): Promise<WikipediaData> {
   // Extract short description
   const shortDescMatch = html.match(/<div class="shortdescription[^"]*"[^>]*>([^<]+)<\/div>/i);
   const shortDesc = shortDescMatch ? shortDescMatch[1].trim() : '';
-  logger.data('augment', `Short description: ${shortDesc}`);
 
   // Extract first paragraph - look for <p> containing <b> (article title)
   let description = shortDesc;
@@ -83,7 +82,6 @@ export async function scrapeWikipedia(url: string): Promise<WikipediaData> {
       }
     }
   }
-  logger.data('augment', `Description: ${description.slice(0, 100)}...`);
 
   // Extract main image URL
   let photoUrl: string | undefined;
@@ -113,7 +111,7 @@ export async function scrapeWikipedia(url: string): Promise<WikipediaData> {
   if (photoUrl) {
     // Get larger version by removing size constraint
     photoUrl = normalizePhotoUrl(photoUrl, 'wikipedia').replace(/\/\d+px-/, '/500px-');
-    logger.photo('augment', `Photo URL: ${photoUrl.slice(0, 100)}`);
+    logger.photo('augment', 'Found Wikipedia photo');
   }
 
   return { title, description, photoUrl };
@@ -137,12 +135,12 @@ async function ensureAncestryLoggedIn(page: Page, targetUrl: string): Promise<vo
   }
 
   const username = credentials.email || credentials.username || '';
-  logger.auth('augment', `Auto-login triggered: Using saved credentials for ${username}`);
+  logger.auth('augment', 'Auto-login triggered with saved Ancestry credentials');
 
   const scraper = getScraper('ancestry');
   const loginSuccess = await scraper.performLogin(page, username, credentials.password)
-    .catch(err => {
-      logger.error('augment', `Auto-login failed: ${err.message}`);
+    .catch(() => {
+      logger.error('augment', 'Ancestry auto-login failed');
       return false;
     });
 
@@ -239,8 +237,6 @@ export async function scrapeLinkedIn(url: string): Promise<{ headline?: string; 
 
   await page.close();
 
-  logger.ok('augment', `Scraped LinkedIn: headline="${data.headline}", company="${data.company}"`);
-
   return { ...data, profileId };
 }
 
@@ -312,17 +308,17 @@ export async function scrapeWikiTree(url: string): Promise<{ title: string; desc
     photoUrl = undefined;
   } else {
     photoUrl = normalizePhotoUrl(photoUrl, 'wikitree');
-    logger.photo('augment', `WikiTree Photo URL: ${photoUrl}`);
+    logger.photo('augment', 'Found WikiTree photo');
   }
 
   return { title, description, photoUrl, wikiTreeId };
 }
 
 export async function linkWikipedia(personId: string, wikipediaUrl: string): Promise<PersonAugmentation> {
-  logger.start('augment', `Linking Wikipedia for ${personId}: ${wikipediaUrl}`);
+  logger.start('augment', `Linking Wikipedia for ${personId}`);
 
   const wikiData = await scrapeWikipedia(wikipediaUrl);
-  logger.ok('augment', `Scraped Wikipedia: ${wikiData.title}`);
+  logger.ok('augment', `Scraped Wikipedia for ${personId}`);
 
   const existing = await augmentationService.updateAugmentation(personId, existing => {
 
@@ -362,7 +358,7 @@ export async function linkWikipedia(personId: string, wikipediaUrl: string): Pro
 }
 
 export async function linkAncestry(personId: string, ancestryUrl: string): Promise<PersonAugmentation> {
-  logger.start('augment', `Linking Ancestry for ${personId}: ${ancestryUrl}`);
+  logger.start('augment', `Linking Ancestry for ${personId}: ${urlForLog(ancestryUrl)}`);
 
   const parsed = parseAncestryUrl(ancestryUrl);
   if (!parsed) {
@@ -377,7 +373,7 @@ export async function linkAncestry(personId: string, ancestryUrl: string): Promi
   await ensureAncestryLoggedIn(page, ancestryUrl);
 
   let photoUrl: string | null = await extractAncestryPhotoFromPage(page);
-  if (photoUrl) logger.photo('augment', `Found Ancestry photo: ${photoUrl}`);
+  if (photoUrl) logger.photo('augment', `Found Ancestry photo for ${personId}`);
 
   // Fallback selectors if primary didn't work
   if (!photoUrl) {
@@ -394,7 +390,7 @@ export async function linkAncestry(personId: string, ancestryUrl: string): Promi
       const photoSrc = await page.$eval(selector, el => el.getAttribute('src')).catch(() => null);
       if (photoSrc && !isPlaceholderImage(photoSrc)) {
         photoUrl = photoSrc;
-        logger.photo('augment', `Found Ancestry photo via fallback: ${photoUrl}`);
+        logger.photo('augment', `Found Ancestry photo via fallback for ${personId}`);
         break;
       }
     }
@@ -413,7 +409,7 @@ export async function linkAncestry(personId: string, ancestryUrl: string): Promi
     });
   }
 
-  logger.data('augment', `Extracted parents: father=${parentData.fatherId}(${parentData.fatherName}), mother=${parentData.motherId}(${parentData.motherName})`);
+  logger.data('augment', `Extracted parents for ${personId}: father=${parentData.fatherId ?? 'none'}, mother=${parentData.motherId ?? 'none'}`);
 
   await page.close();
 
@@ -457,7 +453,7 @@ export async function linkAncestry(personId: string, ancestryUrl: string): Promi
 }
 
 export async function linkLinkedIn(personId: string, linkedInUrl: string): Promise<PersonAugmentation> {
-  logger.start('augment', `Linking LinkedIn for ${personId}: ${linkedInUrl}`);
+  logger.start('augment', `Linking LinkedIn for ${personId}`);
 
   const profileId = parseLinkedInUrl(linkedInUrl);
   if (!profileId) {
@@ -465,7 +461,7 @@ export async function linkLinkedIn(personId: string, linkedInUrl: string): Promi
   }
 
   const linkedInData = await scrapeLinkedIn(linkedInUrl);
-  logger.ok('augment', `Scraped LinkedIn: ${linkedInData.headline || 'no headline'}`);
+  logger.ok('augment', `Scraped LinkedIn for ${personId}`);
 
   const existing = await augmentationService.updateAugmentation(personId, existing => {
 
@@ -503,7 +499,7 @@ export async function linkLinkedIn(personId: string, linkedInUrl: string): Promi
 }
 
 export async function linkWikiTree(personId: string, wikiTreeUrl: string): Promise<PersonAugmentation> {
-  logger.start('augment', `Linking WikiTree for ${personId}: ${wikiTreeUrl}`);
+  logger.start('augment', `Linking WikiTree for ${personId}`);
 
   const wikiTreeId = parseWikiTreeUrl(wikiTreeUrl);
   if (!wikiTreeId) {
@@ -511,7 +507,7 @@ export async function linkWikiTree(personId: string, wikiTreeUrl: string): Promi
   }
 
   const wikiTreeData = await scrapeWikiTree(wikiTreeUrl);
-  logger.ok('augment', `Scraped WikiTree: ${wikiTreeData.title}`);
+  logger.ok('augment', `Scraped WikiTree for ${personId}`);
 
   const existing = await augmentationService.updateAugmentation(personId, existing => {
 

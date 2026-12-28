@@ -12,7 +12,9 @@ import { createDatabaseService, databaseService } from '../../../server/src/serv
 import { createPostgresDatabase } from '../../../server/src/services/postgres-database.js';
 import { createJsonDatabase } from '../../../server/src/services/json-database.js';
 import { databaseRoutes } from '../../../server/src/routes/database.routes.js';
-import { personRoutes } from '../../../server/src/routes/person.routes.js';
+import { createPersonRoutes } from '../../../server/src/routes/person.routes.js';
+import { createSearchRoutes } from '../../../server/src/routes/search.routes.js';
+import { createIdMappingService } from '../../../server/src/services/id-mapping.service.js';
 import { errorHandler } from '../../../server/src/middleware/errorHandler.js';
 
 vi.mock('../../../server/src/services/scraper.service.js', () => ({ scraperService: { hasPhoto: () => false } }));
@@ -70,13 +72,18 @@ describePostgres('core reads from a rebuilt PostgreSQL store', () => {
   });
 
   const app = () => {
-    for (const key of ['listDatabases', 'getDatabaseInfo', 'getTreeStats', 'getOnThisDay', 'deleteDatabase', 'getPerson', 'getPersonsBatch', 'listPersons', 'createRoot', 'updateRoot', 'refreshRootCount', 'calculateMaxGenerations'] as const) {
+    for (const key of ['listDatabases', 'getDatabaseInfo', 'getTreeStats', 'getOnThisDay', 'deleteDatabase', 'getPerson', 'getPersonsBatch', 'listPersons', 'createRoot', 'updateRoot', 'refreshRootCount', 'calculateMaxGenerations', 'isPostgresEnabled', 'resolveDbId'] as const) {
       vi.spyOn(databaseService, key).mockImplementation(service[key] as never);
     }
     const server = express();
     server.use(express.json());
     server.use('/api/databases', databaseRoutes);
-    server.use('/api/persons', personRoutes);
+    server.use('/api/persons', createPersonRoutes({
+      postgresService: store,
+      idMappingService: createIdMappingService(store),
+      searchService: service,
+    }));
+    server.use('/api/search', createSearchRoutes(service));
     server.use(errorHandler);
     return server;
   };
@@ -142,6 +149,81 @@ describePostgres('core reads from a rebuilt PostgreSQL store', () => {
     expect(calculated.body.data.maxGenerations).toBe(1);
     const stats = await request(server).get(`/api/databases/${root}/stats`).expect(200);
     expect(stats.body.data.totalPersons).toBe(3);
+  });
+
+  it('exposes a new root and its ancestors to searches, stats, lists, and relationship writes', async () => {
+    await store.run("INSERT INTO parent_edge (child_id, parent_id, parent_role) VALUES (@father, @mother, 'parent')", { father, mother });
+    const server = app();
+    const created = await request(server).post('/api/databases').send({ personId: 'FATHER-001' }).expect(200);
+    expect(created.body.data).toMatchObject({ rootId: father, personCount: 2 });
+
+    const search = await request(server).get(`/api/search/${father}?q=Example`).expect(200);
+    const people = await request(server).get(`/api/persons/${father}`).expect(200);
+    for (const response of [search, people]) {
+      expect(response.body.data.total).toBe(2);
+      expect(response.body.data.results.map((person: { id: string }) => person.id)).toEqual([father, mother]);
+    }
+    const quick = await request(server).get(`/api/persons/${father}/quick-search?q=Example`).expect(200);
+    expect(quick.body.data.map((person: { personId: string }) => person.personId)).toEqual([father, mother]);
+    const stats = await request(server).get(`/api/databases/${father}/stats`).expect(200);
+    expect(stats.body.data).toMatchObject({
+      totalPersons: 2,
+      generations: [{ generation: 0, count: 1 }, { generation: 1, count: 1 }],
+    });
+
+    const linked = await request(server).post(`/api/persons/${father}/${father}/link-relationship`)
+      .send({ relationshipType: 'child', newPerson: { name: 'New Child' } }).expect(200);
+    expect(await service.personExists(father, linked.body.data.targetId)).toBe(true);
+    expect((await service.getDatabaseInfo(father)).personCount).toBe(3);
+  });
+
+  it('applies the configured generation limit when creating a root', async () => {
+    await store.run(
+      `INSERT INTO parent_edge (child_id, parent_id, parent_role) VALUES
+       (@father, @mother, 'parent'), (@mother, @root, 'parent')`, { father, mother, root },
+    );
+    const created = await request(app()).post('/api/databases').send({ personId: father, maxGenerations: 1 }).expect(200);
+    expect(created.body.data).toMatchObject({ personCount: 2, maxGenerations: 1 });
+    expect(await service.personExists(father, root)).toBe(false);
+    expect(await service.personExists(father, mother)).toBe(true);
+  });
+
+  it('repairs a legacy root with no memberships, using the shortest generation through cycles', async () => {
+    await store.run(
+      `INSERT INTO database_info (db_id, root_id, person_count) VALUES ('legacy-db', @father, 1)`, { father },
+    );
+    // Father reaches Mother directly and via the original Root, which links back to Father.
+    await store.run(
+      `INSERT INTO parent_edge (child_id, parent_id, parent_role) VALUES
+       (@father, @root, 'parent'), (@father, @mother, 'parent')`, { father, mother, root },
+    );
+    const server = app();
+    const repair = () => request(server).post('/api/databases/legacy-db/calculate-generations').expect(200);
+    for (const repaired of await Promise.all([repair(), repair()])) {
+      expect(repaired.body.data).toMatchObject({ rootId: father, personCount: 3, maxGenerations: 1 });
+    }
+    const memberships = await store.queryAll(
+      "SELECT person_id, generation, is_root FROM database_membership WHERE db_id = 'legacy-db'",
+    );
+    expect(memberships).toHaveLength(3);
+    expect(memberships).toEqual(expect.arrayContaining([
+      { person_id: father, generation: 0, is_root: true },
+      { person_id: mother, generation: 1, is_root: false },
+      { person_id: root, generation: 1, is_root: false },
+    ]));
+  });
+
+  it('rolls back root creation when a membership cannot be inserted', async () => {
+    await store.run(`CREATE FUNCTION reject_root_member() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'fixture rejects root membership'; END; $$`);
+    await store.run('CREATE TRIGGER reject_root_member BEFORE INSERT ON database_membership FOR EACH ROW EXECUTE FUNCTION reject_root_member()');
+    try {
+      await expect(service.createRoot(father)).rejects.toThrow('fixture rejects root membership');
+      expect(await service.resolveDbId(father)).toBeNull();
+    } finally {
+      await store.run('DROP TRIGGER reject_root_member ON database_membership');
+      await store.run('DROP FUNCTION reject_root_member()');
+    }
   });
 
   it('creates roots and preserves sample protection before destructive cleanup', async () => {

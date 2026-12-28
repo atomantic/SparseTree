@@ -761,7 +761,7 @@ export function SparseTreePage() {
             {/* Link to person detail */}
             <Link
               to={`/person/${dbId}/${selectedNode.id}`}
-              className="block w-full py-2 bg-app-accent text-app-text text-center rounded hover:bg-app-accent/80 transition-colors"
+              className="block w-full py-2 bg-app-accent text-white text-center rounded hover:bg-app-accent-hover transition-colors"
             >
               View Details
             </Link>

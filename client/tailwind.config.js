@@ -3,6 +3,14 @@ export default {
   darkMode: 'class',
   theme: {
     extend: {
+      textColor: {
+        'app-accent': 'var(--color-app-accent-text)',
+        'app-success': 'var(--color-app-success-text)',
+        'app-warning': 'var(--color-app-warning-text)',
+        'app-error': 'var(--color-app-error-text)',
+        'app-male': 'var(--color-male-text)',
+        'app-female': 'var(--color-female-text)',
+      },
       screens: {
         'xs': '480px',
       },

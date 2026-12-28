@@ -19,7 +19,7 @@ SparseTree/
 
 ### Prerequisites
 
-- Node.js 18+
+- Node.js 22.18+
 - npm 9+
 - PostgreSQL 15+ for normalized queries and local writes; read-only JSON browsing remains available without it
 

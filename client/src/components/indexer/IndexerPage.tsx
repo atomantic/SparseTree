@@ -186,7 +186,7 @@ export function IndexerPage() {
               <button
                 onClick={handleLaunchBrowser}
                 disabled={isLaunching}
-                className="px-3 py-2 min-h-[40px] text-sm bg-app-accent text-app-text rounded hover:bg-app-accent-hover disabled:opacity-50"
+                className="px-3 py-2 min-h-[40px] text-sm bg-app-accent text-white rounded hover:bg-app-accent-hover disabled:opacity-50"
               >
                 {isLaunching ? 'Launching...' : 'Launch Browser'}
               </button>
@@ -196,7 +196,7 @@ export function IndexerPage() {
               <button
                 onClick={handleConnectBrowser}
                 disabled={isConnecting}
-                className="px-3 py-2 min-h-[40px] text-sm bg-app-accent text-app-text rounded hover:bg-app-accent-hover disabled:opacity-50"
+                className="px-3 py-2 min-h-[40px] text-sm bg-app-accent text-white rounded hover:bg-app-accent-hover disabled:opacity-50"
               >
                 {isConnecting ? 'Connecting...' : 'Connect'}
               </button>
@@ -206,7 +206,7 @@ export function IndexerPage() {
               <button
                 onClick={handleOpenFamilySearch}
                 disabled={isConnecting}
-                className="px-3 py-2 min-h-[40px] text-sm bg-app-accent text-app-text rounded hover:bg-app-accent-hover disabled:opacity-50"
+                className="px-3 py-2 min-h-[40px] text-sm bg-app-accent text-white rounded hover:bg-app-accent-hover disabled:opacity-50"
               >
                 Open FamilySearch
               </button>
@@ -337,7 +337,7 @@ export function IndexerPage() {
             <button
               onClick={handleStart}
               disabled={loading || !canStartIndexing || isRunning}
-              className="w-full px-4 py-2 min-h-[40px] bg-app-accent text-app-text rounded-md hover:bg-app-accent-hover disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full px-4 py-2 min-h-[40px] bg-app-accent text-white rounded-md hover:bg-app-accent-hover disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loading ? 'Starting...' : 'Start Indexing'}
             </button>

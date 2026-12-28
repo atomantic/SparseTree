@@ -238,7 +238,7 @@ export const ancestryTreeService = {
       return null;
     }
     if (!person.parents || person.parents.length === 0) {
-      logger.warn('ancestry-tree', `Expand: ${person.name} (${personId}) has no parents defined`);
+      logger.warn('ancestry-tree', `Expand: ${personId} has no parents defined`);
       return null;
     }
 
@@ -246,7 +246,7 @@ export const ancestryTreeService = {
     const [personsFatherId, personsMotherId] = person.parents;
     const father = personsFatherId ? db[personsFatherId] : undefined;
     const mother = personsMotherId ? db[personsMotherId] : undefined;
-    logger.data('ancestry-tree', `Expand: ${person.name}: father=${father?.name || personsFatherId || 'none'}, mother=${mother?.name || personsMotherId || 'none'}`);
+    logger.data('ancestry-tree', `Expand: ${personId}: father=${personsFatherId || 'none'}, mother=${personsMotherId || 'none'}`);
 
     const unit = buildFamilyUnit(personsFatherId, personsMotherId, db, 1, depth);
     return unit || null;

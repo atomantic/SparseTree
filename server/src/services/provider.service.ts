@@ -14,7 +14,7 @@ import type {
 import { browserService, isFamilySearchAuthUrl } from './browser.service.js';
 import { credentialsService } from './credentials.service.js';
 import { getScraper, getProviderInfo, listProviders, PROVIDER_DEFAULTS } from './scrapers/index.js';
-import { logger } from '../lib/logger.js';
+import { logger, urlForLog } from '../lib/logger.js';
 import { DATA_DIR } from '../utils/paths.js';
 
 const CONFIG_FILE = path.join(DATA_DIR, 'provider-config.json');
@@ -301,7 +301,7 @@ export const providerService = {
       }).catch(() => false);
 
       if (!clicked) {
-        logger.warn('auth', `Could not find Google login button on ${page.url()}`);
+        logger.warn('auth', `Could not find Google login button on ${urlForLog(page.url())}`);
         return { authenticated: false, method: 'google', error: 'Could not find Google login button. Complete login manually in the browser via Settings > Providers.' };
       }
 

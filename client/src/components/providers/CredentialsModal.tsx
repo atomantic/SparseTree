@@ -118,7 +118,7 @@ export function CredentialsModal({
               <AlertTriangle size={20} className="text-app-warning shrink-0 mt-0.5" />
               <div className="text-sm text-app-warning">
                 <p className="font-medium">Security Notice</p>
-                <p className="mt-1 text-app-warning/80">
+                <p className="mt-1">
                   Credentials are encrypted and stored locally on this server. They are used only for auto-login when sessions expire.
                 </p>
               </div>
@@ -212,7 +212,7 @@ export function CredentialsModal({
             <button
               type="submit"
               disabled={saving || isLoading}
-              className="px-4 py-2 bg-app-accent text-app-text rounded hover:bg-app-accent/80 transition-colors disabled:opacity-50 flex items-center gap-2"
+              className="px-4 py-2 bg-app-accent text-white rounded hover:bg-app-accent-hover transition-colors disabled:opacity-50 flex items-center gap-2"
             >
               {(saving || isLoading) ? (
                 <>

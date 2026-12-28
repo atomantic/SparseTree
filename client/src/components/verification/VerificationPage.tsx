@@ -9,7 +9,8 @@ const actions = [
   { label: 'Needs research', value: 'needs_research', key: '3' },
   { label: 'Skip', value: 'skip', key: '4' },
 ] as const;
-const button = 'min-h-[44px] min-w-[44px] rounded-lg border border-app-border px-4 py-2 font-medium hover:bg-app-hover disabled:opacity-50';
+const button = 'min-h-[44px] min-w-[44px] rounded-lg border border-app-border px-4 py-2 font-medium disabled:opacity-50';
+const secondaryButton = `${button} hover:bg-app-hover`;
 const personPath = (dbId: string, personId: string) =>
   `/person/${encodeURIComponent(dbId)}/${encodeURIComponent(personId)}`;
 
@@ -131,7 +132,7 @@ function VerificationQueue({ dbId }: { dbId: string }) {
       {queue.status === 'error' && (
         <div className="space-y-3">
           <p role="alert">{queue.message}</p>
-          <button className={button} onClick={reload}>Retry</button>
+          <button className={secondaryButton} onClick={reload}>Retry</button>
         </div>
       )}
       {queue.status !== 'error' && (
@@ -149,7 +150,7 @@ function VerificationQueue({ dbId }: { dbId: string }) {
       {queue.status === 'ready' && !item && (
         <div className="space-y-3">
           <p role="status">{mayHaveSkipped ? 'You reached the end of this pass.' : 'No subjects are awaiting verification.'}</p>
-          {mayHaveSkipped && <button className={button} onClick={() => { setAfter(undefined); reload(); }}>Return to skipped subjects</button>}
+          {mayHaveSkipped && <button className={secondaryButton} onClick={() => { setAfter(undefined); reload(); }}>Return to skipped subjects</button>}
         </div>
       )}
       {item && (
@@ -206,12 +207,12 @@ function VerificationQueue({ dbId }: { dbId: string }) {
             {actions.map(action => (
               <button
                 key={action.value}
-                className={`${button} ${action.value === 'confirmed' ? 'bg-app-accent' : ''}`}
+                className={action.value === 'confirmed' ? `${button} bg-app-accent text-white hover:bg-app-accent-hover` : secondaryButton}
                 disabled={saving}
                 aria-keyshortcuts={action.key}
                 onClick={() => void act(action.value)}
               >
-                {action.label} <kbd className="ml-1 text-xs text-app-text-muted">{action.key}</kbd>
+                {action.label} <kbd className={`ml-1 text-xs ${action.value === 'confirmed' ? '' : 'text-app-text-muted'}`}>{action.key}</kbd>
               </button>
             ))}
           </div>

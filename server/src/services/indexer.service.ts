@@ -128,8 +128,6 @@ export const indexerService = {
       const lines = data.toString().split('\n').filter(l => l.trim());
 
       for (const line of lines) {
-        logger.data('cli', line);
-
         // Parse progress from CLI output
         // Format: "icon GGG ID (PARENT+PARENT) LIFESPAN NAME, LOCATION [OCCUPATION]"
         // Where GGG is generation number like 000, 001, etc.
