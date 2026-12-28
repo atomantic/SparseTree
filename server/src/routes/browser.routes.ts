@@ -56,7 +56,7 @@ router.put('/config', (req: Request, res: Response) => {
 // Launch browser process
 router.post('/launch', asyncHandler(async (_req: Request, res: Response) => {
   const result = await browserService.launchBrowser();
-  res.json({ success: result.success, data: result });
+  res.json({ success: true, data: result });
 }));
 
 // Check if browser process is running

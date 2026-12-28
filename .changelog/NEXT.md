@@ -155,3 +155,5 @@
 - Dead `/socket.io` Vite proxy config
 - Removed `lodash.sample` and its declaration file, replacing it with a typed random-element helper for graph path selection.
 - Removed the legacy provider sync API, including single-person imports and batch sync that could overwrite local tree data.
+
+- **[issue-352] Browser launch and test stop outcomes** — Preserve failed operation messages in successful HTTP response envelopes so the UI can display the server result and refresh status.
