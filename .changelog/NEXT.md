@@ -1,5 +1,7 @@
 # Unreleased Changes
 
+- **[issue-417] Show newly loaded ancestors in Columns view** — Expanding a branch reveals new generations and updates the loaded depth. The visible-generation controls can hide and restore columns.
+
 - **[issue-427] Search pagination keeps submitted filters** — Next and Previous keep browsing the same results while you edit the fields. Search and Enter apply the edits from page 1.
 
 - **[issue-421] Missing trees show an error** — Opening a missing tree offers a way back to the dashboard, and opening another tree starts a fresh load.
@@ -99,17 +101,7 @@
 
 ## Fixed
 
-- **[issue-350] Bad requests and missing trees return client errors** — Malformed or oversized JSON, missing request bodies, unknown trees and invalid root creation now return their appropriate 400, 404, 409 or 413 status with the standard error response. Expected client errors are logged as warnings; unexpected failures keep their 500 stack-trace logging.
-
-- **[issue-347] Compare only FamilySearch aliases as already uploaded** — Locally added aliases remain visible as alternate names that can be uploaded.
-
-- **[issue-338] Tree auditor person cards have clear accessible controls** — Each person card uses one named link for the avatar and details, and the ancestor control announces who it loads.
-
-- **[issue-337] Expose navigation and disclosure state to assistive technology** — Active sidebar links and page tabs announce the current page, expandable controls expose their state, and the ancestry view menu closes on Escape and returns focus to its button.
-
-- **[issue-324] Dialog failures stay visible and accessible** — Platform link and relationship search/link/create errors now appear inside their open dialogs as announced alerts; platform URL errors are associated with the input, and credential errors are announced.
-
-- **[issue-321] Parse full birth dates in quick AI discovery** — JSON-only discovery now uses the shared date parser, so day-first birth dates are filtered by their year when excluding ancient people.
+- **[issue-407] Parent discovery explains missing Ancestry tree numbers** — SparseTree reports the missing tree number before opening a provider page.
 
 - Report a save error for favorites and person details when configured PostgreSQL is unavailable, preserving their JSON backups. (#447)
 
@@ -156,6 +148,18 @@
 
 - **[issue-318] Purge works again and can erase a person** — `scripts/purge.ts` no longer crashes on nested data folders or deletes your augmentation data by default, and the new `--erase` option removes a person from PostgreSQL, data files and unshared photos.
 - **[issue-326] Keyboard access for narrow provider cards** — Profile links and provider actions respond to the keyboard, and expanding or collapsing a card keeps focus on its toggle.
+
+- **[issue-321] Parse full birth dates in quick AI discovery** — JSON-only discovery now uses the shared date parser, so day-first birth dates are filtered by their year when excluding ancient people.
+
+- **[issue-324] Dialog failures stay visible and accessible** — Platform link and relationship search/link/create errors now appear inside their open dialogs as announced alerts; platform URL errors are associated with the input, and credential errors are announced.
+
+- **[issue-337] Expose navigation and disclosure state to assistive technology** — Active sidebar links and page tabs announce the current page, expandable controls expose their state, and the ancestry view menu closes on Escape and returns focus to its button.
+
+- **[issue-338] Tree auditor person cards have clear accessible controls** — Each person card uses one named link for the avatar and details, and the ancestor control announces who it loads.
+
+- **[issue-347] Compare only FamilySearch aliases as already uploaded** — Locally added aliases remain visible as alternate names that can be uploaded.
+
+- **[issue-350] Bad requests and missing trees return client errors** — Malformed or oversized JSON, missing request bodies, unknown trees and invalid root creation now return their appropriate 400, 404, 409 or 413 status with the standard error response. Expected client errors are logged as warnings; unexpected failures keep their 500 stack-trace logging.
 
 ## Security
 

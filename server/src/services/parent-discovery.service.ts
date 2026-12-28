@@ -20,6 +20,7 @@ import { getScraper } from './scrapers/index.js';
 import { PROVIDER_DEFAULTS } from './scrapers/base.scraper.js';
 import { logger } from '../lib/logger.js';
 import { namesMatch } from '../utils/normalizeName.js';
+import { providerPersonUrl } from '../utils/providerPersonUrl.js';
 
 interface DiscoverParentsResult {
   personId: string;
@@ -50,24 +51,6 @@ interface DiscoverAncestorsResult {
   personsVisited: number;
   results: DiscoverParentsResult[];
   error?: string;
-}
-
-/**
- * Get the provider URL for a person, constructing it from the external ID and provider info.
- */
-function buildProviderUrl(provider: BuiltInProvider, externalId: string, treeId?: string): string {
-  switch (provider) {
-    case 'ancestry':
-      return treeId
-        ? `https://www.ancestry.com/family-tree/person/tree/${treeId}/person/${externalId}/facts`
-        : `https://www.ancestry.com/search/?name=${externalId}`;
-    case 'familysearch':
-      return `https://www.familysearch.org/tree/person/details/${externalId}`;
-    case 'wikitree':
-      return `https://www.wikitree.com/wiki/${externalId}`;
-    default:
-      return '';
-  }
 }
 
 /**
@@ -155,14 +138,6 @@ export const parentDiscoveryService = {
       return result;
     }
 
-    // Ensure authenticated with provider (handles browser connection + login)
-    signal?.throwIfAborted();
-    const authResult = await providerService.ensureAuthenticated(provider);
-    if (!authResult.authenticated) {
-      result.error = authResult.error || `Not authenticated with ${provider}`;
-      return result;
-    }
-
     // Get scraper and verify it supports parent extraction
     const scraper = getScraper(provider);
     if (!scraper.extractParentIds) {
@@ -176,9 +151,23 @@ export const parentDiscoveryService = {
       treeId = await getAncestryTreeId(personId) || await getAncestryTreeId(canonicalId);
     }
 
-    // Build the person URL and navigate worker page to it
-    // (Ancestry scraper reads tree ID from the page URL before navigating to facts)
-    const personUrl = buildProviderUrl(provider, externalId, treeId);
+    // Ancestry's scraper reads the tree ID from the page URL.
+    const personUrl = providerPersonUrl(provider, externalId, treeId);
+    if (!personUrl) {
+      result.error = provider === 'ancestry'
+        ? "This person's Ancestry link has no tree number"
+        : `No profile URL available for ${provider}`;
+      return result;
+    }
+
+    // Ensure authenticated with provider (handles browser connection + login)
+    signal?.throwIfAborted();
+    const authResult = await providerService.ensureAuthenticated(provider);
+    if (!authResult.authenticated) {
+      result.error = authResult.error || `Not authenticated with ${provider}`;
+      return result;
+    }
+
     logger.start('discover', `Discovering ${provider} parent IDs for ${canonicalId}`);
 
     signal?.throwIfAborted();
@@ -233,7 +222,8 @@ export const parentDiscoveryService = {
       const confidence = nameMatch ? 1.0 : 0.7;
 
       // Register the external ID
-      const providerUrl = buildProviderUrl(provider, matchedExternalId, treeId);
+      const providerUrl = providerPersonUrl(provider, matchedExternalId, treeId);
+      if (!providerUrl) continue;
 
       await idMappingService.registerExternalId(parent.parentId, provider, matchedExternalId, {
         url: providerUrl,

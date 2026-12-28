@@ -18,7 +18,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, Link, useNavigate, Navigate } from 'react-router-dom';
 import { ChevronDown } from 'lucide-react';
-import type { AncestryTreeResult, ExpandAncestryRequest, MapData } from '@fsf/shared';
+import type { AncestryFamilyUnit, AncestryTreeResult, ExpandAncestryRequest, MapData } from '@fsf/shared';
 import { api } from '../../services/api';
 
 // View components
@@ -42,6 +42,15 @@ const VIEW_MODES: { id: ViewMode; label: string; icon: string; description: stri
 ];
 
 const DEFAULT_VIEW: ViewMode = 'fan';
+
+// Expansion responses number generations relative to the expanded person.
+function getLoadedDepth(units: AncestryFamilyUnit[] = []): number {
+  return units.reduce((depth, unit) => Math.max(
+    depth,
+    1 + getLoadedDepth(unit.fatherParentUnits),
+    1 + getLoadedDepth(unit.motherParentUnits),
+  ), 0);
+}
 
 export function AncestryTreeView() {
   const { dbId, personId, viewMode: urlViewMode } = useParams<{
@@ -160,14 +169,14 @@ function AncestryTreeRoute({ dbId, personId, urlViewMode }: {
         if (!units) return false;
 
         for (const unit of units) {
-          if (unit.father?.id === request.fatherId) {
+          if (request.fatherId && unit.father?.id === request.fatherId) {
             if (!unit.fatherParentUnits) unit.fatherParentUnits = [];
             unit.fatherParentUnits.push(expandedData);
             if (unit.father) unit.father.hasMoreAncestors = false;
             return true;
           }
 
-          if (unit.mother?.id === request.motherId) {
+          if (request.motherId && unit.mother?.id === request.motherId) {
             if (!unit.motherParentUnits) unit.motherParentUnits = [];
             unit.motherParentUnits.push(expandedData);
             if (unit.mother) unit.mother.hasMoreAncestors = false;
@@ -181,7 +190,8 @@ function AncestryTreeRoute({ dbId, personId, urlViewMode }: {
         return false;
       };
 
-      updateUnit(newData.parentUnits);
+      if (!updateUnit(newData.parentUnits)) return prevData;
+      newData.maxGenerationLoaded = getLoadedDepth(newData.parentUnits);
       return newData;
     });
   }, [dbId, expandingNodes, treeData]);

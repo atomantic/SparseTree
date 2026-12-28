@@ -15,6 +15,7 @@ import { findLocalPhoto, hasLocalPhoto, InvalidPathError, PHOTOS_DIR, requireFil
 import { resolveCanonicalOrFail as resolveCanonicalWithService } from '../utils/resolveCanonical.js';
 import { isCanonicalId } from '../utils/validation.js';
 import { getPhotoSuffix, getCachedProviderData } from '../utils/providerCache.js';
+import { providerPersonUrl } from '../utils/providerPersonUrl.js';
 
 const BROWSER_PHOTO_SOURCES = ['generic', 'familysearch', 'wiki', 'ancestry', 'wikitree', 'linkedin'] as const;
 const VALID_RELATIONSHIP_TYPES = ['father', 'mother', 'spouse', 'child'] as const;
@@ -185,7 +186,7 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
     const identities = Array.from(externalIds.entries()).map(([source, externalId]) => ({
       source,
       externalId,
-      url: getProviderUrl(source, externalId),
+      url: providerPersonUrl(source, externalId),
     }));
 
     res.json({
@@ -280,20 +281,6 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
       }
     });
   });
-
-  /**
-   * Get profile URL for a provider
-   */
-  function getProviderUrl(source: string, externalId: string): string | undefined {
-    const urls: Record<string, (id: string) => string> = {
-      familysearch: (id) => `https://www.familysearch.org/tree/person/details/${id}`,
-      ancestry: (id) => `https://www.ancestry.com/family-tree/person/${id}`,
-      wikitree: (id) => `https://www.wikitree.com/wiki/${id}`,
-      geni: (id) => `https://www.geni.com/people/${id}`,
-      findagrave: (id) => `https://www.findagrave.com/memorial/${id}`,
-    };
-    return urls[source]?.(externalId);
-  }
 
   // =============================================================================
   // LOCAL OVERRIDE ENDPOINTS
