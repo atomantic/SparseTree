@@ -416,22 +416,23 @@ function AuditPersonNode({
     >
       {/* Person row */}
       <div className="flex items-center gap-2 p-2 bg-app-card">
-        <Link to={`/person/${dbId}/${person.id}`} className="flex-shrink-0">
+        <Link to={`/person/${dbId}/${person.id}`} className="flex-1 min-w-0 flex items-center gap-2">
           <div
-            className="w-8 h-8 rounded-full overflow-hidden flex items-center justify-center"
+            className="w-8 h-8 rounded-full overflow-hidden flex items-center justify-center flex-shrink-0"
             style={{ borderWidth: '2px', borderColor: genderColors.border }}
           >
             <AvatarPlaceholder gender={person.gender} className="w-full h-full" />
           </div>
-        </Link>
-        <Link to={`/person/${dbId}/${person.id}`} className="flex-1 min-w-0">
-          <div className="text-xs font-semibold text-app-text truncate">{person.name}</div>
-          <div className="text-[10px] text-app-text-muted">{person.lifespan}</div>
+          <div className="flex-1 min-w-0">
+            <div className="text-xs font-semibold text-app-text truncate">{person.name}</div>
+            <div className="text-[10px] text-app-text-muted">{person.lifespan}</div>
+          </div>
         </Link>
         {onExpand && (
           <button
             onClick={(e) => { e.stopPropagation(); e.preventDefault(); onExpand(); }}
             disabled={isExpanding}
+            aria-label={`Load ancestors of ${person.name}`}
             className="flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center bg-app-bg-secondary hover:bg-app-hover"
           >
             {isExpanding ? (
