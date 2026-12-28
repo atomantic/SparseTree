@@ -99,6 +99,8 @@
 
 ## Fixed
 
+- **[issue-321] Parse full birth dates in quick AI discovery** — JSON-only discovery now uses the shared date parser, so day-first birth dates are filtered by their year when excluding ancient people.
+
 - Report a save error for favorites and person details when configured PostgreSQL is unavailable, preserving their JSON backups. (#447)
 
 - **[issue-352] Browser launch and test stop outcomes** — Preserve failed operation messages in successful HTTP response envelopes so the UI can display the server result and refresh status.

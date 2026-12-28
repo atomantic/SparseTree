@@ -5,7 +5,12 @@ import { postgresService } from '../db/postgres.service.js';
 import { getAIToolkit } from './ai-toolkit.service.js';
 import { logger } from '../lib/logger.js';
 import { isPossiblyLiving } from '../utils/isPossiblyLiving.js';
+import { parseYear } from '../utils/parseYear.js';
 import type { Person } from '@fsf/shared';
+
+export function getBirthYear(person: Person): number | null {
+  return parseYear(person.birth?.date ?? person.lifespan?.split('-')[0]);
+}
 
 /**
  * Safe JSON parse that returns null instead of throwing
@@ -594,19 +599,6 @@ export const aiDiscoveryService = {
 
     // Get persons with interesting attributes first (prioritize those with bios, occupations)
     let personsToAnalyze: Array<{ id: string; person: Person }> = [];
-
-    // Helper to extract birth year from person data
-    const getBirthYear = (person: Person): number | null => {
-      if (!person.birth?.date && !person.lifespan) return null;
-      const dateStr = person.birth?.date || person.lifespan?.split('-')[0] || '';
-      const cleaned = dateStr.trim();
-      if (cleaned.toUpperCase().includes('BC')) {
-        const num = parseInt(cleaned.replace(/BC/i, ''));
-        return isNaN(num) ? null : -num;
-      }
-      const num = parseInt(cleaned);
-      return isNaN(num) ? null : num;
-    };
 
     if (postgresEnabled) {
       const internalDbId = await databaseService.resolveDbId(dbId);
