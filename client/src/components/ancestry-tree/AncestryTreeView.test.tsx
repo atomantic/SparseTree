@@ -69,3 +69,30 @@ it('ignores a failed lookup after navigating to another tree', async () => {
   expect(screen.queryByText('Error: Old lookup failed')).toBeNull();
   expect(screen.getByText('Existing Root')).toBeTruthy();
 });
+
+it('announces the selected view and returns focus to the expanded menu button on Escape', async () => {
+  vi.mocked(api.getAncestryTree).mockResolvedValue({
+    rootPerson: { id: 'root', name: 'Root Person', gender: 'unknown', lifespan: '1980–', hasMoreAncestors: false },
+    parentUnits: [],
+    maxGenerationLoaded: 1,
+  });
+  render(
+    <MemoryRouter initialEntries={['/tree/db/root/fan']}>
+      <Routes>
+        <Route path="/tree/:dbId/:personId/:viewMode" element={<AncestryTreeView />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+
+  const menuButton = await screen.findByRole('button', { name: /Fan Chart/ });
+  expect(menuButton.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(menuButton);
+
+  expect(menuButton.getAttribute('aria-expanded')).toBe('true');
+  expect(screen.getByRole('button', { name: /Radial pedigree/ }).getAttribute('aria-current')).toBe('page');
+
+  fireEvent.keyDown(window, { key: 'Escape' });
+
+  expect(menuButton.getAttribute('aria-expanded')).toBe('false');
+  expect(document.activeElement).toBe(menuButton);
+});

@@ -357,6 +357,7 @@ export function AuditPage() {
           {/* Config toggle */}
           <button
             onClick={() => setShowConfig(!showConfig)}
+            aria-expanded={showConfig}
             className="px-3 py-2 min-h-[40px] rounded-lg bg-app-card border border-app-border text-app-text hover:bg-app-hover transition-colors text-sm flex items-center gap-1"
           >
             <ChevronDown size={14} className={`transition-transform ${showConfig ? 'rotate-180' : ''}`} />
@@ -498,6 +499,7 @@ export function AuditPage() {
             <button
               key={t.id}
               onClick={() => setActiveTab(t.id)}
+              aria-current={activeTab === t.id ? 'page' : undefined}
               className={`px-4 py-2 min-h-[40px] text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
                 activeTab === t.id
                   ? 'border-app-accent text-app-accent'
@@ -907,6 +909,7 @@ function RunsTab({ runs, loading, expandedRunId, runSummary, onExpand, onRefresh
             <div key={run.runId} className="bg-app-card border border-app-border rounded-lg">
               <button
                 onClick={() => onExpand(run.runId)}
+                aria-expanded={expandedRunId === run.runId}
                 className="w-full p-3 sm:p-4 text-left hover:bg-app-hover transition-colors rounded-lg flex items-center justify-between gap-2"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3 min-w-0">

@@ -107,6 +107,7 @@ export function Sidebar() {
       className={navLinkClasses(item.path, indent)}
       onClick={closeMobile}
       title={isCollapsed ? item.label : undefined}
+      aria-current={isActive(item.path) ? 'page' : undefined}
     >
       {item.icon}
       {!isCollapsed && <span className={indent ? 'text-sm' : ''}>{item.label}</span>}
@@ -146,6 +147,7 @@ export function Sidebar() {
             ${isCollapsed ? 'justify-center px-2' : 'px-3'}
           `}
           title={isCollapsed ? displayName : undefined}
+          aria-expanded={isExpanded}
         >
           {renderIcon()}
           {!isCollapsed && (

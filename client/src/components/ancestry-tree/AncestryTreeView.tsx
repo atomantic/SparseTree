@@ -15,7 +15,7 @@
  * /tree/:dbId/:personId/columns    - Generational columns
  * /tree/:dbId/:personId/focus      - Focus navigator
  */
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, Link, useNavigate, Navigate } from 'react-router-dom';
 import { ChevronDown } from 'lucide-react';
 import type { AncestryTreeResult, ExpandAncestryRequest, MapData } from '@fsf/shared';
@@ -72,6 +72,7 @@ function AncestryTreeRoute({ dbId, personId, urlViewMode }: {
   const [error, setError] = useState<string | null>(null);
   const [expandingNodes, setExpandingNodes] = useState<Set<string>>(new Set());
   const [isViewMenuOpen, setIsViewMenuOpen] = useState(false);
+  const viewMenuButtonRef = useRef<HTMLButtonElement>(null);
   const [mapData, setMapData] = useState<MapData | null>(null);
   const [mapLoading, setMapLoading] = useState(false);
 
@@ -192,6 +193,21 @@ function AncestryTreeRoute({ dbId, personId, urlViewMode }: {
     setIsViewMenuOpen(false);
   };
 
+  useEffect(() => {
+    if (!isViewMenuOpen) return;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        event.preventDefault();
+        setIsViewMenuOpen(false);
+        viewMenuButtonRef.current?.focus();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isViewMenuOpen]);
+
   // Redirect to default view if no view mode specified
   if (dbId && rootId && !urlViewMode) {
     return <Navigate to={`/tree/${dbId}/${rootId}/${DEFAULT_VIEW}`} replace />;
@@ -247,7 +263,9 @@ function AncestryTreeRoute({ dbId, personId, urlViewMode }: {
         <div className="flex items-center gap-2 sm:gap-4">
           <div className="relative flex-1 sm:flex-initial">
             <button
+              ref={viewMenuButtonRef}
               onClick={() => setIsViewMenuOpen(!isViewMenuOpen)}
+              aria-expanded={isViewMenuOpen}
               className="w-full sm:w-auto flex items-center justify-center gap-2 px-3 py-2 min-h-[40px] rounded-lg bg-app-bg border border-app-border hover:bg-app-hover transition-colors"
             >
               <span>{currentMode.icon}</span>
@@ -268,6 +286,7 @@ function AncestryTreeRoute({ dbId, personId, urlViewMode }: {
                     <button
                       key={mode.id}
                       onClick={() => changeViewMode(mode.id)}
+                      aria-current={viewMode === mode.id ? 'page' : undefined}
                       className={`w-full px-4 py-3 min-h-[44px] text-left flex items-center gap-3 hover:bg-app-hover transition-colors ${
                         viewMode === mode.id ? 'bg-app-accent-subtle' : ''
                       }`}
