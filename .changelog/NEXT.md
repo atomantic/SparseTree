@@ -1,5 +1,9 @@
 # Unreleased Changes
 
+## Security
+
+- **[issue-315] Failed automatic login no longer writes your password to the log** — When the password field could not be typed into during automatic login (for example, a hidden or disabled field), Playwright's error echoed the saved password into the server log as "Auto-login failed". The error is now a generic "Could not fill the password field". If you have seen "Auto-login failed" in your server log, clear that log and consider changing your saved provider password.
+
 ## Browser automation
 
 - SparseTree now reuses an already-running shared browser (e.g. PortOS's Chrome on CDP port 5556) instead of always launching its own. When a shared browser is reachable it connects to that one and skips starting a second Chrome process; it only launches its own browser (port 9920) as a fallback when no shared browser is found. The Browser settings page shows whether the active browser is "Shared" or "Own", and the shared ports / preference are configurable.
