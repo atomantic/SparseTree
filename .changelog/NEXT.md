@@ -1,9 +1,11 @@
 # Unreleased Changes
 
 - **[issue-339] Users can remove added aliases and occupations** — Local claims are highlighted and show a remove button; provider claims remain read-only.
+
 ## Privacy
 
-- Server logs now omit provider sign-in queries, saved usernames, and family details from provider and search diagnostics. Indexer output remains available in the app. Run `pm2 flush sparsetree-server` to clear existing server logs.
+- **[issue-316] Personal data stays out of server logs** — Server logs now omit provider sign-in queries, saved usernames, and family details from provider and search diagnostics. Indexer output remains available in the app. Run `pm2 flush sparsetree-server` to clear existing server logs.
+
 ## Development setup
 
 - **[issue-363] Require Node.js 22.18 or newer** — Updated setup guidance, declared the root package engine requirement, and corrected the release workflow Node.js step label.
@@ -80,6 +82,7 @@
 
 ## Fixed
 
+- **[issue-352] Browser launch and test stop outcomes** — Preserve failed operation messages in successful HTTP response envelopes so the UI can display the server result and refresh status.
 - **[issue-314] AI discovery excludes possibly living people** — Discovery leaves out people flagged as living and people born within the last 110 years who have no death or burial record. The discovery dialog explains that selected ancestor details go to the active AI provider.
 - **[issue-331] Mobile menu keyboard navigation** — The closed drawer is skipped when tabbing. Opening it focuses Close menu, and closing it with Escape or Close menu returns focus to Open menu.
 
@@ -158,5 +161,3 @@
 - Dead `/socket.io` Vite proxy config
 - Removed `lodash.sample` and its declaration file, replacing it with a typed random-element helper for graph path selection.
 - Removed the legacy provider sync API, including single-person imports and batch sync that could overwrite local tree data.
-
-- **[issue-352] Browser launch and test stop outcomes** — Preserve failed operation messages in successful HTTP response envelopes so the UI can display the server result and refresh status.
