@@ -108,6 +108,8 @@
 
 ## Security
 
+- **[issue-320] FamilySearch test fixture anonymized** — Replaced real contributor and genealogy record identifiers, identity details, dates, and places with synthetic values while preserving the response structure used by both specs. The original fixture remains in Git history.
+
 - **[issue-311] Genealogy text cannot run commands** — AI discovery and AI runs now pass prompts and provider arguments to command-line providers as literal text, so record contents are never executed by the shell and discovery works with those providers. Command-line providers are refused on Windows.
 - **[issue-312] Other websites can no longer use the local API** — Without an API token, requests with a non-loopback `Host`, a foreign or `null` `Origin`, or a cross-site browser fetch are refused with HTTP 403, blocking DNS rebinding and cross-site requests. The local web UI, `curl` and scripts keep working.
 - **[issue-319] GEDCOM exports hide living people** — People who may be living are exported as "Living" with only sex and family links. To export their details, check "Include details of living people" on the export page or add `?includeLiving=true` to the API call.
