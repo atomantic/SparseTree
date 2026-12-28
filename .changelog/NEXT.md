@@ -1,5 +1,7 @@
 # Unreleased Changes
 
+- **[issue-324] Dialog failures stay visible and accessible** — Platform link and relationship search/link/create errors now appear inside their open dialogs as announced alerts; platform URL errors are associated with the input, and credential errors are announced.
+
 - **[issue-339] Users can remove added aliases and occupations** — Local claims are highlighted and show a remove button; provider claims remain read-only.
 
 ## Privacy
