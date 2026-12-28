@@ -274,7 +274,8 @@ describe('router timeout limits', () => {
     expect(resolveRouterTimeout('/api/health')).toBe(DEFAULT_REQUEST_TIMEOUT_MS);
     expect(resolveRouterTimeout('/api/browser/navigate?x=1')).toBe(LONG_REQUEST_TIMEOUT_MS);
 
-    const mounted = [...appSource.matchAll(/app\.use\(\s*'([^']+)'/g)].map((match) => match[1]);
+    // A path with its own body parser is not a router mount.
+    const mounted = [...appSource.matchAll(/app\.use\(\s*'([^']+)',(?!\s*express\.json\()/g)].map((match) => match[1]);
     expect(mounted).toEqual([...MOUNTED_ROUTERS]);
     expect(appSource).toContain(
       "import { requestTimeout, resolveRouterTimeout } from './middleware/requestTimeout.js';",

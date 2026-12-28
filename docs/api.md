@@ -138,6 +138,8 @@ Backend runs on port 6374 by default. Application JSON endpoints use the envelop
 | POST | `/api/gedcom/validate` | Validate GEDCOM |
 | POST | `/api/gedcom/preview` | Preview GEDCOM contents |
 
+The POST endpoints take the file as a JSON string and accept bodies up to 50 MB.
+
 ## Sync
 
 | Method | Path | Description |

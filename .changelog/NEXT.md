@@ -72,6 +72,7 @@
 
 ## Fixed
 
+- **[issue-349] Larger GEDCOM files** — GEDCOM files up to 50 MB can be validated, previewed and imported. Anything over 100 KB was rejected and shown as a validation error.
 - Provider badges and comparison labels now use consistent colors across the app, with higher-contrast text in the light theme.
 - The tree auditor now checks mismatched provider names, missing local parents, and likely duplicates that share a close relative. Stale provider records are listed in the Integrity page.
 
