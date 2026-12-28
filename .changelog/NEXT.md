@@ -53,6 +53,8 @@
 - Dev server binds all interfaces and accepts Tailscale `*.ts.net` hostnames, so the UI is reachable across the tailnet (over plain HTTP, or HTTPS when fronted by `tailscale serve`).
 - PM2 launches the vite UI via the repo-root bin path with an explicit node interpreter, fixing a crash loop (`ERR_MODULE_NOT_FOUND`) that left port 6373 down when npm hoisted vite out of the client workspace.
 
+- **[issue-462] Test protection for hand-entered data** — PostgreSQL integration tests cover scoped tree cleanup, re-indexing, edit reversal, and person edits.
+
 ## Added
 
 - Guided verification queue for recording person and parent-link decisions in PostgreSQL, with progress by generation and automatic resume.
