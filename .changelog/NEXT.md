@@ -4,6 +4,9 @@
 ## Privacy
 
 - Server logs now omit provider sign-in queries, saved usernames, and family details from provider and search diagnostics. Indexer output remains available in the app. Run `pm2 flush sparsetree-server` to clear existing server logs.
+## Development setup
+
+- **[issue-363] Require Node.js 22.18 or newer** — Updated setup guidance, declared the root package engine requirement, and corrected the release workflow Node.js step label.
 
 ## Browser automation
 

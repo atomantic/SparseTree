@@ -23,7 +23,7 @@ Most family tree visualizations become overwhelming quickly - 10 generations mea
 
 ### Prerequisites
 
-- Node.js 18+
+- Node.js 22.18+
 - A FamilySearch account
 
 ### Installation
