@@ -6,7 +6,7 @@
  */
 
 import { Page } from 'playwright';
-import { existsSync, unlinkSync, symlinkSync, statSync, readlinkSync, lstatSync } from 'fs';
+import { existsSync, rmSync, symlinkSync, readlinkSync, lstatSync } from 'fs';
 import { join, basename, relative, dirname } from 'path';
 import { browserService } from './browser.service.js';
 import { personService } from './person.service.js';
@@ -765,15 +765,8 @@ export const familySearchUploadService = {
     const ext = photoPath.toLowerCase().endsWith('.png') ? 'png' : 'jpg';
     const fsPhotoPath = join(photosDir, `${canonicalId}-familysearch.${ext}`);
 
-    // Create symlink to the source photo (or copy if symlink fails)
-    // This avoids re-downloading the photo we just uploaded
-    if (existsSync(fsPhotoPath)) {
-      // Check if it's a symlink pointing elsewhere or a different file
-      const stats = statSync(fsPhotoPath, { throwIfNoEntry: false });
-      if (stats) {
-        unlinkSync(fsPhotoPath);
-      }
-    }
+    // Remove any previous entry, including a link whose source was deleted.
+    rmSync(fsPhotoPath, { force: true });
 
     // Use relative path for symlink so it's portable
     const relativeSource = relative(dirname(fsPhotoPath), photoPath);
