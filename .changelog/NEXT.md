@@ -8,6 +8,8 @@
 
 - **[issue-439] Cancel Ancestry updates from another tab** — Opening the update page for the same tree shows the running update and enables Cancel.
 
+- **[issue-415] Load ancestors in tree views** — Horizontal, vertical, and columns views show newly loaded ancestors on the selected branch, including trees with a missing parent.
+
 - **[issue-339] Users can remove added aliases and occupations** — Local claims are highlighted and show a remove button; provider claims remain read-only.
 
 - **[issue-428] Keep Causes of Death results in sync with the search** — Late responses are ignored, and typing no longer adds browser history entries.

@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import type { AncestryFamilyUnit, AncestryPersonCard } from '@fsf/shared';
+import type { AncestryFamilyUnit, AncestryPersonCard, AncestryTreeResult } from '@fsf/shared';
 import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../../services/api';
 import { AncestryTreeView } from './AncestryTreeView';
 
@@ -160,4 +160,62 @@ it('announces the selected view and returns focus to the expanded menu button on
 
   expect(menuButton.getAttribute('aria-expanded')).toBe('false');
   expect(document.activeElement).toBe(menuButton);
+});
+
+const treePerson = (id: string, name: string, gender: AncestryPersonCard['gender'] = 'unknown'): AncestryPersonCard => ({
+  id, name, gender, lifespan: '', hasMoreAncestors: false,
+});
+
+describe('loading ancestors in tree views', () => {
+  it.each([
+    ['horizontal', 'male', { fatherId: 'target' }],
+    ['vertical', 'female', { fatherId: 'target' }],
+    ['columns', 'unknown', { fatherId: 'target' }],
+  ] as const)('displays the selected person’s parents in %s view', async (view, gender, request) => {
+    const tree: AncestryTreeResult = {
+      rootPerson: treePerson('root', 'Root Person'),
+      parentUnits: [{
+        id: 'parents', generation: 1,
+        father: treePerson('father', 'Father'),
+        mother: treePerson('mother', 'Mother'),
+        fatherParentUnits: [{
+          id: 'paternal', generation: 2, father: treePerson('grandfather', 'Paternal Grandfather'),
+        }],
+        motherParentUnits: [{
+          id: 'maternal', generation: 2, mother: treePerson('grandmother', 'Maternal Grandmother'),
+          motherParentUnits: [{
+            id: 'maternal-ancestors', generation: 3,
+            ...(view === 'horizontal'
+              ? { father: { ...treePerson('target', 'Selected Ancestor', gender), hasMoreAncestors: true } }
+              : { mother: { ...treePerson('target', 'Selected Ancestor', gender), hasMoreAncestors: true } }),
+          }],
+        }],
+      }],
+      maxGenerationLoaded: 3,
+    };
+    const expanded: AncestryFamilyUnit = {
+      id: 'loaded', generation: 1, father: treePerson('loaded-father', 'Newly Loaded Parent'),
+    };
+    vi.mocked(api.getAncestryTree).mockResolvedValue(tree);
+    vi.mocked(api.expandAncestryGeneration).mockResolvedValue(expanded);
+
+    render(
+      <MemoryRouter initialEntries={[`/tree/example/root/${view}`]}>
+        <Routes>
+          <Route path="/tree/:dbId/:personId/:viewMode" element={<AncestryTreeView />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    if (view === 'vertical') {
+      fireEvent.click(await screen.findByTitle('Show ancestors'));
+    }
+    fireEvent.click(await screen.findByTitle('Load ancestors'));
+
+    expect(await screen.findByRole('link', { name: /^Newly Loaded Parent/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /^Selected Ancestor/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /^Paternal Grandfather/ })).toBeTruthy();
+    expect(screen.queryByTitle('Load ancestors')).toBeNull();
+    expect(api.expandAncestryGeneration).toHaveBeenCalledExactlyOnceWith('example', request, 2);
+  });
 });

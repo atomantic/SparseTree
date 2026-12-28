@@ -218,9 +218,13 @@ export function VerticalFamilyView({
     });
   }, []);
 
+  const positionedRoot = useRef<string | undefined>(undefined);
+
   // Initialize the tree with root and first generation
   // X positions are FIXED and never change - only Y positions adjust for row alignment
   useEffect(() => {
+    if (positionedRoot.current === data.rootPerson.id) return;
+    positionedRoot.current = data.rootPerson.id;
     const lookup = personLookup();
     const positions = new Map<string, PositionedNode>();
     const expanded = new Set<string>();
@@ -414,23 +418,6 @@ export function VerticalFamilyView({
     setNodePositions(positions);
   }, [data.rootPerson.id, recalculateYPositions, personLookup]); // Only run on initial load or root change
 
-  // Sync parentUnits when new data arrives (e.g., after loading ancestors from API)
-  useEffect(() => {
-    const lookup = personLookup();
-    setNodePositions(prev => {
-      let changed = false;
-      const positions = new Map(prev);
-      positions.forEach((node, id) => {
-        const freshData = lookup.get(id);
-        if (freshData && freshData.parentUnits !== node.parentUnits) {
-          node.parentUnits = freshData.parentUnits;
-          changed = true;
-        }
-      });
-      return changed ? positions : prev;
-    });
-  }, [data, personLookup]);
-
   // Helper to check if a position collides with existing nodes at a generation
   const hasCollision = useCallback((positions: Map<string, PositionedNode>, x: number, generation: number, excludeIds: string[] = []) => {
     const minDistance = NODE_WIDTH + HORIZONTAL_GAP; // Minimum distance between card centers
@@ -571,6 +558,30 @@ export function VerticalFamilyView({
     });
   }, [personLookup, recalculateYPositions, hasCollision, shiftExistingNodesOutward]);
 
+  const previousLookup = useRef<ReturnType<typeof personLookup> | undefined>(undefined);
+  useEffect(() => {
+    const lookup = personLookup();
+    const previous = previousLookup.current;
+    previousLookup.current = lookup;
+    if (!previous?.has(data.rootPerson.id)) return;
+
+    setNodePositions(prev => {
+      const positions = new Map(prev);
+      for (const [id, node] of prev) {
+        const fresh = lookup.get(id);
+        if (fresh) positions.set(id, { ...node, ...fresh });
+      }
+      return positions;
+    });
+
+    // Only open branches that gained parents in this update.
+    for (const [id, entry] of previous) {
+      if (entry.person.hasMoreAncestors && !entry.parentUnits?.length && lookup.get(id)?.parentUnits?.length) {
+        expandNode(id);
+      }
+    }
+  }, [data.rootPerson.id, expandNode, personLookup]);
+
   // Collapse a node: remove parents and recalculate Y positions only
   const collapseNode = useCallback((nodeId: string) => {
     setNodePositions(prev => {
@@ -614,8 +625,6 @@ export function VerticalFamilyView({
       ? { fatherId: personId }
       : { motherId: personId };
     await onExpand(request, `expand_${personId}`);
-    // Auto-expand after loading - need to re-init to pick up new data
-    // The data prop will change, triggering useEffect
   }, [onExpand]);
 
 
