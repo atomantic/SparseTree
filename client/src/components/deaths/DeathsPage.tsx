@@ -1,5 +1,5 @@
-import { useEffect, useState, useCallback } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { Search, Loader2, Skull, Sparkles, X } from 'lucide-react';
 import { api } from '../../services/api';
 import { deathsApi } from '../../services/deaths-api';
@@ -14,12 +14,16 @@ export function DeathsPage() {
   const [databases, setDatabases] = useState<DatabaseInfo[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const location = useLocation();
+  const navigationType = useNavigationType();
   const q = searchParams.get('q') || '';
+  const [searchText, setSearchText] = useState(q);
   const unusual = searchParams.get('unusual') === '1';
   const dbId = searchParams.get('db') || '';
   const offset = parseInt(searchParams.get('offset') || '0', 10);
 
-  const load = useCallback(() => {
+  useEffect(() => {
+    let cancelled = false;
     setLoading(true);
     deathsApi
       .list({
@@ -29,25 +33,36 @@ export function DeathsPage() {
         limit: PAGE_SIZE,
         offset,
       })
-      .then(setData)
-      .catch(console.error)
-      .finally(() => setLoading(false));
-  }, [q, unusual, dbId, offset]);
+      .then(result => {
+        if (!cancelled) setData(result);
+      })
+      .catch(error => {
+        if (!cancelled) console.error(error);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
 
-  useEffect(() => {
-    load();
-  }, [load]);
+    return () => {
+      cancelled = true;
+    };
+  }, [q, unusual, dbId, offset]);
 
   useEffect(() => {
     api.listDatabases().then(setDatabases).catch(console.error);
   }, []);
+
+  // Router transitions can lag behind keystrokes. Restore the input on history traversal.
+  useEffect(() => {
+    if (navigationType === 'POP') setSearchText(q);
+  }, [location, navigationType, q]);
 
   const updateParam = (key: string, value: string) => {
     const next = new URLSearchParams(searchParams);
     if (value) next.set(key, value);
     else next.delete(key);
     next.delete('offset');
-    setSearchParams(next);
+    setSearchParams(next, { replace: true });
   };
 
   const goToOffset = (next: number) => {
@@ -78,8 +93,11 @@ export function DeathsPage() {
             <input
               type="text"
               placeholder="Search cause, circumstance, or name…"
-              value={q}
-              onChange={e => updateParam('q', e.target.value)}
+              value={searchText}
+              onChange={e => {
+                setSearchText(e.target.value);
+                updateParam('q', e.target.value);
+              }}
               className="w-full pl-9 pr-3 py-2 min-h-[40px] bg-app-bg border border-app-border rounded text-app-text placeholder-app-placeholder focus:border-app-accent focus:outline-none"
             />
           </div>
@@ -112,7 +130,10 @@ export function DeathsPage() {
 
           {(q || unusual || dbId) && (
             <button
-              onClick={() => setSearchParams({})}
+              onClick={() => {
+                setSearchText('');
+                setSearchParams({});
+              }}
               className="flex items-center gap-1 px-3 py-2 min-h-[40px] text-app-text-muted hover:text-app-text"
             >
               <X size={14} />
