@@ -85,7 +85,7 @@ Remove specific person files from the cache. Use this before re-downloading upda
 npx tsx scripts/prune.ts
 ```
 
-Remove cached person files that are not represented in the PostgreSQL query store. Set `DATABASE_URL`; the command refuses to proceed when the store has no FamilySearch identities.
+Move cached person files that are not represented in the PostgreSQL query store from `data/person/` to `data/pruned/`. The moved files are kept: delete `data/pruned/` yourself when you no longer need them. Set `DATABASE_URL`; the command refuses to proceed when the store has no FamilySearch identities.
 
 ### Rebuild Database
 
