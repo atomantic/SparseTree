@@ -1,5 +1,7 @@
 # Unreleased Changes
 
+- **[issue-439] Cancel Ancestry updates from another tab** — Opening the update page for the same tree shows the running update and enables Cancel.
+
 - **[issue-339] Users can remove added aliases and occupations** — Local claims are highlighted and show a remove button; provider claims remain read-only.
 
 ## Privacy
