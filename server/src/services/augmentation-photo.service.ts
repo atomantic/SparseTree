@@ -65,6 +65,7 @@ async function markPhotoPrimary(
  */
 export async function fetchPhotoFromPlatform(personId: string, platform: PlatformType): Promise<PersonAugmentation> {
   const safeId = sanitizePersonId(personId);
+  await augmentationService.assertWritable();
   const existing = await augmentationService.getAugmentation(safeId);
   if (!existing) {
     throw new Error('No augmentation data found for this person');

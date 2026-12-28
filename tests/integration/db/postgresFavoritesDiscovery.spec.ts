@@ -90,6 +90,7 @@ describePostgres('PostgreSQL favorites and discovery parity', () => {
       vi.spyOn(databaseService, key).mockImplementation(reads[key] as never);
     }
     vi.spyOn(databaseService, 'isPostgresEnabled').mockResolvedValue(true);
+    vi.spyOn(databaseService, 'assertWritable').mockResolvedValue(true);
     augment = createAugmentationService(store, path.join(fixture.directory, 'augment'), async () => true);
     for (const key of ['getAugmentation', 'saveAugmentation', 'updateAugmentation'] as const) {
       vi.spyOn(augmentationService, key).mockImplementation(augment[key].bind(augment) as never);
