@@ -1,9 +1,5 @@
 # Unreleased Changes
 
-## Security
-
-- **[issue-315] Failed automatic login no longer writes your password to the log** — When the password field could not be typed into during automatic login (for example, a hidden or disabled field), Playwright's error echoed the saved password into the server log as "Auto-login failed". The error is now a generic "Could not fill the password field". If you have seen "Auto-login failed" in your server log, clear that log and consider changing your saved provider password.
-
 ## Browser automation
 
 - SparseTree now reuses an already-running shared browser (e.g. PortOS's Chrome on CDP port 5556) instead of always launching its own. When a shared browser is reachable it connects to that one and skips starting a second Chrome process; it only launches its own browser (port 9920) as a fallback when no shared browser is found. The Browser settings page shows whether the active browser is "Shared" or "Own", and the shared ports / preference are configurable.
@@ -31,8 +27,6 @@
 - PM2 launches the vite UI via the repo-root bin path with an explicit node interpreter, fixing a crash loop (`ERR_MODULE_NOT_FOUND`) that left port 6373 down when npm hoisted vite out of the client workspace.
 
 ## Added
-
-- Removed two root-level dashboard screenshots that showed real family records from the repository, and ignored root-level `*.png` files so screenshots are not committed there again. The images remain in Git history.
 
 - Guided verification queue for recording person and parent-link decisions in PostgreSQL, with progress by generation and automatic resume.
 
@@ -117,6 +111,8 @@
 - **[issue-311] Genealogy text cannot run commands** — AI discovery and AI runs now pass prompts and provider arguments to command-line providers as literal text, so record contents are never executed by the shell and discovery works with those providers. Command-line providers are refused on Windows.
 - **[issue-312] Other websites can no longer use the local API** — Without an API token, requests with a non-loopback `Host`, a foreign or `null` `Origin`, or a cross-site browser fetch are refused with HTTP 403, blocking DNS rebinding and cross-site requests. The local web UI, `curl` and scripts keep working.
 - **[issue-319] GEDCOM exports hide living people** — People who may be living are exported as "Living" with only sex and family links. To export their details, check "Include details of living people" on the export page or add `?includeLiving=true` to the API call.
+- **[issue-315] Failed automatic login no longer writes your password to the log** — When the password field could not be typed into during automatic login (for example, a hidden or disabled field), Playwright's error echoed the saved password into the server log as "Auto-login failed". The error is now a generic "Could not fill the password field". If you have seen "Auto-login failed" in your server log, clear that log and consider changing your saved provider password.
+- **[issue-313] Screenshots with family records removed** — Removed two root-level dashboard screenshots that showed real family records from the repository, and ignored root-level `*.png` files so screenshots are not committed there again. The images remain in Git history.
 
 - **[issue-284] Data file path containment** — Favorites, database, photo, and provider-cache operations keep IDs within their intended data directories. The API returns HTTP 400 for invalid file identifiers.
 
