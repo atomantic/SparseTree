@@ -99,6 +99,8 @@
 
 ## Fixed
 
+- **[issue-347] Compare only FamilySearch aliases as already uploaded** — Locally added aliases remain visible as alternate names that can be uploaded.
+
 - **[issue-338] Tree auditor person cards have clear accessible controls** — Each person card uses one named link for the avatar and details, and the ancestor control announces who it loads.
 
 - **[issue-337] Expose navigation and disclosure state to assistive technology** — Active sidebar links and page tabs announce the current page, expandable controls expose their state, and the ancestry view menu closes on Escape and returns focus to its button.
