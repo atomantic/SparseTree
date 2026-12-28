@@ -427,12 +427,6 @@ export const ancestryUploadService = {
 
     switch (field) {
       case 'name': {
-        // Name is split into first/middle and last in Ancestry's Quick Edit
-        // We'll put the full name in the first name field (Ancestry will parse it)
-        const nameParts = (localData.name || '').split(' ');
-        const lastName = nameParts.pop() || '';
-        const firstName = nameParts.join(' ');
-
         const fnameInput = await page.$('#fname');
         const lnameInput = await page.$('#lname');
 
@@ -440,8 +434,23 @@ export const ancestryUploadService = {
           return { success: false, error: 'Could not find name input fields' };
         }
 
-        await fnameInput.fill(firstName);
-        await lnameInput.fill(lastName);
+        const name = (localData.name ?? '').trim().replace(/\s+/g, ' ');
+        const currentSurname = (await lnameInput.inputValue()).trim().replace(/\s+/g, ' ').toLowerCase();
+        const nameParts = name.split(' ');
+        const givenNameWordCount = nameParts.length - currentSurname.split(' ').length;
+        let splitAt: number;
+
+        if (currentSurname && name.toLowerCase().endsWith(` ${currentSurname}`)) {
+          splitAt = nameParts.slice(0, givenNameWordCount).join(' ').length;
+        } else if (nameParts.length === 2 && name.toLowerCase() !== currentSurname &&
+                   !/^(jr|sr|ii|iii|iv)\.?$/i.test(nameParts[1])) {
+          splitAt = nameParts[0].length;
+        } else {
+          return { success: false, error: 'Cannot tell which part is the last name. Change the name on Ancestry.' };
+        }
+
+        await fnameInput.fill(name.slice(0, splitAt));
+        await lnameInput.fill(name.slice(splitAt + 1));
         logger.browser('ancestry-upload', 'Filled name fields');
         return { success: true };
       }
