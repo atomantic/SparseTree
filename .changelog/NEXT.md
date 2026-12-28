@@ -16,6 +16,8 @@
 
 ## App launch
 
+- **[issue-452] Updates work without PostgreSQL** — The updater skips schema migrations when `DATABASE_URL` is unset or empty and continues to the restart step.
+
 - Starting the app (via `pm2 start` or `./update.sh`) now automatically opens the SparseTree UI in a browser tab once the dev server is ready, so you no longer have to remember and type the local URL.
 
 ## Data storage resilience
