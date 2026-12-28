@@ -143,7 +143,8 @@ function AncestryTreeRoute({ dbId, personId, urlViewMode }: {
 
   // Handle expanding a node
   const handleExpand = useCallback(async (request: ExpandAncestryRequest, nodeId: string) => {
-    if (!dbId || expandingNodes.has(nodeId)) return;
+    const personId = request.fatherId ?? request.motherId;
+    if (!dbId || !personId || expandingNodes.has(nodeId)) return;
 
     setExpandingNodes(prev => new Set(prev).add(nodeId));
 
@@ -163,34 +164,31 @@ function AncestryTreeRoute({ dbId, personId, urlViewMode }: {
     setTreeData(prevData => {
       if (!prevData) return prevData;
 
-      const newData = JSON.parse(JSON.stringify(prevData)) as AncestryTreeResult;
+      const newData = structuredClone(prevData);
 
-      const updateUnit = (units: typeof newData.parentUnits): boolean => {
-        if (!units) return false;
-
-        for (const unit of units) {
-          if (request.fatherId && unit.father?.id === request.fatherId) {
-            if (!unit.fatherParentUnits) unit.fatherParentUnits = [];
-            unit.fatherParentUnits.push(expandedData);
-            if (unit.father) unit.father.hasMoreAncestors = false;
-            return true;
+      let attached = false;
+      const updateUnits = (units: AncestryFamilyUnit[] | undefined) => {
+        for (const unit of units ?? []) {
+          if (unit.father?.id === personId && !unit.fatherParentUnits?.length) {
+            unit.fatherParentUnits = [expandedData];
+            unit.father.hasMoreAncestors = false;
+            attached = true;
+          } else {
+            updateUnits(unit.fatherParentUnits);
           }
 
-          if (request.motherId && unit.mother?.id === request.motherId) {
-            if (!unit.motherParentUnits) unit.motherParentUnits = [];
-            unit.motherParentUnits.push(expandedData);
-            if (unit.mother) unit.mother.hasMoreAncestors = false;
-            return true;
+          if (unit.mother?.id === personId && !unit.motherParentUnits?.length) {
+            unit.motherParentUnits = [expandedData];
+            unit.mother.hasMoreAncestors = false;
+            attached = true;
+          } else {
+            updateUnits(unit.motherParentUnits);
           }
-
-          if (updateUnit(unit.fatherParentUnits)) return true;
-          if (updateUnit(unit.motherParentUnits)) return true;
         }
-
-        return false;
       };
 
-      if (!updateUnit(newData.parentUnits)) return prevData;
+      updateUnits(newData.parentUnits);
+      if (!attached) return prevData;
       newData.maxGenerationLoaded = getLoadedDepth(newData.parentUnits);
       return newData;
     });
@@ -347,6 +345,7 @@ function AncestryTreeRoute({ dbId, personId, urlViewMode }: {
 
         {viewMode === 'vertical' && treeData && (
           <VerticalFamilyView
+            key={treeData.rootPerson.id}
             data={treeData}
             dbId={dbId!}
             onExpand={handleExpand}
