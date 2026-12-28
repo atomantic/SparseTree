@@ -13,6 +13,13 @@ export const errorHandler = (
     return;
   }
 
+  const status = (err as Error & { status?: unknown }).status;
+  if (typeof status === 'number' && status >= 400 && status <= 499) {
+    logger.warn('server', `Request error (${status}): ${err.message}`);
+    res.status(status).json({ success: false, error: err.message || 'Bad request' });
+    return;
+  }
+
   logger.error('server', `Unhandled: ${process.env.NODE_ENV !== 'production' ? (err.stack || err.message) : err.message}`);
   res.status(500).json({
     success: false,
