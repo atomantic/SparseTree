@@ -107,6 +107,7 @@
 - **[issue-281] Day-first dates keep the real year** — Lifespans now use the year from dates such as "3 May 1979" instead of the day, and `npx tsx scripts/rebuild.ts --all` corrects the stored date years.
 
 - **[issue-318] Purge works again and can erase a person** — `scripts/purge.ts` no longer crashes on nested data folders or deletes your augmentation data by default, and the new `--erase` option removes a person from PostgreSQL, data files and unshared photos.
+- **[issue-326] Keyboard access for narrow provider cards** — Profile links and provider actions respond to the keyboard, and expanding or collapsing a card keeps focus on its toggle.
 
 ## Security
 
