@@ -5,6 +5,8 @@ import type { PersonWithId, SearchParams } from '@fsf/shared';
 import { api } from '../../services/api';
 import { AiDiscoveryModal } from '../ai/AiDiscoveryModal';
 
+type SearchFilters = Omit<SearchParams, 'page' | 'limit'>;
+
 type SortField = 'name' | 'lifespan' | 'location' | 'occupation';
 type SortDirection = 'asc' | 'desc';
 
@@ -30,6 +32,7 @@ export function SearchPage() {
   const [hasBio, setHasBio] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showAiModal, setShowAiModal] = useState(false);
+  const [submittedFilters, setSubmittedFilters] = useState<SearchFilters | null>(null);
   const [results, setResults] = useState<PersonWithId[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -81,13 +84,25 @@ export function SearchPage() {
     }
   };
 
-  const handleSearch = async (newPage = 1) => {
-    if (!dbId) return;
+  const fetchPage = async (filters: SearchFilters, newPage: number) => {
+    if (!dbId || loading) return;
 
     setLoading(true);
-    setPage(newPage);
+    const result = await api.search(dbId, { ...filters, page: newPage, limit: 50 }).catch(() => null);
 
-    const params: SearchParams = {
+    if (result) {
+      setSubmittedFilters(filters);
+      setPage(newPage);
+      setResults(result.results);
+      setTotal(result.total);
+    }
+
+    setLoading(false);
+    setSearched(true);
+  };
+
+  const handleSearch = () => {
+    void fetchPage({
       q: query || undefined,
       location: location || undefined,
       occupation: occupation || undefined,
@@ -96,20 +111,8 @@ export function SearchPage() {
       generationMin: generationMin ? parseInt(generationMin) : undefined,
       generationMax: generationMax ? parseInt(generationMax) : undefined,
       hasPhoto: hasPhoto || undefined,
-      hasBio: hasBio || undefined,
-      page: newPage,
-      limit: 50
-    };
-
-    const result = await api.search(dbId, params).catch(() => null);
-
-    if (result) {
-      setResults(result.results);
-      setTotal(result.total);
-    }
-
-    setLoading(false);
-    setSearched(true);
+      hasBio: hasBio || undefined
+    }, 1);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -167,7 +170,7 @@ export function SearchPage() {
             onKeyDown={handleKeyDown}
           />
           <button
-            onClick={() => handleSearch()}
+            onClick={handleSearch}
             disabled={loading}
             className="px-4 py-2 min-h-[40px] bg-app-accent text-white rounded-md hover:bg-app-accent-hover disabled:opacity-50"
           >
@@ -358,10 +361,10 @@ export function SearchPage() {
             <p className="text-app-text-subtle text-center py-8">No results found</p>
           )}
 
-          {total > 50 && (
+          {submittedFilters && total > 50 && (
             <div className="flex justify-center items-center gap-2 mt-4">
               <button
-                onClick={() => handleSearch(page - 1)}
+                onClick={() => fetchPage(submittedFilters, page - 1)}
                 disabled={page === 1 || loading}
                 className="px-3 py-2 min-h-[40px] border border-app-border rounded text-app-text-secondary disabled:opacity-50 hover:bg-app-border"
               >
@@ -371,7 +374,7 @@ export function SearchPage() {
                 Page {page} of {Math.ceil(total / 50)}
               </span>
               <button
-                onClick={() => handleSearch(page + 1)}
+                onClick={() => fetchPage(submittedFilters, page + 1)}
                 disabled={page >= Math.ceil(total / 50) || loading}
                 className="px-3 py-2 min-h-[40px] border border-app-border rounded text-app-text-secondary disabled:opacity-50 hover:bg-app-border"
               >
