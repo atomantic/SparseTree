@@ -119,6 +119,9 @@ Navigate to `/tools/gedcom` for:
 ### Export
 
 1. Select database
-2. Download as `.ged` file
+2. Optionally check "Include details of living people" (off by default)
+3. Download as `.ged` file
+
+Unless that box is checked, anyone who may be living (marked living, or born within the last 110 years with no death or burial record) is exported as "Living" with only sex and family links. People with no birth year and no living mark are exported in full.
 
 Supports GEDCOM 5.5.1 format.

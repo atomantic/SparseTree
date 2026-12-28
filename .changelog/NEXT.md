@@ -106,6 +106,8 @@
 
 ## Security
 
+- **[issue-319] GEDCOM exports hide living people** — People who may be living are exported as "Living" with only sex and family links. To export their details, check "Include details of living people" on the export page or add `?includeLiving=true` to the API call.
+
 - **[issue-284] Data file path containment** — Favorites, database, photo, and provider-cache operations keep IDs within their intended data directories. The API returns HTTP 400 for invalid file identifiers.
 
 - Updated workspace dependencies (`@types/react`, `lucide-react`, `tsx`, `vite`) and added a scoped `pm2` `semver` override (`^7.8.6`) to resolve GHSA-rfgr-cjwv-66j6 (CVE-2026-137201), bringing `npm audit` to zero vulnerabilities.
