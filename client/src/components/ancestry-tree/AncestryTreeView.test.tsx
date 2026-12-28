@@ -1,11 +1,12 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { AncestryFamilyUnit, AncestryPersonCard } from '@fsf/shared';
 import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { api } from '../../services/api';
 import { AncestryTreeView } from './AncestryTreeView';
 
 vi.mock('../../services/api', () => ({
-  api: { getDatabase: vi.fn(), getAncestryTree: vi.fn() },
+  api: { getDatabase: vi.fn(), getAncestryTree: vi.fn(), expandAncestryGeneration: vi.fn() },
 }));
 vi.mock('./views/FanChartView', () => ({ FanChartView: () => null }));
 
@@ -68,4 +69,68 @@ it('ignores a failed lookup after navigating to another tree', async () => {
   await act(async () => rejectPreviousLookup(new Error('Old lookup failed')));
   expect(screen.queryByText('Error: Old lookup failed')).toBeNull();
   expect(screen.getByText('Existing Root')).toBeTruthy();
+});
+
+const person = (name: string, hasMoreAncestors = false): AncestryPersonCard => ({
+  id: name,
+  name,
+  gender: 'male',
+  lifespan: '',
+  hasMoreAncestors,
+});
+
+it('reveals expanded columns, updates loaded depth, and allows hiding and restoring columns', async () => {
+  const parents: AncestryFamilyUnit = {
+    id: 'parents',
+    generation: 1,
+    father: person('Parent'),
+    fatherParentUnits: [{
+      id: 'grandparents',
+      generation: 2,
+      father: person('Grandparent'),
+      fatherParentUnits: [{
+        id: 'great-grandparents',
+        generation: 3,
+        father: person('Expandable ancestor', true),
+      }],
+    }],
+  };
+
+  vi.mocked(api.getAncestryTree).mockResolvedValue({
+    rootPerson: person('Root'),
+    parentUnits: [parents],
+    maxGenerationLoaded: 3,
+  });
+  const expand = vi.mocked(api.expandAncestryGeneration).mockResolvedValue({
+    id: 'expansion-parents',
+    generation: 1,
+    father: person('New parent'),
+    fatherParentUnits: [{
+      id: 'expansion-grandparents',
+      generation: 2,
+      father: person('New grandparent'),
+    }],
+  });
+
+  render(
+    <MemoryRouter initialEntries={['/tree/example/root/columns']}>
+      <Routes>
+        <Route path="/tree/:dbId/:personId/:viewMode" element={<AncestryTreeView />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+
+  await screen.findByText('of 3 loaded');
+  fireEvent.click(screen.getByRole('button', { name: 'Load ancestors' }));
+  expect(expand).toHaveBeenCalledWith('example', { fatherId: 'Expandable ancestor' }, 2);
+  expect(await screen.findByText('New grandparent')).toBeTruthy();
+  expect(screen.getByText('of 5 loaded')).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('button', { name: '-' }));
+  expect(screen.queryByText('New grandparent')).toBeNull();
+  expect(screen.getByText('New parent')).toBeTruthy();
+  expect(screen.getByText('of 5 loaded')).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('button', { name: '+' }));
+  expect(screen.getByText('New grandparent')).toBeTruthy();
 });
