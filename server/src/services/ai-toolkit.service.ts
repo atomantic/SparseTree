@@ -19,11 +19,20 @@ export function getAIToolkit(): AIToolkit {
 const shellQuote = (value: string): string => `'${value.replaceAll("'", `'\\''`)}'`;
 
 /**
+ * Cancel and timeout signal only the process the toolkit spawned, which is the
+ * shell. `exec` makes the CLI that process; some shells (dash) otherwise stay as
+ * its parent and leave it running. A compound command or one that starts with an
+ * assignment cannot take `exec`.
+ */
+const execCommand = (command: string): string =>
+  /[;&|()\n]|^\s*\w+=/.test(command) ? command : `exec ${command}`;
+
+/**
  * portos-ai-toolkit (0.8.4 and earlier) spawns command-line providers with
  * `shell: true`, which joins the arguments unquoted, so text from genealogy
  * records in a prompt would run as shell commands. Quote every argument here,
  * on the runner shared by discovery and `POST /api/runs`. `provider.command` is
- * set by the owner and stays as is. Remove once the toolkit spawns without a shell.
+ * set by the owner and is not quoted. Remove once the toolkit spawns without a shell.
  */
 function quoteCliArguments(runner: AIToolkit['services']['runner']): void {
   const createRun = runner.createRun.bind(runner);
@@ -41,7 +50,11 @@ function quoteCliArguments(runner: AIToolkit['services']['runner']): void {
   };
 
   runner.executeCliRun = (runId, provider, prompt, ...rest) =>
-    executeCliRun(runId, { ...provider, args: (provider.args ?? []).map(shellQuote) }, shellQuote(prompt), ...rest);
+    executeCliRun(runId, {
+      ...provider,
+      command: provider.command && execCommand(provider.command),
+      args: (provider.args ?? []).map(shellQuote),
+    }, shellQuote(prompt), ...rest);
 }
 
 export function initAIToolkit(io: unknown, dataDir = DATA_DIR): AIToolkit {
