@@ -33,6 +33,7 @@ import { downloadImage } from '../utils/downloadImage.js';
 import { getPhotoSuffix, getCachedProviderData, resolveProviderCacheFile } from '../utils/providerCache.js';
 import { normalizePhotoUrl } from '../utils/normalizePhotoUrl.js';
 import { normalizePlace, placeContains } from '../utils/normalizePlace.js';
+import { providerPersonUrl } from '../utils/providerPersonUrl.js';
 
 /**
  * Check if photo exists locally for a person from a provider
@@ -430,46 +431,6 @@ function getListComparisonStatus(
 }
 
 /**
- * Build a provider-specific URL for a parent external ID
- */
-function buildProviderParentUrl(provider: BuiltInProvider, externalId: string): string | undefined {
-  switch (provider) {
-    case 'familysearch':
-      return `https://www.familysearch.org/tree/person/details/${externalId}`;
-    case 'wikitree':
-      return `https://www.wikitree.com/wiki/${externalId}`;
-    case 'ancestry':
-      // Ancestry URLs require a tree ID - return undefined here,
-      // resolveParentProviderUrl will use the full augmentation URL instead
-      return undefined;
-    default:
-      return undefined;
-  }
-}
-
-/**
- * Build a provider URL for a person, using treeId when required.
- */
-function buildProviderPersonUrl(
-  provider: BuiltInProvider,
-  externalId: string,
-  treeId?: string
-): string | undefined {
-  switch (provider) {
-    case 'ancestry':
-      return treeId
-        ? `https://www.ancestry.com/family-tree/person/tree/${treeId}/person/${externalId}/facts`
-        : undefined;
-    case 'familysearch':
-      return `https://www.familysearch.org/tree/person/details/${externalId}`;
-    case 'wikitree':
-      return `https://www.wikitree.com/wiki/${externalId}`;
-    default:
-      return undefined;
-  }
-}
-
-/**
  * Extract parent external ID from scraped data for a given field
  */
 function extractParentExternalId(data: ScrapedPersonData | null, fieldName: string): string | undefined {
@@ -505,7 +466,7 @@ async function resolveParentProviderUrl(
   if (platform?.url) return platform.url;
 
   // Fall back to building URL from external ID (works for FS/WikiTree)
-  return buildProviderParentUrl(providerName, extId);
+  return providerPersonUrl(providerName, extId);
 }
 
 /**
@@ -530,28 +491,14 @@ function cacheScrapedParentInfo(
 
   // Build parent URLs for reference (stored in scrapedData)
   if (scrapedData.fatherExternalId) {
-    let fatherUrl: string | undefined;
-    if (provider === 'ancestry' && treeId) {
-      fatherUrl = `https://www.ancestry.com/family-tree/person/tree/${treeId}/person/${scrapedData.fatherExternalId}/facts`;
-    } else if (provider === 'familysearch') {
-      fatherUrl = `https://www.familysearch.org/tree/person/details/${scrapedData.fatherExternalId}`;
-    } else if (provider === 'wikitree') {
-      fatherUrl = `https://www.wikitree.com/wiki/${scrapedData.fatherExternalId}`;
-    }
+    const fatherUrl = providerPersonUrl(provider, scrapedData.fatherExternalId, treeId);
     if (fatherUrl) {
       scrapedData.fatherUrl = fatherUrl;
     }
   }
 
   if (scrapedData.motherExternalId) {
-    let motherUrl: string | undefined;
-    if (provider === 'ancestry' && treeId) {
-      motherUrl = `https://www.ancestry.com/family-tree/person/tree/${treeId}/person/${scrapedData.motherExternalId}/facts`;
-    } else if (provider === 'familysearch') {
-      motherUrl = `https://www.familysearch.org/tree/person/details/${scrapedData.motherExternalId}`;
-    } else if (provider === 'wikitree') {
-      motherUrl = `https://www.wikitree.com/wiki/${scrapedData.motherExternalId}`;
-    }
+    const motherUrl = providerPersonUrl(provider, scrapedData.motherExternalId, treeId);
     if (motherUrl) {
       scrapedData.motherUrl = motherUrl;
     }
@@ -609,7 +556,7 @@ async function linkScrapedParentsToLocal(
 
     const providerUrl =
       link.providerUrl ||
-      buildProviderPersonUrl(provider, link.externalId, treeId);
+      providerPersonUrl(provider, link.externalId, treeId);
     if (!providerUrl) continue;
 
     await idMappingService.registerExternalId(link.parentId, provider, link.externalId, {
@@ -909,7 +856,7 @@ export const multiPlatformComparisonService = {
         const cached = providers.find(p => p.provider === providerName && p.isLinked);
         const parentExtId = extractParentExternalId(data, fieldDef.fieldName);
         // Build URL: try scraped parent ID first, then fall back to id-mapping/augmentation
-        const url = (parentExtId ? buildProviderParentUrl(providerName, parentExtId) : undefined)
+        const url = (parentExtId ? providerPersonUrl(providerName, parentExtId) : undefined)
           || await resolveParentProviderUrl(localContext, fieldDef.fieldName, providerName);
 
         // If no value from provider data but URL was resolved (parent is linked to provider),
