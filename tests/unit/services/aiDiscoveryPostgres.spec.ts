@@ -1,6 +1,7 @@
 import express from 'express';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Database, Person } from '@fsf/shared';
 
 const mocks = vi.hoisted(() => ({
   queryOne: vi.fn(), queryAll: vi.fn(), run: vi.fn(), transaction: vi.fn(), transactionRun: vi.fn(), transactionQueryOne: vi.fn(),
@@ -31,6 +32,19 @@ vi.mock('../../../server/src/lib/logger.js', () => ({ logger: {
 
 import { aiDiscoveryService } from '../../../server/src/services/ai-discovery.service.js';
 import { createAiDiscoveryRouter } from '../../../server/src/routes/ai-discovery.routes.js';
+
+function mockSuccessfulProviderRun() {
+  mocks.getActiveProvider.mockResolvedValue({ id: 'test-provider', name: 'Test provider', enabled: true });
+  mocks.createRun.mockResolvedValue({ runId: 'provider-run', provider: { type: 'api', defaultModel: 'test-model' } });
+  mocks.executeApiRun.mockImplementation(async (_id, _provider, _model, _prompt, _cwd, _screenshots, onData, onComplete) => {
+    onData('[]');
+    onComplete({ success: true });
+  });
+}
+
+const person = (name: string, fields: Partial<Person> = {}): Person => ({
+  name, living: false, lifespan: '', parents: [], children: [], ...fields,
+});
 
 describe('PostgreSQL discovery persistence', () => {
   beforeEach(() => {
@@ -134,25 +148,69 @@ describe('PostgreSQL discovery persistence', () => {
     mocks.getFavoritesInDatabase.mockResolvedValue([{ personId: 'favorite' }]);
     mocks.queryAll.mockImplementation(async (sql: string) => sql.includes('discovery_dismissed') ? [
       { person_id: 'dismissed', ai_reason: null, ai_tags: [], dismissed_at: new Date() },
-    ] : [{ person_id: 'favorite' }, { person_id: 'dismissed' }, { person_id: 'selected' }]);
-    mocks.getDatabase.mockResolvedValue({ selected: { name: 'Selected ancestor', lifespan: '1900-1980' } });
-    mocks.getActiveProvider.mockResolvedValue({ id: 'test-provider', name: 'Test provider', enabled: true });
-    mocks.createRun.mockResolvedValue({ runId: 'provider-run', provider: { type: 'api', defaultModel: 'test-model' } });
-    mocks.executeApiRun.mockImplementation(async (_id, _provider, _model, _prompt, _cwd, _screenshots, onData, onComplete) => {
-      onData('[]');
-      onComplete({ success: true });
+    ] : [{ person_id: 'selected' }]);
+    mocks.getDatabase.mockResolvedValue({
+      favorite: person('Favorite ancestor'),
+      dismissed: person('Dismissed ancestor'),
+      selected: person('Selected ancestor', { lifespan: '1900-1980' }),
     });
+    mockSuccessfulProviderRun();
 
     const result = await aiDiscoveryService.quickDiscovery('db-alias', { sampleSize: 2, minBirthYear: 1800, maxGenerations: 3 });
 
     expect(result.totalAnalyzed).toBe(1);
     expect(mocks.queryAll).toHaveBeenCalledWith(expect.stringContaining('FROM database_membership'), {
-      dbId: 'db-canonical', limit: 4, minBirthYear: 1800, maxGenerations: 3,
+      dbId: 'db-canonical', eligibleIds: ['selected'], limit: 2, minBirthYear: 1800, maxGenerations: 3,
     });
     const rankingSql = mocks.queryAll.mock.calls.find(([sql]) => sql.includes('FROM database_membership'))?.[0];
     expect(rankingSql).toContain('CASE WHEN EXISTS');
     expect(rankingSql).not.toContain('SELECT DISTINCT');
     expect(mocks.createRun.mock.calls[0][0].prompt).toContain('Selected ancestor');
+  });
+
+  it.each(['PostgreSQL quick', 'JSON quick', 'full'])('omits possibly living people and fills the %s sample', async mode => {
+    const recentYear = new Date().getFullYear() - 30;
+    const birth = { date: `3 May ${recentYear}` };
+    const tree: Database = {
+      'flagged-living': person('Flagged Living', { living: true, bio: 'Flagged private biography' }),
+      'recent-import': person('Recently Born', { birth, bio: 'Recent private biography' }),
+      'recent-formal': person('Formal Date', { birth: { dateFormal: `+${recentYear}-05-03` } }),
+      'recent-lifespan': person('Lifespan Only', { lifespan: `${recentYear}-` }),
+      'person-deceased': person('Death Recorded', { birth, death: {} }),
+      'person-buried': person('Burial Recorded', { birth, burial: { place: 'Example Cemetery' } }),
+      'person-unknown': person('Unknown Birth Year'),
+    };
+    mocks.getDatabase.mockResolvedValue(tree);
+    mocks.isPostgresEnabled.mockResolvedValue(mode === 'PostgreSQL quick');
+    mocks.queryAll.mockImplementation(async (sql: string, params: { eligibleIds: string[]; limit: number }) => {
+      if (sql.includes('discovery_dismissed')) return [];
+      expect(sql).toContain('p.person_id = ANY(@eligibleIds::text[])');
+      return Object.keys(tree)
+        .filter(id => params.eligibleIds.includes(id))
+        .slice(0, params.limit)
+        .map(id => ({ person_id: id }));
+    });
+    mockSuccessfulProviderRun();
+
+    const sampleSize = 3;
+    if (mode === 'full') {
+      const { runId } = await aiDiscoveryService.startDiscovery('db-alias', { batchSize: sampleSize, maxPersons: sampleSize });
+      await vi.waitFor(() => expect(aiDiscoveryService.getProgress(runId)?.status).toBe('completed'));
+      await expect(aiDiscoveryService.getResults(runId)).resolves.toMatchObject({ totalAnalyzed: sampleSize });
+    } else {
+      await expect(aiDiscoveryService.quickDiscovery('db-alias', { sampleSize })).resolves.toMatchObject({ totalAnalyzed: sampleSize });
+    }
+
+    expect(mocks.executeApiRun).toHaveBeenCalledOnce();
+    const prompt = mocks.executeApiRun.mock.calls[0][3] as string;
+    for (const id of ['flagged-living', 'recent-import', 'recent-formal', 'recent-lifespan']) {
+      expect(prompt).not.toContain(id);
+      expect(prompt).not.toContain(tree[id].name);
+    }
+    expect(prompt).not.toContain('private biography');
+    expect(prompt).toContain('Death Recorded');
+    expect(prompt).toContain('Burial Recorded');
+    expect(prompt).toContain('Unknown Birth Year');
   });
 
   it('keeps the JSON discovery fallback usable when PostgreSQL is unavailable', async () => {
