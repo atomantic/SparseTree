@@ -99,6 +99,8 @@
 
 ## Fixed
 
+- **[issue-324] Dialog failures stay visible and accessible** — Platform link and relationship search/link/create errors now appear inside their open dialogs as announced alerts; platform URL errors are associated with the input, and credential errors are announced.
+
 - **[issue-321] Parse full birth dates in quick AI discovery** — JSON-only discovery now uses the shared date parser, so day-first birth dates are filtered by their year when excluding ancient people.
 
 - Report a save error for favorites and person details when configured PostgreSQL is unavailable, preserving their JSON backups. (#447)

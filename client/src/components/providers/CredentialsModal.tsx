@@ -193,7 +193,7 @@ export function CredentialsModal({
 
             {/* Error message */}
             {error && (
-              <div className="text-sm text-app-error bg-app-error-subtle border border-app-error/30 rounded p-3">
+              <div role="alert" className="text-sm text-app-error bg-app-error-subtle border border-app-error/30 rounded p-3">
                 {error}
               </div>
             )}
