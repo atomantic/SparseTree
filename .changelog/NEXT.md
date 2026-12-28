@@ -104,7 +104,15 @@
 - DELETE database route no longer sends success response on error (headers-already-sent crash)
 - **[issue-281] Day-first dates keep the real year** — Lifespans now use the year from dates such as "3 May 1979" instead of the day, and `npx tsx scripts/rebuild.ts --all` corrects the stored date years.
 
+- **[issue-318] Purge works again and can erase a person** — `scripts/purge.ts` no longer crashes on nested data folders or deletes your augmentation data by default, and the new `--erase` option removes a person from PostgreSQL, data files and unshared photos.
+
 ## Security
+
+- **[issue-311] Genealogy text cannot run commands** — AI discovery and AI runs now pass prompts and provider arguments to command-line providers as literal text, so record contents are never executed by the shell and discovery works with those providers. Command-line providers are refused on Windows.
+- **[issue-312] Other websites can no longer use the local API** — Without an API token, requests with a non-loopback `Host`, a foreign or `null` `Origin`, or a cross-site browser fetch are refused with HTTP 403, blocking DNS rebinding and cross-site requests. The local web UI, `curl` and scripts keep working.
+- **[issue-319] GEDCOM exports hide living people** — People who may be living are exported as "Living" with only sex and family links. To export their details, check "Include details of living people" on the export page or add `?includeLiving=true` to the API call.
+- **[issue-315] Failed automatic login no longer writes your password to the log** — When the password field could not be typed into during automatic login (for example, a hidden or disabled field), Playwright's error echoed the saved password into the server log as "Auto-login failed". The error is now a generic "Could not fill the password field". If you have seen "Auto-login failed" in your server log, clear that log and consider changing your saved provider password.
+- **[issue-313] Screenshots with family records removed** — Removed two root-level dashboard screenshots that showed real family records from the repository, and ignored root-level `*.png` files so screenshots are not committed there again. The images remain in Git history.
 
 - **[issue-284] Data file path containment** — Favorites, database, photo, and provider-cache operations keep IDs within their intended data directories. The API returns HTTP 400 for invalid file identifiers.
 

@@ -30,6 +30,7 @@ client/public/playwright-report/
 
 # Screenshots (may contain personal family data)
 images/
+/*.png
 .playwright-mcp
 
 # Terminal themes

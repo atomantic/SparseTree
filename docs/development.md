@@ -293,6 +293,24 @@ The token is neither logged nor returned. The current web UI has no token entry
 flow: keep its normal development use on loopback, and use authenticated API
 clients for external access. Do not inject a token into a proxy for all callers.
 
+Without a token the API still refuses requests that come from other websites,
+returning 403 before any handler runs:
+
+- every route (API and built UI) requires a `Host` of `localhost`, `127.0.0.1`
+  or `[::1]`, which blocks DNS rebinding;
+- an `/api` request with an `Origin` header must match a `CORS_ORIGIN` entry
+  (loopback entries also match under the other loopback names) or the request's
+  own `Host`; a loopback origin that the browser marks
+  `Sec-Fetch-Site: same-origin` (`vite preview`, or a dev server on another port
+  behind its proxy) is also accepted. `Origin: null` is rejected;
+- an `/api` request with no `Origin` but `Sec-Fetch-Site: cross-site` (an image
+  or link on another site) is rejected.
+
+Clients that send neither header, such as `curl`, scripts and local agents, are
+unaffected. A token-free proxy or `tailscale serve` setup under a non-loopback
+name must forward a loopback `Host` to the API and list its exact public origin
+in `CORS_ORIGIN`. These checks do not apply when a token is configured.
+
 `CORS_ORIGIN` is a comma-separated list of exact HTTP(S) origins (default:
 `http://localhost:6373`); wildcards, paths and embedded credentials are rejected.
 CORS does not grant API access, and credentialed CORS is disabled. Keep deployments

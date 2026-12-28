@@ -21,12 +21,14 @@ const validateGedcomContent = (content: string, res: Response): boolean => {
 };
 
 /**
- * Export database to GEDCOM format
+ * Export database to GEDCOM format.
+ * Details of possibly living people are left out unless `?includeLiving=true`.
  */
 router.get('/export/:dbId', async (req: Request<{ dbId: string }>, res: Response) => {
   const { dbId } = req.params;
 
-  const gedcom = await gedcomService.exportToGedcom(dbId);
+  const includeLiving = req.query.includeLiving === 'true';
+  const gedcom = await gedcomService.exportToGedcom(dbId, { includeLiving });
 
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="${dbId}.ged"`);

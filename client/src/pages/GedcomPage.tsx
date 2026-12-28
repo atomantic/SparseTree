@@ -51,6 +51,7 @@ export function GedcomPage() {
   // Export state
   const [selectedDbForExport, setSelectedDbForExport] = useState<string>('');
   const [exporting, setExporting] = useState(false);
+  const [includeLiving, setIncludeLiving] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -153,7 +154,7 @@ export function GedcomPage() {
     setExporting(true);
 
     // Download directly
-    window.location.href = api.getGedcomExportUrl(selectedDbForExport);
+    window.location.href = api.getGedcomExportUrl(selectedDbForExport, includeLiving);
 
     toast.success('Download started');
     setExporting(false);
@@ -342,6 +343,23 @@ export function GedcomPage() {
               <li>Gramps</li>
               <li>Legacy Family Tree</li>
             </ul>
+          </div>
+
+          {/* Living people */}
+          <div className="mb-4">
+            <label className="flex items-center gap-2 min-h-[44px] text-sm text-app-text-muted cursor-pointer">
+              <input
+                type="checkbox"
+                checked={includeLiving}
+                onChange={e => setIncludeLiving(e.target.checked)}
+                aria-describedby="include-living-help"
+                className="accent-app-accent"
+              />
+              Include details of living people
+            </label>
+            <p id="include-living-help" className="text-xs text-app-text-subtle">
+              Otherwise, people who may be living are exported as "Living".
+            </p>
           </div>
 
           {/* Export button */}

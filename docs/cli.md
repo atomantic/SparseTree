@@ -74,10 +74,45 @@ Print all persons sorted by birth date. Use `--bio` to include biographical text
 ### Purge Cached Records
 
 ```bash
-npx tsx scripts/purge.ts ID1,ID2,...
+npx tsx scripts/purge.ts ID1,ID2,...            # Clear provider caches
+npx tsx scripts/purge.ts ID1,ID2,... --erase    # Remove the person everywhere
 ```
 
-Remove specific person files from the cache. Use this before re-downloading updated records from FamilySearch.
+| Option | Description |
+|--------|-------------|
+| `--erase` | Remove the person from PostgreSQL and every data folder |
+| `--dry-run` | List the files (and, with `--erase`, row counts) without changing anything |
+
+IDs need at least four characters including a digit or hyphen. Any other ID or
+option is rejected before anything is read.
+
+**Default mode** clears provider caches only. Use it before re-downloading a
+record that was corrected at the provider. It removes files in `data/person/`,
+`data/scrape/`, `data/provider-cache/` and the tree files in `data/`
+(`db-*.json`, `*.tsv`) that are named after an ID or mention it in quotes. This
+includes cached relatives that link to the person. It does not touch `augment/`,
+`favorites/`, `ai/`, settings files or PostgreSQL.
+
+**`--erase`** also resolves each ID to the person and all their provider IDs,
+deletes their database rows (including local edits, notes and audit entries),
+deletes stored photos that nobody else uses, and removes their files in
+`augment/`, `favorites/`, `photos/` and `pruned/`.
+
+- Set `DATABASE_URL` to the same value the app uses. Without it, PostgreSQL is
+  not touched. If it is set but the database is unreachable, nothing is deleted.
+- A tree root is refused. Remove that root first, then erase the person.
+- An imported GEDCOM tree file that holds the person is removed as a whole.
+  Re-import a copy of the file without them.
+- The command prints every ID it matched. If it stops part-way, run it again
+  with all of them.
+- It cannot reach backups (including `pg_dump` files), records held by the
+  providers, or AI run logs in `data/ai/`. Indexing the tree again brings the
+  person back.
+
+If a tree file was removed, run `npx tsx scripts/rebuild.ts DB_ID` afterwards.
+Rebuilding reads the person cache, so re-download removed relatives first (see
+Download Ancestry Data). Without `DATABASE_URL`, index the tree again to
+recreate its file.
 
 ### Prune Unused Files
 

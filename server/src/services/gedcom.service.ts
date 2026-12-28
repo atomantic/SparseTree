@@ -7,6 +7,7 @@ import type {
   GedcomFile
 } from '@fsf/shared';
 import { postgresWriter } from '../lib/postgres-writer.js';
+import { isPossiblyLiving } from '../utils/isPossiblyLiving.js';
 import { DATA_DIR, resolveInside } from '../utils/paths.js';
 import { databaseService } from './database.service.js';
 
@@ -18,8 +19,9 @@ export const gedcomService = {
   /**
    * Export a database to GEDCOM 5.5.1 format.
    * Loads through the database service so canonical ids and local edits resolve.
+   * Possibly living people keep only sex and family links unless `includeLiving` is set.
    */
-  async exportToGedcom(dbId: string): Promise<string> {
+  async exportToGedcom(dbId: string, { includeLiving = false } = {}): Promise<string> {
     const db = await databaseService.getDatabase(dbId);
     const lines: string[] = [];
 
@@ -62,9 +64,12 @@ export const gedcomService = {
     // Individual records
     for (const [personId, person] of Object.entries(db)) {
       lines.push(`0 @I${sanitizeId(personId)}@ INDI`);
+      const redacted = !includeLiving && isPossiblyLiving(person);
 
       // Name
-      if (person.name) {
+      if (redacted) {
+        lines.push('1 NAME Living //');
+      } else if (person.name) {
         const nameParts = parseNameParts(person.name);
         lines.push(`1 NAME ${nameParts.given || ''} /${nameParts.surname || ''}/`);
         if (nameParts.given) lines.push(`2 GIVN ${nameParts.given}`);
@@ -77,41 +82,43 @@ export const gedcomService = {
         lines.push(`1 SEX ${sex}`);
       }
 
-      // Birth
-      if (person.birth) {
-        lines.push('1 BIRT');
-        if (person.birth.date) lines.push(`2 DATE ${person.birth.date}`);
-        if (person.birth.place) lines.push(`2 PLAC ${person.birth.place}`);
-      }
+      if (!redacted) {
+        // Birth
+        if (person.birth) {
+          lines.push('1 BIRT');
+          if (person.birth.date) lines.push(`2 DATE ${person.birth.date}`);
+          if (person.birth.place) lines.push(`2 PLAC ${person.birth.place}`);
+        }
 
-      // Death
-      if (person.death) {
-        lines.push('1 DEAT');
-        if (person.death.date) lines.push(`2 DATE ${person.death.date}`);
-        if (person.death.place) lines.push(`2 PLAC ${person.death.place}`);
-      }
+        // Death
+        if (person.death) {
+          lines.push('1 DEAT');
+          if (person.death.date) lines.push(`2 DATE ${person.death.date}`);
+          if (person.death.place) lines.push(`2 PLAC ${person.death.place}`);
+        }
 
-      // Burial
-      if (person.burial) {
-        lines.push('1 BURI');
-        if (person.burial.date) lines.push(`2 DATE ${person.burial.date}`);
-        if (person.burial.place) lines.push(`2 PLAC ${person.burial.place}`);
-      }
+        // Burial
+        if (person.burial) {
+          lines.push('1 BURI');
+          if (person.burial.date) lines.push(`2 DATE ${person.burial.date}`);
+          if (person.burial.place) lines.push(`2 PLAC ${person.burial.place}`);
+        }
 
-      // Occupation
-      if (person.occupation) {
-        lines.push(`1 OCCU ${person.occupation}`);
-      }
+        // Occupation
+        if (person.occupation) {
+          lines.push(`1 OCCU ${person.occupation}`);
+        }
 
-      // Note (bio)
-      if (person.bio) {
-        lines.push('1 NOTE');
-        const bioLines = splitLongText(person.bio, 70);
-        for (let i = 0; i < bioLines.length; i++) {
-          if (i === 0) {
-            lines.push(`2 CONT ${bioLines[i]}`);
-          } else {
-            lines.push(`2 CONC ${bioLines[i]}`);
+        // Note (bio)
+        if (person.bio) {
+          lines.push('1 NOTE');
+          const bioLines = splitLongText(person.bio, 70);
+          for (let i = 0; i < bioLines.length; i++) {
+            if (i === 0) {
+              lines.push(`2 CONT ${bioLines[i]}`);
+            } else {
+              lines.push(`2 CONC ${bioLines[i]}`);
+            }
           }
         }
       }

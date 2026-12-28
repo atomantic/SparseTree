@@ -173,7 +173,10 @@ export async function performLoginWithSelectors(
   if (!passwordInput) {
     return false;
   }
-  await passwordInput.fill(password);
+  // Playwright errors echo the typed value in their call log, so never let the raw error escape
+  await passwordInput.fill(password).catch(() => {
+    throw new Error('Could not fill the password field');
+  });
 
   // Click submit
   const submitButton = await page.$(selectors.submitButton);

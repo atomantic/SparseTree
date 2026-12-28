@@ -3,6 +3,9 @@ import type { RequestHandler } from 'express';
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
 const DEFAULT_ORIGIN = 'http://localhost:6373';
+/** URL.hostname keeps the brackets around IPv6 literals. */
+const LOOPBACK_NAMES = ['localhost', '127.0.0.1', '[::1]'];
+const LOOPBACK_HOST_HEADER = /^(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/i;
 
 export const resolveAccessConfig = (env: NodeJS.ProcessEnv = process.env) => {
   const host = env.HOST || 'localhost';
@@ -45,6 +48,51 @@ export const createAccessBoundary = (token: string | undefined): RequestHandler 
     if (status) {
       res.status(status).json({ success: false, error: status === 401
         ? 'Bearer authentication required' : 'Invalid bearer credentials' });
+      return;
+    }
+    next();
+  };
+};
+
+/**
+ * Token-free mode trusts whoever reaches the API, so keep other websites out:
+ * a foreign Host means DNS rebinding, and a foreign Origin or cross-site fetch
+ * means another page is driving the browser. Clients that send neither browser
+ * header (curl, scripts, local agents) pass. With a token this does nothing:
+ * browsers never attach the credential themselves and proxies may rename hosts.
+ */
+export const createRequestOriginCheck = ({ token, origins }: {
+  token: string | undefined;
+  origins: string[];
+}): RequestHandler => {
+  const allowed = new Set(origins.flatMap(origin => {
+    const url = new URL(origin);
+    if (!LOOPBACK_NAMES.includes(url.hostname)) return [origin];
+    return LOOPBACK_NAMES.map(name => `${url.protocol}//${name}${url.port && `:${url.port}`}`);
+  }));
+
+  const isAllowedOrigin = (origin: string, host: string, fetchSite: unknown) => {
+    if (allowed.has(origin)) return true;
+    const url = URL.canParse(origin) ? new URL(origin) : null;
+    if (!url || !['http:', 'https:'].includes(url.protocol)) return false;
+    // A loopback UI behind a proxy on another port (vite preview, or the next
+    // free dev port) is same-origin to the browser, which pages cannot forge.
+    if (fetchSite === 'same-origin' && LOOPBACK_NAMES.includes(url.hostname)) return true;
+    return url.host === host.toLowerCase();
+  };
+
+  return (req, res, next) => {
+    if (token) return next();
+    const { host = '', origin } = req.headers;
+    const fetchSite = req.headers['sec-fetch-site'];
+    // Express matches routes case-insensitively, so /API must be checked too.
+    const allowedRequest = LOOPBACK_HOST_HEADER.test(host) && (
+      !/^\/api(\/|$)/i.test(req.path) || (origin === undefined
+        ? fetchSite !== 'cross-site'
+        : isAllowedOrigin(origin, host, fetchSite))
+    );
+    if (!allowedRequest) {
+      res.status(403).json({ success: false, error: 'Request from another website rejected' });
       return;
     }
     next();
