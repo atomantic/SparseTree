@@ -49,6 +49,21 @@ export function AncestryTreeView() {
     personId?: string;
     viewMode?: ViewMode;
   }>();
+  return (
+    <AncestryTreeRoute
+      key={JSON.stringify([dbId, personId])}
+      dbId={dbId}
+      personId={personId}
+      urlViewMode={urlViewMode}
+    />
+  );
+}
+
+function AncestryTreeRoute({ dbId, personId, urlViewMode }: {
+  dbId?: string;
+  personId?: string;
+  urlViewMode?: ViewMode;
+}) {
   const navigate = useNavigate();
 
   const [treeData, setTreeData] = useState<AncestryTreeResult | null>(null);
@@ -70,13 +85,16 @@ export function AncestryTreeView() {
     if (!personId && dbId) {
       api.getDatabase(dbId)
         .then(db => setRootId(db.rootId))
-        .catch(err => setError(err.message));
+        .catch(err => {
+          setError(err.message);
+          setLoading(false);
+        });
     }
   }, [dbId, personId]);
 
   // Load ancestry tree data (skip for map view which loads its own data)
   useEffect(() => {
-    if (!dbId || !rootId) return;
+    if (!dbId || !rootId || !urlViewMode) return;
     if (viewMode === 'map') {
       setLoading(false);
       return;
@@ -94,7 +112,7 @@ export function AncestryTreeView() {
       .then(data => setTreeData(data))
       .catch(err => setError(err.message))
       .finally(() => setLoading(false));
-  }, [dbId, rootId, viewMode]);
+  }, [dbId, rootId, urlViewMode, viewMode]);
 
   // Load map data when map view is active
   const loadMapData = useCallback(() => {
