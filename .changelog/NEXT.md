@@ -36,6 +36,8 @@
 
 ## Internal
 
+- **[issue-463] Smoke-test every application page in CI** — Replaced the old browser suite with mocked route rendering tests and removed the obsolete E2E and handwritten feature coverage reports (#409).
+
 - **[issue-152] PostgreSQL relationships and identities** — Family navigation, provider links, integrity checks, and migration maps now use PostgreSQL, with atomic relationship creation and awaited identity updates.
 
 - **[issue-151] PostgreSQL person search** — Full and quick search now use indexed PostgreSQL documents, preserve alphabetical prefix results and filters, refresh on person/claim edits, and use JSON reads during query-store outages.

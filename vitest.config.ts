@@ -5,7 +5,7 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: ['tests/unit/**/*.spec.ts', 'tests/integration/**/*.spec.ts'],
-    exclude: ['tests/e2e/**', 'tests/scraper/**', 'node_modules/**'],
+    exclude: ['tests/scraper/**', 'node_modules/**'],
     coverage: {
       provider: 'v8',
       include: ['lib/**/*.js', 'server/src/**/*.ts'],

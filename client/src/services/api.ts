@@ -560,9 +560,9 @@ export const api = {
     fetchJson<TestRun | null>('/test-runner/status'),
 
   getTestReportStatus: () =>
-    fetchJson<{ e2e: boolean; featureCoverage: boolean; codeCoverage: boolean }>('/test-runner/reports'),
+    fetchJson<{ codeCoverage: boolean }>('/test-runner/reports'),
 
-  runTests: (type: 'unit' | 'e2e' | 'feature-coverage' | 'code-coverage') =>
+  runTests: (type: 'unit' | 'code-coverage') =>
     fetchJson<{ message: string; status: TestRun | null }>(`/test-runner/run/${type}`, {
       method: 'POST'
     }),
