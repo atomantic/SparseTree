@@ -24,6 +24,8 @@
 
 ## Data storage resilience
 
+- **[issue-455] Preserve original photos during FamilySearch downloads** — A completed download replaces the FamilySearch cache entry without overwriting the uploaded source photo. Failed downloads preserve existing photos, and uploads replace broken cache links.
+
 - **[issue-150] PostgreSQL core reads with JSON fallback** — Database browsing, person loads, generations, and statistics now use the rebuilt PostgreSQL store, fall back to JSON during outages, and preserve source data when database cleanup cannot complete.
 - The app now falls back to reading family-tree data from JSON files when the SQLite database driver can't be loaded, instead of every page failing to load. Previously a missing/incompatible native SQLite binary caused all data endpoints (and avatars on the dashboard and sidebar) to return errors.
 
