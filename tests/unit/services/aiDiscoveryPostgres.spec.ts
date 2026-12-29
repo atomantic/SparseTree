@@ -6,7 +6,7 @@ import type { Database, Person } from '@fsf/shared';
 const mocks = vi.hoisted(() => ({
   queryOne: vi.fn(), queryAll: vi.fn(), run: vi.fn(), transaction: vi.fn(), transactionRun: vi.fn(), transactionQueryOne: vi.fn(),
   resolveDbId: vi.fn(), isPostgresEnabled: vi.fn(), getDatabase: vi.fn(),
-  getFavoritesInDatabase: vi.fn(), getActiveProvider: vi.fn(), createRun: vi.fn(), executeApiRun: vi.fn(), deleteRun: vi.fn(),
+  getFavoritesInDatabase: vi.fn(), getActive: vi.fn(), runAi: vi.fn(),
 }));
 
 vi.mock('../../../server/src/db/postgres.service.js', () => ({ postgresService: {
@@ -21,10 +21,10 @@ vi.mock('../../../server/src/services/favorites.service.js', () => ({
 vi.mock('../../../server/src/services/id-mapping.service.js', () => ({ idMappingService: {
   getExternalId: vi.fn(),
 } }));
-vi.mock('../../../server/src/services/ai-toolkit.service.js', () => ({ getAIToolkit: () => ({ services: {
-  providers: { getActiveProvider: mocks.getActiveProvider },
-  runner: { createRun: mocks.createRun, executeApiRun: mocks.executeApiRun, deleteRun: mocks.deleteRun },
-} }) }));
+vi.mock('../../../server/src/services/ai-providers.service.js', () => ({ aiProvidersService: {
+  getActive: mocks.getActive,
+} }));
+vi.mock('../../../server/src/services/ai-runner.service.js', () => ({ aiRunner: { run: mocks.runAi } }));
 vi.mock('../../../server/src/lib/logger.js', () => ({ logger: {
   start: vi.fn(), done: vi.fn(), error: vi.fn(), warn: vi.fn(), data: vi.fn(),
   skip: vi.fn(), api: vi.fn(), ok: vi.fn(),
@@ -34,12 +34,8 @@ import { aiDiscoveryService } from '../../../server/src/services/ai-discovery.se
 import { createAiDiscoveryRouter } from '../../../server/src/routes/ai-discovery.routes.js';
 
 function mockSuccessfulProviderRun() {
-  mocks.getActiveProvider.mockResolvedValue({ id: 'test-provider', name: 'Test provider', enabled: true });
-  mocks.createRun.mockResolvedValue({ runId: 'provider-run', provider: { type: 'api', defaultModel: 'test-model' } });
-  mocks.executeApiRun.mockImplementation(async (_id, _provider, _model, _prompt, _cwd, _screenshots, onData, onComplete) => {
-    onData('[]');
-    await onComplete({ success: true });
-  });
+  mocks.getActive.mockResolvedValue({ id: 'test-provider', name: 'Test provider', enabled: true, type: 'api' });
+  mocks.runAi.mockReturnValue({ done: Promise.resolve({ output: '[]', metadata: { success: true } }) });
 }
 
 const person = (name: string, fields: Partial<Person> = {}): Person => ({
@@ -63,7 +59,6 @@ describe('PostgreSQL discovery persistence', () => {
     );
     mocks.getFavoritesInDatabase.mockResolvedValue([]);
     mocks.getDatabase.mockResolvedValue({});
-    mocks.deleteRun.mockResolvedValue(true);
   });
 
   it('upserts canonical identifiers and JSONB tags for concurrent dismissals', async () => {
@@ -166,7 +161,7 @@ describe('PostgreSQL discovery persistence', () => {
     const rankingSql = mocks.queryAll.mock.calls.find(([sql]) => sql.includes('FROM database_membership'))?.[0];
     expect(rankingSql).toContain('CASE WHEN EXISTS');
     expect(rankingSql).not.toContain('SELECT DISTINCT');
-    expect(mocks.createRun.mock.calls[0][0].prompt).toContain('Selected ancestor');
+    expect(mocks.runAi.mock.calls[0][0].prompt).toContain('Selected ancestor');
   });
 
   it.each(['PostgreSQL quick', 'JSON quick', 'full'])('omits possibly living people and fills the %s sample', async mode => {
@@ -202,8 +197,8 @@ describe('PostgreSQL discovery persistence', () => {
       await expect(aiDiscoveryService.quickDiscovery('db-alias', { sampleSize })).resolves.toMatchObject({ totalAnalyzed: sampleSize });
     }
 
-    expect(mocks.executeApiRun).toHaveBeenCalledOnce();
-    const prompt = mocks.executeApiRun.mock.calls[0][3] as string;
+    expect(mocks.runAi).toHaveBeenCalledOnce();
+    const prompt = mocks.runAi.mock.calls[0][0].prompt as string;
     for (const id of ['flagged-living', 'recent-import', 'recent-formal', 'recent-lifespan']) {
       expect(prompt).not.toContain(id);
       expect(prompt).not.toContain(tree[id].name);

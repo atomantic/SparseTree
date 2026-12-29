@@ -1,7 +1,7 @@
 import { Page } from 'playwright';
 import type { ProviderTreeInfo, ScrapedPersonData } from '@fsf/shared';
 import type { ProviderScraper, LoginSelectors } from './base.scraper.js';
-import { PROVIDER_DEFAULTS, performLoginWithSelectors, scrapeAncestorsBFS } from './base.scraper.js';
+import { PROVIDER_DEFAULTS, performLoginWithSelectors } from './base.scraper.js';
 import { logger } from '../../lib/logger.js';
 
 const PROVIDER_INFO = PROVIDER_DEFAULTS.ancestry;
@@ -124,17 +124,6 @@ export const ancestryScraper: ProviderScraper = {
     }
 
     return extractAncestryPerson(page, externalId);
-  },
-
-  async *scrapeAncestors(
-    page: Page,
-    rootId: string,
-    maxGenerations = 10
-  ): AsyncGenerator<ScrapedPersonData, void, undefined> {
-    yield* scrapeAncestorsBFS(page, rootId, (p, id) => this.scrapePersonById(p, id), {
-      maxGenerations,
-      ...PROVIDER_INFO.rateLimitDefaults,
-    });
   },
 
   async extractParentIds(page: Page, externalId: string): Promise<{

@@ -74,7 +74,7 @@ describe('GEDCOM JSON-only import and export', () => {
   });
 
   it('rejects an existing JSON tree by normalized ID unless replacement is explicitly true', async () => {
-    const app = createApp({ env: { HOST: 'localhost' }, aiToolkit: { mountRoutes() {} } });
+    const app = createApp({ env: { HOST: 'localhost' } });
     const importTree = (body: object) => request(app).post('/api/gedcom/import').send(body);
     const jsonPath = path.join(fixture.directory, 'db-family-tree.json');
     const replacement = gedcom.replace('Ada', 'Anya');

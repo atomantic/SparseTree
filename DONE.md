@@ -111,4 +111,4 @@ For implementation detail see [docs/roadmap.md](./docs/roadmap.md).
 - **Phase 15.22**: Ancestry free hints automation.
 - **Phase 15.23**: Migration Map visualization (Leaflet + geocoding).
 - **Server logging overhaul** — emoji-prefixed structured logger with timing.
-- **Playwright scraper DRY** — `performLoginWithSelectors()`, `scrapeAncestorsBFS()`, `isPlaceholderImage()`.
+- **Playwright scraper helpers** — `performLoginWithSelectors()` and `isPlaceholderImage()`.

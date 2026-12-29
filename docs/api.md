@@ -1,6 +1,6 @@
 # API Reference
 
-Backend runs on port 6374 by default. SparseTree JSON endpoints use the envelope `{ success: boolean, data?: T, error?: string }`. The AI Toolkit endpoints under `/api/providers`, `/api/runs`, and `/api/prompts` return toolkit-specific JSON payloads. Explicitly documented file downloads and server-sent event (SSE) streams retain their native payloads, while `/api/health` returns its operational status object directly. Requests that do not match an `/api` endpoint return HTTP 404 with `{ success: false, error: "API route not found" }`.
+Backend runs on port 6374 by default. SparseTree JSON endpoints use the envelope `{ success: boolean, data?: T, error?: string }`. The AI endpoints under `/api/providers` and `/api/runs` return the payloads described below. Explicitly documented file downloads and server-sent event (SSE) streams retain their native payloads, while `/api/health` returns its operational status object directly. Requests that do not match an `/api` endpoint return HTTP 404 with `{ success: false, error: "API route not found" }`.
 
 ## Databases (Roots)
 
@@ -358,51 +358,34 @@ Test runner endpoints are disabled in production.
 | GET | `/api/deaths/:personId` | Get a person's death information |
 | PATCH | `/api/deaths/:personId` | Update a person's death information |
 
-## AI Toolkit Providers
+## AI Providers
 
-These endpoints are mounted by the AI Toolkit and return toolkit-specific JSON payloads.
+Provider responses include `hasApiKey`. Include `apiKey` when creating or replacing a key. Updates that omit it keep the saved key. Provider settings are stored in `data/ai/providers.json` with owner-only file permissions on save.
+
+Configure a CLI provider with an executable name or path and separate arguments. SparseTree appends the prompt as one argument. AI discovery uses the active provider chosen in Settings. After an API provider returns HTTP 429, requests to that provider can resume at the reported retry time.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/providers` | List configured AI providers |
-| GET | `/api/providers/active` | Get the active AI provider |
-| PUT | `/api/providers/active` | Set the active AI provider |
-| GET | `/api/providers/samples` | List sample providers not yet configured |
+| GET | `/api/providers` | List configured providers and the active provider ID |
+| GET | `/api/providers/active` | Get the active provider |
+| PUT | `/api/providers/active` | Set the active provider |
 | GET | `/api/providers/:id` | Get an AI provider |
 | POST | `/api/providers` | Create an AI provider |
 | PUT | `/api/providers/:id` | Update an AI provider |
 | DELETE | `/api/providers/:id` | Delete an AI provider |
 | POST | `/api/providers/:id/test` | Test AI provider connectivity |
-| POST | `/api/providers/:id/refresh-models` | Refresh models for an API provider |
-| GET | `/api/providers/status` | Mounted status-list route is currently shadowed by `/api/providers/:id` and returns 404; tracked in #359 |
-| GET | `/api/providers/status/:id` | Get status for an AI provider |
-| POST | `/api/providers/status/:id/recover` | Mark an AI provider as available |
-| POST | `/api/providers/status/:id/usage-limit` | Mark an AI provider as at its usage limit |
-| POST | `/api/providers/status/:id/rate-limit` | Mark an AI provider as rate limited |
+| POST | `/api/providers/:id/refresh-models` | Refresh provider models where supported |
 
-## AI Toolkit Runs
+## AI Runs
+
+Prompt runner transcripts are stored under `data/ai/runs`. Discovery transcripts are stored only with `ENABLE_AI_DEBUG=1`.
 
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/runs` | List AI runs; accepts `limit`, `offset`, and `source` |
-| POST | `/api/runs` | Start an AI run |
+| POST | `/api/runs` | Start a run for the supplied `providerId` and `prompt`, with optional `model` and `timeout` in milliseconds |
 | GET | `/api/runs/:id` | Get AI run metadata and active status |
 | GET | `/api/runs/:id/output` | Get AI run output as plain text |
 | GET | `/api/runs/:id/prompt` | Get the AI run prompt as plain text |
 | POST | `/api/runs/:id/stop` | Stop an active AI run |
 | DELETE | `/api/runs/:id` | Delete an AI run |
-| DELETE | `/api/runs` | Delete failed AI runs with `filter=failed` |
-
-## AI Toolkit Prompts
-
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/prompts/stages` | List prompt stages |
-| GET | `/api/prompts/stages/:name` | Get a prompt stage and template |
-| PUT | `/api/prompts/stages/:name` | Update a prompt stage configuration or template |
-| POST | `/api/prompts/stages/:name/preview` | Preview a prompt stage with supplied test data |
-| GET | `/api/prompts/variables` | List prompt variables |
-| GET | `/api/prompts/variables/:key` | Get a prompt variable |
-| POST | `/api/prompts/variables` | Create a prompt variable |
-| PUT | `/api/prompts/variables/:key` | Update a prompt variable |
-| DELETE | `/api/prompts/variables/:key` | Delete a prompt variable |

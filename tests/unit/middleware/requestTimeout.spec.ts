@@ -28,6 +28,8 @@ const AUTOMATION_ROUTERS = [
 ] as const;
 
 const MOUNTED_ROUTERS = [
+  '/api/providers',
+  '/api/runs',
   '/api/databases',
   '/api/persons',
   '/api/search',

@@ -141,9 +141,9 @@ Available computed fields:
 3. UI shows override value, original preserved
 4. Override survives re-download from provider
 
-### Future: Upload (SparseTree → Provider)
+### Upload (SparseTree → Provider)
 
-1. Compare local data with provider cache
-2. Open provider edit page via Playwright
-3. Pre-fill form with local values
-4. User reviews and submits
+SparseTree can upload selected fields and photos to FamilySearch, and photos to Ancestry.
+The user compares provider data, selects changes, and confirms the upload in SparseTree.
+Browser automation then enters the selected changes and clicks Save on the provider site.
+WikiTree upload is not supported.

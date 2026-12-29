@@ -2,17 +2,19 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const { addPersonClaim, deletePersonClaim, getPersonClaims, toastError } = vi.hoisted(() => ({
+const { addPersonClaim, deletePersonClaim, getPersonClaims, reload, toastError } = vi.hoisted(() => ({
   addPersonClaim: vi.fn(),
   deletePersonClaim: vi.fn(),
   getPersonClaims: vi.fn(),
   toastError: vi.fn(),
+  reload: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('../../services/api', () => ({
   api: {
     getIdentities: vi.fn().mockResolvedValue({ canonicalId: 'person-1', identities: [] }),
-    getPersonOverrides: vi.fn().mockResolvedValue({ personOverrides: [], vitalEventOverrides: [] }),
+    getPersonOverrides: vi.fn().mockResolvedValue({ personOverrides: [], eventOverrides: [], claimOverrides: [] }),
+    revertPersonOverride: vi.fn().mockResolvedValue(undefined),
     getPersonClaims,
     getDatabase: vi.fn().mockResolvedValue({ rootId: 'person-1', name: 'Test' }),
     getAugmentation: vi.fn().mockResolvedValue(null),
@@ -37,9 +39,10 @@ vi.mock('../../hooks/usePersonFamily', () => ({ usePersonFamily: () => ({
     relatives: {}, photos: { primary: null },
   },
   error: null,
-  reload: vi.fn().mockResolvedValue(undefined),
+  reload,
 }) }));
 
+import { api } from '../../services/api';
 import { PersonDetail } from './PersonDetail';
 
 afterEach(() => {
@@ -83,5 +86,39 @@ describe('PersonDetail claim saving', () => {
 
     await waitFor(() => expect(toastError).toHaveBeenCalledWith('Remove unavailable'));
     expect(screen.getByText('Existing alias')).not.toBeNull();
+  });
+});
+
+it.each(['birth', 'death'] as const)('offers a revert action for an applied %s place', async eventType => {
+  const fieldName = `${eventType}_place`;
+  const unchanged = { personOverrides: [], eventOverrides: [], claimOverrides: [] };
+  vi.mocked(api.getPersonOverrides).mockResolvedValueOnce({
+    ...unchanged,
+    eventOverrides: [{
+      overrideId: 'place-override',
+      entityType: 'vital_event',
+      entityId: '1',
+      fieldName,
+      originalValue: null,
+      overrideValue: 'York',
+      source: 'ancestry',
+      createdAt: '2026-12-29T00:00:00Z',
+      updatedAt: '2026-12-29T00:00:00Z',
+    }],
+  });
+  getPersonClaims.mockResolvedValue([]);
+
+  render(
+    <MemoryRouter initialEntries={['/person/db-1/person-1']}>
+      <Routes><Route path="/person/:dbId/:personId" element={<PersonDetail />} /></Routes>
+    </MemoryRouter>,
+  );
+
+  const buttonName = `Revert ${eventType} place to original`;
+  fireEvent.click(await screen.findByRole('button', { name: buttonName }));
+  await waitFor(() => {
+    expect(api.revertPersonOverride).toHaveBeenCalledWith('db-1', 'person-1', { entityType: 'vital_event', fieldName });
+    expect(reload).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('button', { name: buttonName })).toBeNull();
   });
 });
