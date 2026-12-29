@@ -238,3 +238,5 @@
 - Removed unused person relationship endpoints and their unused client dialog. Adding relatives continues through the checked `link-relationship` route; `unlink-relationship` remains available.
 - Removed unused ancestry hint progress, status, and cancel endpoints. Single-person hint processing remains available.
 - Removed the legacy genealogy provider registry API and service. Existing `data/genealogy-providers.json` files are no longer read or modified; the provider screen continues to use `/api/scrape-providers`.
+
+- Preserve typed aliases and occupations when saving fails; report failed add and remove requests.
