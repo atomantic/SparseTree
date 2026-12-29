@@ -503,6 +503,7 @@ export interface SearchResult {
   page: number;
   limit: number;
   totalPages: number;
+  ignoredFilters?: string[];
 }
 
 // Indexer job options
