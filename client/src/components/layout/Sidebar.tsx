@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Home, Download, Bot, GitBranch, Search, Route, ChevronLeft, ChevronRight, ChevronDown, X, Menu, Database, Star, Network, Sun, Moon, Monitor, FileBarChart, LayoutDashboard, ShieldCheck, RefreshCw, Scan, Skull, ClipboardCheck } from 'lucide-react';
 import { useSidebar } from '../../context/SidebarContext';
@@ -46,6 +46,32 @@ export function Sidebar() {
   const location = useLocation();
   const { isCollapsed, isMobileOpen, expandedDatabases, databases, toggleCollapsed, toggleMobile, closeMobile, toggleDatabaseExpanded, expandDatabase } = useSidebar();
   const { theme, toggleTheme } = useTheme();
+  const openMenuButton = useRef<HTMLButtonElement>(null);
+  const closeMenuButton = useRef<HTMLButtonElement>(null);
+  const wasMobileOpen = useRef(false);
+
+  useLayoutEffect(() => {
+    if (isMobileOpen) {
+      closeMenuButton.current?.focus();
+    } else if (wasMobileOpen.current) {
+      openMenuButton.current?.focus();
+    }
+    wasMobileOpen.current = isMobileOpen;
+  }, [isMobileOpen]);
+
+  useEffect(() => {
+    if (!isMobileOpen) return;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented && closeMenuButton.current?.getClientRects().length) {
+        event.preventDefault();
+        closeMobile();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isMobileOpen, closeMobile]);
 
   // Extract dbId from current path and auto-expand that database
   const currentDbId = extractDbIdFromPath(location.pathname);
@@ -67,7 +93,7 @@ export function Sidebar() {
   const navLinkClasses = (path: string, indent = false) => `
     flex items-center gap-3 py-2 min-h-[44px] rounded-lg transition-colors
     ${isActive(path)
-      ? 'bg-app-accent text-app-text'
+      ? 'bg-app-accent text-white'
       : 'text-app-text-muted hover:bg-app-hover hover:text-app-text'
     }
     ${isCollapsed ? 'justify-center px-2' : 'px-3'}
@@ -81,6 +107,7 @@ export function Sidebar() {
       className={navLinkClasses(item.path, indent)}
       onClick={closeMobile}
       title={isCollapsed ? item.label : undefined}
+      aria-current={isActive(item.path) ? 'page' : undefined}
     >
       {item.icon}
       {!isCollapsed && <span className={indent ? 'text-sm' : ''}>{item.label}</span>}
@@ -120,6 +147,7 @@ export function Sidebar() {
             ${isCollapsed ? 'justify-center px-2' : 'px-3'}
           `}
           title={isCollapsed ? displayName : undefined}
+          aria-expanded={isExpanded}
         >
           {renderIcon()}
           {!isCollapsed && (
@@ -148,6 +176,7 @@ export function Sidebar() {
       {/* Mobile hamburger button - only show when sidebar is closed */}
       {!isMobileOpen && (
         <button
+          ref={openMenuButton}
           onClick={toggleMobile}
           className="fixed top-3 left-3 z-50 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg bg-app-card border border-app-border text-app-text md:hidden"
           aria-label="Open menu"
@@ -164,13 +193,13 @@ export function Sidebar() {
         />
       )}
 
-      {/* Sidebar */}
+      {/* Hide on mobile after sliding out, but disable interaction as soon as it closes. */}
       <aside
         className={`
           fixed top-0 left-0 dynamic-viewport-height bg-app-card border-r border-app-border z-40
-          transition-all duration-300 flex flex-col flex-shrink-0
+          duration-300 flex flex-col flex-shrink-0
           ${isCollapsed ? 'w-16' : 'w-64'}
-          ${isMobileOpen ? 'translate-x-0' : '-translate-x-full'}
+          ${isMobileOpen ? 'translate-x-0 transition-[translate,width] md:transition-all' : '-translate-x-full invisible transition-all max-md:[interactivity:inert] md:visible'}
           md:translate-x-0 md:sticky
         `}
       >
@@ -183,6 +212,7 @@ export function Sidebar() {
           )}
           {/* Mobile close button - inside header */}
           <button
+            ref={closeMenuButton}
             onClick={closeMobile}
             className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-app-text-muted hover:bg-app-hover hover:text-app-text md:hidden"
             aria-label="Close menu"
@@ -251,17 +281,17 @@ export function Sidebar() {
   );
 }
 
-function extractDbIdFromPath(pathname: string): string | null {
+export function extractDbIdFromPath(pathname: string): string | null {
   const verification = /^\/verify\/([^/]+)/.exec(pathname);
   if (verification) return verification[1];
-  // Match patterns like /tree/db-XXX, /search/db-XXX, /path/db-XXX, /person/db-XXX/YYY, /favorites/sparse-tree/db-XXX, /db/db-XXX/favorites
+  // Match tree-scoped pages, whose first path parameter is the database ID.
   const patterns = [
-    /^\/tree\/(db-[^/]+)/,
-    /^\/search\/(db-[^/]+)/,
-    /^\/path\/(db-[^/]+)/,
-    /^\/person\/(db-[^/]+)/,
-    /^\/favorites\/sparse-tree\/(db-[^/]+)/,
-    /^\/db\/(db-[^/]+)/,
+    /^\/tree\/([^/]+)/,
+    /^\/search\/([^/]+)/,
+    /^\/path\/([^/]+)/,
+    /^\/person\/([^/]+)/,
+    /^\/favorites\/sparse-tree\/([^/]+)/,
+    /^\/db\/([^/]+)/,
   ];
 
   for (const pattern of patterns) {

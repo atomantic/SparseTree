@@ -1,16 +1,21 @@
 import { Page } from 'playwright';
-import type { ProviderTreeInfo, ScrapedPersonData } from '@fsf/shared';
+import type { ScrapedPersonData } from '@fsf/shared';
 import type { ProviderScraper, LoginSelectors } from './base.scraper.js';
-import { PROVIDER_DEFAULTS, performLoginWithSelectors, scrapeAncestorsBFS } from './base.scraper.js';
+import { PROVIDER_DEFAULTS, performLoginWithSelectors } from './base.scraper.js';
 import { logger } from '../../lib/logger.js';
 
 const PROVIDER_INFO = PROVIDER_DEFAULTS.ancestry;
+
+function requireAncestrySignIn(url: string): void {
+  if (url.includes('/signin') || url.includes('/login')) {
+    throw new Error('Not authenticated - please log in to Ancestry');
+  }
+}
 
 const LOGIN_SELECTORS: LoginSelectors = {
   usernameInput: '#username, input[name="username"]',
   passwordInput: '#password, input[name="password"]',
   submitButton: '#signInBtn, button[type="submit"]',
-  successIndicator: '#navAccount, .userNav, [data-test="user-menu"]',
   errorIndicator: '.errorMessage, .error-message, [data-test="error-message"]'
 };
 
@@ -19,10 +24,7 @@ const LOGIN_SELECTORS: LoginSelectors = {
  */
 export const ancestryScraper: ProviderScraper = {
   provider: 'ancestry',
-  displayName: PROVIDER_INFO.displayName,
   loginUrl: PROVIDER_INFO.loginUrl,
-  treeUrlPattern: PROVIDER_INFO.treeUrlPattern,
-  loginSelectors: LOGIN_SELECTORS,
 
   async checkLoginStatus(page: Page): Promise<boolean> {
     const url = page.url();
@@ -64,40 +66,12 @@ export const ancestryScraper: ProviderScraper = {
     return { name, userId: undefined };
   },
 
-  async listTrees(page: Page): Promise<ProviderTreeInfo[]> {
-    // Navigate to tree list
-    await page.goto('https://www.ancestry.com/family-tree/', { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(3000);
-
-    // Extract tree information
-    const trees = await page.$$eval(
-      '.treeCard, .tree-item, [data-test="tree-card"]',
-      (cards) => cards.map(card => {
-        const nameEl = card.querySelector('.treeName, .tree-name, h3, h4');
-        const linkEl = card.querySelector('a[href*="/tree/"]');
-        const countEl = card.querySelector('.personCount, .member-count');
-
-        const href = linkEl?.getAttribute('href') || '';
-        const treeIdMatch = href.match(/\/tree\/(\d+)/);
-
-        return {
-          provider: 'ancestry' as const,
-          treeId: treeIdMatch?.[1] || '',
-          treeName: nameEl?.textContent?.trim() || 'Unnamed Tree',
-          personCount: parseInt(countEl?.textContent?.replace(/\D/g, '') || '0', 10) || undefined,
-          rootPersonId: undefined
-        };
-      })
-    ).catch(() => []);
-
-    return trees.filter(t => t.treeId);
-  },
-
   async scrapePersonById(page: Page, externalId: string): Promise<ScrapedPersonData> {
     // Ancestry person URLs include tree ID
     // Format: https://www.ancestry.com/family-tree/person/tree/{treeId}/person/{personId}/facts
     // We need the full URL or parse from context
     const currentUrl = page.url();
+    requireAncestrySignIn(currentUrl);
     const treeMatch = currentUrl.match(/\/tree\/(\d+)/);
 
     if (!treeMatch) {
@@ -109,7 +83,10 @@ export const ancestryScraper: ProviderScraper = {
     const alreadyOnTarget = currentUrl.includes(`/tree/${treeId}/person/${externalId}/facts`);
 
     if (!alreadyOnTarget) {
-      await page.goto(url, { waitUntil: 'domcontentloaded' });
+      const response = await page.goto(url, { waitUntil: 'domcontentloaded' });
+      if (response && !response.ok()) {
+        throw new Error(`Ancestry profile request failed (HTTP ${response.status()})`);
+      }
       await page.waitForTimeout(2000);
     }
     // Wait for person card details to render (birth/death details can be lazy)
@@ -119,22 +96,9 @@ export const ancestryScraper: ProviderScraper = {
     ).catch(() => {});
 
     // Check for login redirect
-    if (page.url().includes('/signin') || page.url().includes('/login')) {
-      throw new Error('Not authenticated - please log in to Ancestry');
-    }
+    requireAncestrySignIn(page.url());
 
     return extractAncestryPerson(page, externalId);
-  },
-
-  async *scrapeAncestors(
-    page: Page,
-    rootId: string,
-    maxGenerations = 10
-  ): AsyncGenerator<ScrapedPersonData, void, undefined> {
-    yield* scrapeAncestorsBFS(page, rootId, (p, id) => this.scrapePersonById(p, id), {
-      maxGenerations,
-      ...PROVIDER_INFO.rateLimitDefaults,
-    });
   },
 
   async extractParentIds(page: Page, externalId: string): Promise<{
@@ -165,15 +129,6 @@ export const ancestryScraper: ProviderScraper = {
     return extractAncestryParents(page);
   },
 
-  getPersonUrl(externalId: string): string {
-    // Without tree ID, return a search URL
-    return `https://www.ancestry.com/search/?name=${externalId}`;
-  },
-
-  getPersonEditUrl(externalId: string): string {
-    return this.getPersonUrl(externalId);
-  },
-
   async performLogin(page: Page, username: string, password: string): Promise<boolean> {
     return performLoginWithSelectors(page, this.loginUrl, LOGIN_SELECTORS, (p) => this.checkLoginStatus(p), username, password);
   }
@@ -202,8 +157,6 @@ async function extractAncestryPerson(page: Page, personId: string): Promise<Scra
   if (!data.name) {
     data.name = await page.$eval('h1', el => el.textContent?.trim() || '').catch(() => '');
   }
-
-  logger.data('ancestry', `Extracted name: "${data.name}"`);
 
   // Extract photo from the PROFILE image only (not family members)
   // The profile photo is in #profileImage or within the .personCardContainer header
@@ -246,172 +199,47 @@ async function extractAncestryPerson(page: Page, personId: string): Promise<Scra
       normalizedUrl = 'https://www.ancestry.com' + photoSrc;
     }
     data.photoUrl = normalizedUrl;
-    logger.photo('ancestry', `Extracted profile photo: ${normalizedUrl.substring(0, 80)}...`);
+    logger.photo('ancestry', `Found profile photo for ${personId}`);
   } else {
     logger.data('ancestry', `No profile photo found (person has placeholder icon)`);
   }
 
-  // Extract birth/death from the person header banner
-  // 2025 Structure: <p>Birth<span>8 NOVEMBER 1878 • Howard County...</span></p>
-  // Note: Ancestry combines date and place with " • " separator
-  const vitalInfo = await page.evaluate(() => {
-    const result: { birthDate?: string; birthPlace?: string; deathDate?: string; deathPlace?: string } = {};
+  const vitalInfo: { birthDate?: string; birthPlace?: string; deathDate?: string; deathPlace?: string } = {};
 
-    // Helper to split "DATE • PLACE" format
-    const splitDatePlace = (combined: string): { date?: string; place?: string } => {
-      if (!combined || combined === 'Unknown') return {};
-      if (combined === 'Living') return { date: 'Living' };
+  const paragraphs = await page.$$eval(
+    '#personCard p, header.pageHeader p, [role="banner"] p',
+    nodes => nodes.map(n => n.textContent?.trim() || '').filter(Boolean)
+  ).catch(() => []);
 
-      // Split on bullet separator (various Unicode bullets)
-      const parts = combined.split(/\s*[•·]\s*/);
-      if (parts.length >= 2) {
-        return {
-          date: parts[0].trim() || undefined,
-          place: parts.slice(1).join(', ').trim() || undefined
-        };
-      }
-      // No separator - could be just a date or just a place
-      // If it contains numbers and month names, likely a date
-      const hasDatePatterns = /\d{1,4}|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec/i.test(combined);
-      if (hasDatePatterns) {
-        return { date: combined.trim() };
-      }
-      // Otherwise assume it's a place
-      return { place: combined.trim() };
-    };
-
-    const normalizeLabel = (label: string): string => label.trim().toLowerCase();
-
-    const setVital = (label: string, date?: string, place?: string) => {
-      const normalized = normalizeLabel(label);
-      if (normalized === 'birth' || normalized === 'born') {
-        if (result.birthDate === undefined && date) result.birthDate = date;
-        if (result.birthPlace === undefined && place) result.birthPlace = place;
-      } else if (normalized === 'death' || normalized === 'died') {
-        if (result.deathDate === undefined && date) result.deathDate = date;
-        if (result.deathPlace === undefined && place) result.deathPlace = place;
-      }
-    };
-
-    // 2025 Ancestry structure: paragraphs in the header/banner area
-    // Structure: <p>Birth<span>date • place</span></p>
-    // The label is a text node, the detail is in a child element (span/div)
-    const paragraphs = document.querySelectorAll('header p, [role="banner"] p, banner p');
-    for (const p of paragraphs) {
-      // Get direct text content (the label like "Birth" or "Death")
-      const firstTextNode = Array.from(p.childNodes).find(n => n.nodeType === Node.TEXT_NODE && n.textContent?.trim());
-      const label = firstTextNode?.textContent?.trim() || '';
-
-      // Get the detail from the first child element (span/div with date • place)
-      const detailEl = p.querySelector('span, div');
-      const detail = detailEl?.textContent?.trim() || '';
-
-      if (label && detail) {
-        const { date, place } = splitDatePlace(detail);
-        setVital(label, date, place);
-      }
+  const splitDatePlaceText = (combined: string): { date?: string; place?: string } => {
+    if (!combined || combined === 'Unknown') return {};
+    if (combined === 'Living') return { date: 'Living' };
+    const parts = combined.split(/\s*[•·]\s*/);
+    if (parts.length >= 2) {
+      return {
+        date: parts[0].trim() || undefined,
+        place: parts.slice(1).join(', ').trim() || undefined,
+      };
     }
+    const hasDatePatterns = /\d{1,4}|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec/i.test(combined);
+    if (hasDatePatterns) return { date: combined.trim() };
+    return { place: combined.trim() };
+  };
 
-    // Legacy fallback: old userCard structure (pre-2025)
-    const needsMore =
-      result.birthDate === undefined ||
-      result.birthPlace === undefined ||
-      result.deathDate === undefined ||
-      result.deathPlace === undefined;
-    if (needsMore) {
-      const eventParagraphs = document.querySelectorAll('.userCardEvents p, .userCardContent p, #personCard p, header.pageHeader p, [role="banner"] p');
-      for (const p of eventParagraphs) {
-        const eventLabel = p.querySelector('.userCardEvent')?.textContent?.trim() || '';
-        if (!eventLabel) continue;
-
-        const dateDetail = p.querySelector('.dateDetail')?.textContent?.trim();
-        const placeDetail = p.querySelector('.placeDetail')?.textContent?.trim();
-        if (dateDetail || placeDetail) {
-          setVital(eventLabel, dateDetail || undefined, placeDetail || undefined);
-          continue;
-        }
-
-        const eventDetail = p.querySelector('.userCardEventDetail')?.textContent?.trim();
-        if (eventDetail) {
-          const { date, place } = splitDatePlace(eventDetail);
-          setVital(eventLabel, date, place);
-        }
+  for (const text of paragraphs) {
+    if (text.toLowerCase().startsWith('birth')) {
+      const remainder = text.replace(/^birth\s*/i, '').trim();
+      if (remainder) {
+        const { date, place } = splitDatePlaceText(remainder);
+        if (!vitalInfo.birthDate && date) vitalInfo.birthDate = date;
+        if (!vitalInfo.birthPlace && place) vitalInfo.birthPlace = place;
       }
-    }
-
-    // Final fallback: parse paragraph text like "Birth 8 NOVEMBER 1878 • Place"
-    if (
-      result.birthDate === undefined ||
-      result.birthPlace === undefined ||
-      result.deathDate === undefined ||
-      result.deathPlace === undefined
-    ) {
-      const root =
-        document.querySelector('#personCard') ||
-        document.querySelector('[data-testid="usercardcontent-element"]')?.closest('[data-testid="cardui-element"]') ||
-        document.querySelector('header.pageHeader') ||
-        document.body;
-      const paragraphs = Array.from(root.querySelectorAll('p'))
-        .map(p => p.textContent?.trim() || '')
-        .filter(Boolean);
-
-      for (const text of paragraphs) {
-        if (text.toLowerCase().startsWith('birth')) {
-          const remainder = text.replace(/^birth\s*/i, '').trim();
-          if (remainder) {
-            const { date, place } = splitDatePlace(remainder);
-            setVital('birth', date, place);
-          }
-        }
-        if (text.toLowerCase().startsWith('death')) {
-          const remainder = text.replace(/^death\s*/i, '').trim();
-          if (remainder) {
-            const { date, place } = splitDatePlace(remainder);
-            setVital('death', date, place);
-          }
-        }
-      }
-    }
-
-    return result;
-  }).catch(() => ({ birthDate: undefined, birthPlace: undefined, deathDate: undefined, deathPlace: undefined }));
-
-  if (!vitalInfo.birthDate && !vitalInfo.birthPlace && !vitalInfo.deathDate && !vitalInfo.deathPlace) {
-    const paragraphs = await page.$$eval(
-      '#personCard p, header.pageHeader p, [role="banner"] p',
-      nodes => nodes.map(n => n.textContent?.trim() || '').filter(Boolean)
-    ).catch(() => []);
-
-    const splitDatePlaceText = (combined: string): { date?: string; place?: string } => {
-      if (!combined || combined === 'Unknown') return {};
-      if (combined === 'Living') return { date: 'Living' };
-      const parts = combined.split(/\s*[•·]\s*/);
-      if (parts.length >= 2) {
-        return {
-          date: parts[0].trim() || undefined,
-          place: parts.slice(1).join(', ').trim() || undefined,
-        };
-      }
-      const hasDatePatterns = /\d{1,4}|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec/i.test(combined);
-      if (hasDatePatterns) return { date: combined.trim() };
-      return { place: combined.trim() };
-    };
-
-    for (const text of paragraphs) {
-      if (text.toLowerCase().startsWith('birth')) {
-        const remainder = text.replace(/^birth\s*/i, '').trim();
-        if (remainder) {
-          const { date, place } = splitDatePlaceText(remainder);
-          if (!vitalInfo.birthDate && date) vitalInfo.birthDate = date;
-          if (!vitalInfo.birthPlace && place) vitalInfo.birthPlace = place;
-        }
-      } else if (text.toLowerCase().startsWith('death')) {
-        const remainder = text.replace(/^death\s*/i, '').trim();
-        if (remainder) {
-          const { date, place } = splitDatePlaceText(remainder);
-          if (!vitalInfo.deathDate && date) vitalInfo.deathDate = date;
-          if (!vitalInfo.deathPlace && place) vitalInfo.deathPlace = place;
-        }
+    } else if (text.toLowerCase().startsWith('death')) {
+      const remainder = text.replace(/^death\s*/i, '').trim();
+      if (remainder) {
+        const { date, place } = splitDatePlaceText(remainder);
+        if (!vitalInfo.deathDate && date) vitalInfo.deathDate = date;
+        if (!vitalInfo.deathPlace && place) vitalInfo.deathPlace = place;
       }
     }
   }
@@ -423,8 +251,6 @@ async function extractAncestryPerson(page: Page, personId: string): Promise<Scra
     data.death = { date: vitalInfo.deathDate, place: vitalInfo.deathPlace };
   }
 
-  logger.data('ancestry', `Extracted birth: ${vitalInfo.birthDate} @ ${vitalInfo.birthPlace}, death: ${vitalInfo.deathDate} @ ${vitalInfo.deathPlace}`);
-
   // Extract parent IDs and names from Relationships section
   const parents = await extractAncestryParents(page);
   data.fatherExternalId = parents.fatherId;
@@ -432,11 +258,10 @@ async function extractAncestryPerson(page: Page, personId: string): Promise<Scra
   data.fatherName = parents.fatherName;
   data.motherName = parents.motherName;
 
-  logger.data('ancestry', `Extracted parents: father=${parents.fatherId}(${parents.fatherName}), mother=${parents.motherId}(${parents.motherName})`);
+  logger.data('ancestry', `Extracted parents for ${personId}: father=${parents.fatherId ?? 'none'}, mother=${parents.motherId ?? 'none'}`);
 
   return data;
 }
-
 
 /**
  * Extract parent IDs and names from Ancestry Relationships section

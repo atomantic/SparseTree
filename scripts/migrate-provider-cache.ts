@@ -16,16 +16,11 @@
 
 import fs from 'fs';
 import path from 'path';
-import yargs from 'yargs';
-import { hideBin } from 'yargs/helpers';
+import { parseCliArgs } from './utils/args.js';
 
-const argv = yargs(hideBin(process.argv))
-  .option('dry-run', {
-    type: 'boolean',
-    description: 'Preview changes without actually moving files',
-    default: false,
-  })
-  .parseSync();
+const argv = parseCliArgs(process.argv.slice(2), {
+  'dry-run': { type: 'boolean' },
+}, 'Usage: npx tsx scripts/migrate-provider-cache.ts [--dry-run]') as { 'dry-run'?: boolean };
 
 const DATA_DIR = path.resolve(import.meta.dirname, '../data');
 const OLD_PERSON_DIR = path.join(DATA_DIR, 'person');

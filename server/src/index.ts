@@ -4,6 +4,7 @@ import { postgresService } from './db/postgres.service.js';
 import { logger } from './lib/logger.js';
 import { createApp } from './app.js';
 import { isQueryStoreUnavailable } from './services/database.service.js';
+import { createAuditPersistence } from './services/audit-persistence.js';
 import { startServer } from './startup.js';
 
 const app = createApp();
@@ -39,6 +40,7 @@ void startServer({
       return { applied: [], skipped: [], unavailable: true };
     }
   },
+  recoverAudits: createAuditPersistence(postgresService).recoverAtStartup,
   closeDatabase: postgresService.closeDb,
   autoConnectToBrowser: () => browserService.autoConnectIfEnabled(),
   logger,

@@ -82,7 +82,7 @@ export const favoritesService = {
    */
   async setDbFavorite(dbId: string, personId: string, whyInteresting: string, tags: string[] = []): Promise<FavoriteData> {
     const favPath = getDbFavoritePath(dbId, personId);
-    if (await databaseService.isPostgresEnabled()) {
+    if (await databaseService.assertWritable()) {
       const result = await setDbFavoritePostgres(dbId, personId, whyInteresting, tags);
       ensureDir(path.dirname(favPath));
       fs.writeFileSync(favPath, JSON.stringify(result, null, 2));
@@ -107,6 +107,7 @@ export const favoritesService = {
    * Update favorite details in a specific database
    */
   async updateDbFavorite(dbId: string, personId: string, whyInteresting: string, tags: string[] = []): Promise<FavoriteData | null> {
+    await databaseService.assertWritable();
     const existing = await this.getDbFavorite(dbId, personId);
     if (!existing) return null;
 
@@ -121,7 +122,7 @@ export const favoritesService = {
     const favPath = getDbFavoritePath(dbId, personId);
     let removed = false;
 
-    if (await databaseService.isPostgresEnabled()) {
+    if (await databaseService.assertWritable()) {
       removed = await removeDbFavoritePostgres(dbId, personId);
     }
 

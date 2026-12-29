@@ -3,12 +3,46 @@ import type { createPostgresService } from '../db/postgres.service.js';
 import { buildLifespan } from '../utils/lifespan.js';
 import { parseYear } from '../utils/parseYear.js';
 import { applyOverrideFields, createOverrideApplier, loadOverridesBatch } from '../utils/applyOverrides.js';
+import { loadParentSlots } from './postgres-parent-slots.js';
 import { getPostgresTreeStats } from './postgres-database-stats.js';
 import { matchesAnniversary, sortAnniversaries } from './database-stats.js';
 
 export type PostgresStore = ReturnType<typeof createPostgresService>;
 
-export class DatabaseNotFoundError extends Error {}
+export class DatabaseNotFoundError extends Error {
+  readonly status = 404;
+}
+
+const DEFAULT_ANCESTOR_DEPTH = 100;
+
+// UNION bounds duplicate pedigree paths at each depth, including cyclic graphs.
+const ancestorWalk = `WITH RECURSIVE ancestors AS (
+  SELECT person_id, 0 AS depth FROM person WHERE person_id = @rootId
+  UNION
+  SELECT pe.parent_id, a.depth + 1 FROM ancestors a
+  JOIN parent_edge pe ON pe.child_id = a.person_id WHERE a.depth < @depth
+)`;
+
+interface MembershipStats {
+  count: number;
+  max_gen: number | null;
+}
+
+async function insertAncestorMembership(
+  tx: Pick<PostgresStore, 'queryAll'>, dbId: string, rootId: string, depth: number,
+): Promise<MembershipStats> {
+  const [stats] = await tx.queryAll<MembershipStats>(
+    `${ancestorWalk}, inserted AS (
+      INSERT INTO database_membership (db_id, person_id, is_root, generation)
+      SELECT @dbId, person_id, person_id = @rootId, MIN(depth)
+      FROM ancestors GROUP BY person_id
+      RETURNING generation
+    )
+    SELECT COUNT(*)::int AS count, MAX(generation) AS max_gen FROM inserted`,
+    { dbId, rootId, depth },
+  );
+  return stats;
+}
 
 interface RootRow {
   db_id: string;
@@ -66,15 +100,9 @@ export function createPostgresDatabase(
     };
   };
 
-  // UNION bounds duplicate pedigree paths at each depth, including cyclic graphs.
   const ancestorIds = async (rootId: string, depth: number): Promise<string[]> => {
     const rows = await store.queryAll<{ person_id: string }>(
-      `WITH RECURSIVE ancestors AS (
-         SELECT person_id, 0 AS depth FROM person WHERE person_id = @rootId
-         UNION
-         SELECT pe.parent_id, a.depth + 1 FROM ancestors a
-         JOIN parent_edge pe ON pe.child_id = a.person_id WHERE a.depth < @depth
-       ) SELECT DISTINCT person_id FROM ancestors`, { rootId, depth },
+      `${ancestorWalk} SELECT DISTINCT person_id FROM ancestors`, { rootId, depth },
     );
     return rows.map(row => row.person_id);
   };
@@ -108,12 +136,7 @@ export function createPostgresDatabase(
       place_id: string | null;
     }>(`SELECT person_id, event_type, date_original, date_year, date_formal, place, place_id FROM vital_event WHERE person_id = ANY(@personIds::text[])`, params);
 
-    // Batch: Parent edges
-    const parentEdges = await store.queryAll<{
-      child_id: string;
-      parent_id: string;
-      parent_role: string | null;
-    }>(`SELECT child_id, parent_id, parent_role FROM parent_edge WHERE child_id = ANY(@personIds::text[]) ORDER BY child_id, CASE parent_role WHEN 'father' THEN 0 WHEN 'mother' THEN 1 ELSE 2 END`, params);
+    const parentMap = await loadParentSlots(store, personIds);
 
     // Batch: Child edges
     const childEdges = await store.queryAll<{
@@ -139,14 +162,6 @@ export function createPostgresDatabase(
        WHERE c.person_id = ANY(@personIds::text[])`, params);
 
     // Build lookup maps
-    const parentMap = new Map<string, string[]>();
-    for (const edge of parentEdges) {
-      const arr = parentMap.get(edge.child_id) || [];
-      const idx = edge.parent_role === 'father' ? 0 : edge.parent_role === 'mother' ? 1 : arr.length;
-      arr[idx] = edge.parent_id;
-      parentMap.set(edge.child_id, arr);
-    }
-
     const childMap = new Map<string, string[]>();
     for (const edge of childEdges) {
       const arr = childMap.get(edge.parent_id) || [];
@@ -235,7 +250,7 @@ export function createPostgresDatabase(
         occupations: occupations.length > 0 ? occupations : undefined,
         religion: religion ?? undefined,
         bio: row.bio ?? undefined,
-        parents: parents.filter(Boolean),
+        parents,
         children,
         spouses: spouses.length > 0 ? spouses : undefined,
         lifespan,
@@ -262,7 +277,7 @@ export function createPostgresDatabase(
     const rows = await store.queryAll<{ person_id: string }>(
       'SELECT person_id FROM database_membership WHERE db_id = @dbId', { dbId },
     );
-    const ids = rows.length ? rows.map(row => row.person_id) : await ancestorIds(root.root_id, root.max_generations ?? 100);
+    const ids = rows.length ? rows.map(row => row.person_id) : await ancestorIds(root.root_id, root.max_generations ?? DEFAULT_ANCESTOR_DEPTH);
     return personsToDatabase(await buildPersonsBatch(ids));
   };
 
@@ -280,7 +295,7 @@ export function createPostgresDatabase(
   const refreshRootCount = async (rootId: string): Promise<DatabaseInfo> => {
     const dbId = await resolveDbId(rootId);
     const root = await store.queryOne<RootRow>('SELECT * FROM database_info WHERE db_id = @dbId', { dbId });
-    if (!root) throw new Error('Root not found');
+    if (!root) throw new DatabaseNotFoundError('Root not found');
     const count = await store.queryOne<{ count: number }>(
       'SELECT COUNT(*)::int AS count FROM database_membership WHERE db_id = @dbId', { dbId },
     );
@@ -338,20 +353,25 @@ export function createPostgresDatabase(
     },
     async createRoot(personId: string, options?: { maxGenerations?: number }): Promise<DatabaseInfo> {
       const canonical = await resolvePersonId(personId);
-      if (!canonical) throw new Error('Person not found in database');
-      if (await resolveDbId(canonical)) throw new Error('Person is already a root');
-      const person = await store.queryOne<{ display_name: string }>('SELECT display_name FROM person WHERE person_id = @canonical', { canonical });
-      const ids = await ancestorIds(canonical, options?.maxGenerations ?? 100);
-      await store.run(
-        `INSERT INTO database_info (db_id, root_id, root_name, max_generations, person_count, is_sample)
-         VALUES (@canonical, @canonical, @name, @depth, @count, FALSE)`,
-        { canonical, name: person!.display_name, depth: options?.maxGenerations ?? null, count: ids.length },
-      );
+      if (!canonical) throw Object.assign(new Error('Person not found in database'), { status: 404 });
+      if (await resolveDbId(canonical)) throw Object.assign(new Error('Person is already a root'), { status: 409 });
+      const maxGenerations = options?.maxGenerations ?? null;
+      await store.transaction(async tx => {
+        const person = await tx.queryOne<{ display_name: string }>('SELECT display_name FROM person WHERE person_id = @canonical', { canonical });
+        if (!person) throw Object.assign(new Error('Person not found in database'), { status: 404 });
+        await tx.run(
+          `INSERT INTO database_info (db_id, root_id, root_name, max_generations, is_sample)
+           VALUES (@canonical, @canonical, @name, @maxGenerations, FALSE)`,
+          { canonical, name: person.display_name, maxGenerations },
+        );
+        const { count } = await insertAncestorMembership(tx, canonical, canonical, maxGenerations ?? DEFAULT_ANCESTOR_DEPTH);
+        await tx.run('UPDATE database_info SET person_count = @count WHERE db_id = @canonical', { count, canonical });
+      });
       return getDatabaseInfo(canonical);
     },
     async updateRoot(rootId: string, options?: { maxGenerations?: number | null }): Promise<DatabaseInfo> {
       const dbId = await resolveDbId(rootId);
-      if (!dbId) throw new Error('Root not found');
+      if (!dbId) throw new DatabaseNotFoundError('Root not found');
       if (options?.maxGenerations !== undefined) {
         await store.run('UPDATE database_info SET max_generations = @depth, updated_at = CURRENT_TIMESTAMP WHERE db_id = @dbId', { depth: options.maxGenerations, dbId });
       }
@@ -360,12 +380,26 @@ export function createPostgresDatabase(
     refreshRootCount,
     async calculateMaxGenerations(rootId: string): Promise<DatabaseInfo> {
       const dbId = await resolveDbId(rootId);
-      if (!dbId) throw new Error('Root not found');
-      const row = await store.queryOne<{ count: number; max_gen: number | null }>(
-        'SELECT COUNT(*)::int AS count, MAX(generation) AS max_gen FROM database_membership WHERE db_id = @dbId', { dbId },
-      );
-      if (!row?.count) throw new Error('This root was created before generation tracking. Please re-index to calculate generations.');
-      await store.run('UPDATE database_info SET max_generations = @depth, updated_at = CURRENT_TIMESTAMP WHERE db_id = @dbId', { depth: row.max_gen ?? 0, dbId });
+      if (!dbId) throw new DatabaseNotFoundError('Root not found');
+      await store.transaction(async tx => {
+        const root = await tx.queryOne<{ root_id: string | null; max_generations: number | null }>(
+          'SELECT root_id, max_generations FROM database_info WHERE db_id = @dbId FOR UPDATE', { dbId },
+        );
+        if (!root) throw new DatabaseNotFoundError('Root not found');
+        const [membership] = await tx.queryAll<MembershipStats>(
+          'SELECT COUNT(*)::int AS count, MAX(generation) AS max_gen FROM database_membership WHERE db_id = @dbId', { dbId },
+        );
+        let repaired: MembershipStats | null = null;
+        if (membership.count === 0) {
+          if (!root.root_id) throw new Error('Root person not found');
+          repaired = await insertAncestorMembership(tx, dbId, root.root_id, root.max_generations ?? DEFAULT_ANCESTOR_DEPTH);
+        }
+        await tx.run(
+          `UPDATE database_info SET max_generations = @depth,
+             person_count = COALESCE(@repairedCount, person_count), updated_at = CURRENT_TIMESTAMP WHERE db_id = @dbId`,
+          { depth: (repaired ?? membership).max_gen ?? 0, repairedCount: repaired?.count ?? null, dbId },
+        );
+      });
       return getDatabaseInfo(dbId);
     },
     async deleteDatabase(id: string): Promise<void> {
@@ -381,7 +415,7 @@ export function createPostgresDatabase(
     },
     async getTreeStats(rootId: string) {
       const dbId = await resolveDbId(rootId);
-      if (!dbId) throw new Error('Root not found');
+      if (!dbId) throw new DatabaseNotFoundError('Root not found');
       return getPostgresTreeStats(store, dbId);
     },
     async getOnThisDay(rootId: string, month: number, day: number): Promise<OnThisDayEvent[]> {

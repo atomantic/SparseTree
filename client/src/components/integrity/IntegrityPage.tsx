@@ -1,5 +1,5 @@
 import { getProviderDisplay } from '../../constants/providers';
-import { useEffect, useState, useRef, useCallback } from 'react';
+import { useEffect, useState, useRef, useCallback, useId } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ShieldCheck,
@@ -249,7 +249,7 @@ export function IntegrityPage() {
           label="Coverage Gaps"
           count={summary?.coverageGaps ?? -1}
           icon={<Link2 size={20} />}
-          color="text-blue-500"
+          color="text-app-accent dark:text-blue-500"
           onClick={() => setActiveTab('coverage')}
           active={activeTab === 'coverage'}
         />
@@ -257,7 +257,7 @@ export function IntegrityPage() {
           label="Parent Linkage"
           count={summary?.parentLinkageGaps ?? -1}
           icon={<Unlink size={20} />}
-          color="text-orange-500"
+          color="text-app-warning dark:text-orange-500"
           onClick={() => setActiveTab('parents')}
           active={activeTab === 'parents'}
         />
@@ -265,7 +265,7 @@ export function IntegrityPage() {
           label="Orphaned Edges"
           count={summary?.orphanedEdges ?? -1}
           icon={<AlertTriangle size={20} />}
-          color="text-red-500"
+          color="text-app-error dark:text-red-500"
           onClick={() => setActiveTab('orphans')}
           active={activeTab === 'orphans'}
         />
@@ -273,7 +273,7 @@ export function IntegrityPage() {
           label="Stale Data"
           count={summary?.staleRecords ?? -1}
           icon={<Clock size={20} />}
-          color="text-yellow-500"
+          color="text-app-warning dark:text-yellow-500"
           onClick={() => setActiveTab('stale')}
           active={activeTab === 'stale'}
         />
@@ -286,6 +286,7 @@ export function IntegrityPage() {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
+              aria-current={activeTab === tab.id ? 'page' : undefined}
               className={`px-4 py-2 min-h-[40px] text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
                 activeTab === tab.id
                   ? 'border-app-accent text-app-accent'
@@ -364,7 +365,7 @@ function SummaryCard({
     >
       <div className="flex items-center justify-between mb-2">
         <span className={color}>{icon}</span>
-        <span className={`text-2xl font-bold ${count === 0 ? 'text-green-500' : count < 0 ? 'text-app-text-muted' : 'text-app-text'}`}>
+        <span className={`text-2xl font-bold ${count === 0 ? 'text-app-success dark:text-green-500' : count < 0 ? 'text-app-text-muted' : 'text-app-text'}`}>
           {count < 0 ? '—' : count}
         </span>
       </div>
@@ -394,13 +395,16 @@ function ParentsTab({
   onCancelDiscovery: () => void;
   dbId: string;
 }) {
+  const providerId = useId();
   return (
     <div className="space-y-4">
       {/* Controls */}
       <div className="flex items-center gap-2 sm:gap-4 flex-wrap">
         <div className="flex items-center gap-2 flex-wrap">
-          <label className="text-sm text-app-text-muted">Provider:</label>
+          <label htmlFor={providerId} className="text-sm text-app-text-muted">Provider:</label>
           <select
+            id={providerId}
+            aria-label="Select provider for integrity view"
             value={selectedProvider}
             onChange={e => onProviderChange(e.target.value as BuiltInProvider)}
             className="px-3 py-2 min-h-[40px] rounded-lg bg-app-bg border border-app-border text-app-text text-sm"
@@ -416,7 +420,7 @@ function ParentsTab({
           <button
             onClick={onStartDiscovery}
             disabled={gaps.length === 0}
-            className="flex items-center gap-2 px-3 py-2 min-h-[40px] rounded-lg bg-app-accent text-white text-sm hover:bg-app-accent/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex items-center gap-2 px-3 py-2 min-h-[40px] rounded-lg bg-app-accent text-white text-sm hover:bg-app-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Play size={14} />
             Discover All ({gaps.length})
@@ -463,12 +467,25 @@ function ParentsTab({
 
           {/* Stats */}
           <div className="flex gap-4 text-xs text-app-text-muted">
-            <span className="text-green-500">Discovered: {discoveryProgress.discovered}</span>
+            <span className="text-app-success dark:text-green-500">Discovered: {discoveryProgress.discovered}</span>
             <span>Skipped: {discoveryProgress.skipped}</span>
             {discoveryProgress.errors > 0 && (
-              <span className="text-red-500">Errors: {discoveryProgress.errors}</span>
+              <span className="text-app-error dark:text-red-500">Errors: {discoveryProgress.errors}</span>
             )}
           </div>
+          {discoveryProgress.type === 'completed' && discoveryProgress.nameMismatches && discoveryProgress.nameMismatches.length > 0 && (
+            <div className="space-y-2 border-t border-app-border pt-3">
+              <h3 className="text-sm font-semibold text-app-text">Names did not match</h3>
+              <ul className="space-y-1 text-sm text-app-text-muted">
+                {discoveryProgress.nameMismatches.map((mismatch, index) => (
+                  <li key={`${mismatch.childId}-${mismatch.parentId}-${index}`}>
+                    <a href={`/person/${dbId}/${mismatch.childId}`} className="text-app-accent hover:underline">{mismatch.childName}</a>
+                    {' — local parent: '}{mismatch.localName}{'; provider parent: '}{mismatch.providerName}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       )}
 
@@ -602,8 +619,8 @@ function OrphansTab({
               <td className="py-2 px-3 capitalize text-app-text-muted">{edge.parentRole}</td>
               <td className="py-2 px-3">
                 <span className={`text-xs px-2 py-0.5 rounded ${
-                  edge.missingPerson === 'both' ? 'bg-red-500/20 text-red-500' :
-                  'bg-orange-500/20 text-orange-500'
+                  edge.missingPerson === 'both' ? 'bg-red-500/20 text-app-error dark:text-red-500' :
+                  'bg-orange-500/20 text-app-warning dark:text-orange-500'
                 }`}>
                   {edge.missingPerson}
                 </span>
@@ -630,13 +647,16 @@ function StaleTab({
   onDaysChange: (d: number) => void;
   dbId: string;
 }) {
+  const daysId = useId();
   return (
     <div className="space-y-4">
       {/* Days threshold */}
       <div className="flex items-center gap-2 flex-wrap">
-        <label className="text-sm text-app-text-muted">Older than:</label>
+        <label htmlFor={daysId} className="text-sm text-app-text-muted">Older than:</label>
         <input
+          id={daysId}
           type="number"
+          aria-label="Older than this many days"
           value={days}
           onChange={e => onDaysChange(parseInt(e.target.value) || 30)}
           min={1}
@@ -676,7 +696,7 @@ function StaleTab({
                     {new Date(record.scrapedAt).toLocaleDateString()}
                   </td>
                   <td className="py-2 px-3">
-                    <span className={`${record.ageDays > 90 ? 'text-red-500' : record.ageDays > 60 ? 'text-orange-500' : 'text-yellow-500'}`}>
+                    <span className={record.ageDays > 90 ? 'text-app-error dark:text-red-500' : record.ageDays > 60 ? 'text-app-warning dark:text-orange-500' : 'text-app-warning dark:text-yellow-500'}>
                       {record.ageDays}d
                     </span>
                   </td>

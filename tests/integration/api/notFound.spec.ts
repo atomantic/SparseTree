@@ -17,7 +17,6 @@ describe('terminal API boundary', () => {
       '<!doctype html><html><body>SparseTree test client</body></html>'
     );
     app = createApp({
-      aiToolkit: { mountRoutes: () => undefined },
       clientDist
     });
   });

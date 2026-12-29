@@ -27,7 +27,7 @@ testRunnerRouter.get('/reports', (_req, res) => {
 testRunnerRouter.post('/run/:type', async (req, res) => {
   const { type } = req.params;
 
-  const validTypes = ['unit', 'e2e', 'feature-coverage', 'code-coverage'];
+  const validTypes = ['unit', 'code-coverage'];
   if (!validTypes.includes(type)) {
     return res.status(400).json({
       success: false,
@@ -45,7 +45,7 @@ testRunnerRouter.post('/run/:type', async (req, res) => {
   }
 
   // Start the test run asynchronously
-  testRunnerService.runTests(type as 'unit' | 'e2e' | 'feature-coverage' | 'code-coverage')
+  testRunnerService.runTests(type as 'unit' | 'code-coverage')
     .catch(err => logger.error('test-runner', `Test run error: ${err.message}`));
 
   // Return immediately with the run started
@@ -58,7 +58,7 @@ testRunnerRouter.post('/run/:type', async (req, res) => {
 // POST /api/test-runner/stop - Stop current test run
 testRunnerRouter.post('/stop', (_req, res) => {
   const stopped = testRunnerService.stopTests();
-  res.json({ success: stopped, data: { stopped } });
+  res.json({ success: true, data: { stopped } });
 });
 
 // GET /api/test-runner/events - SSE stream for test output

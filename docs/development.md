@@ -19,7 +19,7 @@ SparseTree/
 
 ### Prerequisites
 
-- Node.js 18+
+- Node.js 22.18+
 - npm 9+
 - PostgreSQL 15+ for normalized queries and local writes; read-only JSON browsing remains available without it
 
@@ -61,7 +61,9 @@ they can be read only by the explicit legacy metadata importer below.
 
 PostgreSQL is optional for read-only browsing. Without `DATABASE_URL`, or when a
 configured server is unavailable, the API starts with JSON-backed read-only views.
-Writes that need PostgreSQL return an error rather than being replayed against JSON.
+Writes that need PostgreSQL return an error. Favorites and saved person details
+can be edited in JSON when `DATABASE_URL` is unset. When PostgreSQL is configured
+and unavailable, these edits return HTTP 503 and leave the JSON records intact.
 The application listener keeps its localhost/private-network default; configuring a
 database does not change the listener or expose host controls.
 
@@ -94,6 +96,11 @@ applied migration whose source changes is rejected. Rebuilds are transactional a
 preserve canonical IDs and local rows. To rebuild a clean store, first create an
 empty PostgreSQL database, then run the migration and rebuild commands above.
 
+If you saved photos before enabling PostgreSQL, run the
+[photo filename migration](./cli.md#migrate-saved-photo-filenames) after the rebuild
+so those photos appear on person pages. If you also import a legacy database, run
+the photo migration after the import to recover any photos held in blob storage.
+
 #### Transfer local data from an older installation
 
 Stop application writes, rebuild provider identities in PostgreSQL, and then run
@@ -120,8 +127,25 @@ pg_dump --format=custom --file=/path/to/sparsetree.dump "$DATABASE_URL"
 pg_restore --list /path/to/sparsetree.dump
 ```
 
-To restore, create or select the intended database first, then run
-`pg_restore --clean --if-exists --dbname="$DATABASE_URL" /path/to/sparsetree.dump`.
+To restore, stop the app and create a new, empty database on the same PostgreSQL
+host and port as your existing `DATABASE_URL`. Replace the placeholders below
+with your connection details. Use an administrative role that can create the
+database and restore its contents, and set the database owner to the app role.
+Supply credentials as appropriate for your PostgreSQL environment.
+
+```bash
+createdb --host=HOST --port=5432 --username=ADMIN --owner=APP_USER sparsetree_restored
+pg_restore --host=HOST --port=5432 --username=ADMIN --exit-on-error --dbname=sparsetree_restored /path/to/sparsetree.dump
+export DATABASE_URL="postgresql://APP_USER:PASSWORD@HOST:5432/sparsetree_restored"
+npm run migrate
+```
+
+After the restore succeeds, the new `DATABASE_URL` points the app at the restored
+database and migrations bring it up to date.
+
+Start the app and check the restored data before removing the old database. If the
+restore fails, keep the old database and backup; create another empty database
+before retrying.
 Raw provider JSON is separate and remains the rebuild source, so back up both the
 PostgreSQL database and `data/` when preserving a complete installation. A lost or
 empty query store can be recreated by applying migrations and rebuilding from the
@@ -292,6 +316,24 @@ Missing/malformed credentials return 401; incorrect credentials return 403.
 The token is neither logged nor returned. The current web UI has no token entry
 flow: keep its normal development use on loopback, and use authenticated API
 clients for external access. Do not inject a token into a proxy for all callers.
+
+Without a token the API still refuses requests that come from other websites,
+returning 403 before any handler runs:
+
+- every route (API and built UI) requires a `Host` of `localhost`, `127.0.0.1`
+  or `[::1]`, which blocks DNS rebinding;
+- an `/api` request with an `Origin` header must match a `CORS_ORIGIN` entry
+  (loopback entries also match under the other loopback names) or the request's
+  own `Host`; a loopback origin that the browser marks
+  `Sec-Fetch-Site: same-origin` (`vite preview`, or a dev server on another port
+  behind its proxy) is also accepted. `Origin: null` is rejected;
+- an `/api` request with no `Origin` but `Sec-Fetch-Site: cross-site` (an image
+  or link on another site) is rejected.
+
+Clients that send neither header, such as `curl`, scripts and local agents, are
+unaffected. A token-free proxy or `tailscale serve` setup under a non-loopback
+name must forward a loopback `Host` to the API and list its exact public origin
+in `CORS_ORIGIN`. These checks do not apply when a token is configured.
 
 `CORS_ORIGIN` is a comma-separated list of exact HTTP(S) origins (default:
 `http://localhost:6373`); wildcards, paths and embedded credentials are rejected.

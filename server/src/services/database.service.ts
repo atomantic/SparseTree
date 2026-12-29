@@ -20,6 +20,27 @@ export function isQueryStoreUnavailable(error: unknown): boolean {
   ].includes(message ?? ''));
 }
 
+export class PostgresWriteUnavailableError extends Error {
+  constructor() {
+    super('PostgreSQL is not available, so nothing was saved');
+  }
+}
+
+export async function assertWritable(
+  store: Pick<typeof postgresService, 'isConfigured' | 'isAvailable'>,
+  isEnabled: () => Promise<boolean>,
+  onUnavailable?: () => void,
+): Promise<boolean> {
+  if (!store.isConfigured()) return false;
+  if (!await isEnabled()) throw new PostgresWriteUnavailableError();
+  // The read router can cache an earlier successful check.
+  if (!await store.isAvailable()) {
+    onUnavailable?.();
+    throw new PostgresWriteUnavailableError();
+  }
+  return true;
+}
+
 export function createDatabaseService(
   store: PostgresStore = postgresService,
   json = createJsonDatabase(),
@@ -76,6 +97,7 @@ export function createDatabaseService(
     search: read(postgresSearch.search, jsonSearch.search),
     quickSearch: read(postgresSearch.quickSearch, jsonSearch.quickSearch),
     isPostgresEnabled,
+    assertWritable: () => assertWritable(store, isPostgresEnabled, unavailable),
     async reinitialize(): Promise<boolean> {
       availability = undefined;
       retryAfter = 0;

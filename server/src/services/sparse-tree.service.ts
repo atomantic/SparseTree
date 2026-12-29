@@ -1,11 +1,10 @@
-import fs from 'fs';
-import type { SparseTreeNode, SparseTreeResult, FavoriteData, PersonAugmentation } from '@fsf/shared';
+import type { SparseTreeNode, SparseTreeResult } from '@fsf/shared';
 import { databaseService } from './database.service.js';
 import { favoritesService } from './favorites.service.js';
 import { deathsService } from './deaths.service.js';
 import { postgresService } from '../db/postgres.service.js';
 import { idMappingService } from './id-mapping.service.js';
-import { AUGMENT_DIR, PHOTOS_DIR, findLocalPhoto, localPhotoRoute, requireFileId, resolveInside } from '../utils/paths.js';
+import { PHOTOS_DIR, findLocalPhoto, localPhotoRoute } from '../utils/paths.js';
 import { batchFetchPersons } from '../utils/batchFetchPersons.js';
 
 // Path step with lineage information
@@ -61,29 +60,6 @@ async function getPathToAncestorWithLineage(rootId: string, ancestorId: string, 
   }
 
   return []; // No path found
-}
-
-/**
- * Determine the overall lineage of a path based on the first step from root
- */
-function getPathLineage(path: PathStep[]): 'paternal' | 'maternal' | 'unknown' {
-  if (path.length < 2) return 'unknown';
-  const firstStep = path[1]?.roleFromPrevious;
-  if (firstStep === 'father') return 'paternal';
-  if (firstStep === 'mother') return 'maternal';
-  return 'unknown';
-}
-
-
-/**
- * Get favorite data for a person
- */
-function getFavoriteData(personId: string): FavoriteData | null {
-  const filePath = resolveInside(AUGMENT_DIR, `${requireFileId(personId)}.json`);
-  if (!fs.existsSync(filePath)) return null;
-  let data: PersonAugmentation;
-  try { data = JSON.parse(fs.readFileSync(filePath, 'utf-8')); } catch { return null; }
-  return data.favorite?.isFavorite ? data.favorite : null;
 }
 
 /**
@@ -297,9 +273,10 @@ export const sparseTreeService = {
    */
   async getSparseTree(dbId: string): Promise<SparseTreeResult> {
     const favoritesInDb = await favoritesService.getFavoritesInDatabase(dbId);
+    const favoritesByPersonId = new Map(favoritesInDb.map(f => [f.personId, f.favorite]));
     const seeds = favoritesInDb.map(f => ({ personId: f.personId }));
     return buildSparseTreeFromSeeds(dbId, seeds, (id) => {
-      const fav = getFavoriteData(id);
+      const fav = favoritesByPersonId.get(id);
       return fav ? { whyInteresting: fav.whyInteresting, tags: fav.tags } : null;
     });
   },

@@ -9,7 +9,10 @@ import { createLocalOverrideService } from '../../../server/src/services/local-o
 import { createDeathsService } from '../../../server/src/services/deaths.service.js';
 import { createPostgresDatabase } from '../../../server/src/services/postgres-database.js';
 
-vi.mock('../../../server/src/services/database.service.js', () => ({ databaseService: { isPostgresEnabled: async () => false } }));
+vi.mock('../../../server/src/services/database.service.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../server/src/services/database.service.js')>(),
+  databaseService: { isPostgresEnabled: async () => false },
+}));
 import { createAugmentationService } from '../../../server/src/services/augmentation.service.js';
 
 const connectionString = process.env.SPARSETREE_TEST_DATABASE_URL;

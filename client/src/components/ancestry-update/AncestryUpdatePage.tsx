@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, useCallback } from 'react';
+import { useEffect, useState, useRef, useCallback, useId } from 'react';
 import { useParams } from 'react-router-dom';
 import {
   RefreshCw,
@@ -35,6 +35,7 @@ const GENERATION_OPTIONS: { value: GenerationDepth; label: string }[] = [
 const MAX_LOG_ENTRIES = 500;
 
 export function AncestryUpdatePage() {
+  const rootPersonInputId = useId();
   const { dbId } = useParams<{ dbId: string }>();
   const [database, setDatabase] = useState<DatabaseInfo | null>(null);
   const [loading, setLoading] = useState(true);
@@ -167,7 +168,11 @@ export function AncestryUpdatePage() {
         eventSourceRef.current = null;
 
         if (data.type === 'completed') {
-          toast.success(`Update complete: ${data.stats.hintsProcessed} hints processed`);
+          if (data.stats.errors > 0) {
+            toast.error(data.message);
+          } else {
+            toast.success(`Update complete: ${data.stats.hintsProcessed} hints processed`);
+          }
         } else if (data.type === 'cancelled') {
           toast('Update cancelled');
         } else {
@@ -190,6 +195,8 @@ export function AncestryUpdatePage() {
       .then(() => toast('Cancellation requested...'))
       .catch(err => toast.error(`Failed to cancel: ${err.message}`));
   };
+
+  const errors = progress?.stats.errors ?? 0;
 
   // Calculate progress percentage
   const progressPercent = progress && progress.queueSize > 0
@@ -223,11 +230,12 @@ export function AncestryUpdatePage() {
 
         {/* Root Person Selection */}
         <div className="mb-4">
-          <label className="block text-sm font-medium text-app-text-muted mb-2">
+          <label htmlFor={rootPersonInputId} className="block text-sm font-medium text-app-text-muted mb-2">
             Root Person
           </label>
           <div className="flex gap-2">
             <input
+              id={rootPersonInputId}
               type="text"
               placeholder="Person ID (e.g., GW21-BZR or canonical ULID)"
               value={rootPersonId}
@@ -249,7 +257,7 @@ export function AncestryUpdatePage() {
               <CheckCircle2 size={16} className="text-green-500" />
               <span className="text-app-text">{rootPersonName}</span>
               {hasAncestryLink !== null && (
-                <span className={hasAncestryLink ? 'text-green-500' : 'text-yellow-500'}>
+                <span className={hasAncestryLink ? 'text-app-success dark:text-green-500' : 'text-app-warning dark:text-yellow-500'}>
                   {hasAncestryLink ? '(has Ancestry link)' : '(no Ancestry link)'}
                 </span>
               )}
@@ -321,7 +329,7 @@ export function AncestryUpdatePage() {
           <h2 className="text-lg font-semibold text-app-text mb-4">Progress</h2>
 
           {/* Stats Row */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-4">
             <div className="bg-app-bg rounded-lg p-3">
               <div className="text-2xl font-bold text-app-text">
                 {progress?.processedCount ?? 0}/{progress?.queueSize ?? 0}
@@ -335,16 +343,22 @@ export function AncestryUpdatePage() {
               <div className="text-sm text-app-text-muted">Generation</div>
             </div>
             <div className="bg-app-bg rounded-lg p-3">
-              <div className="text-2xl font-bold text-green-500">
+              <div className="text-2xl font-bold text-app-success dark:text-green-500">
                 {progress?.stats.hintsProcessed ?? 0}
               </div>
               <div className="text-sm text-app-text-muted">Hints Processed</div>
             </div>
             <div className="bg-app-bg rounded-lg p-3">
-              <div className="text-2xl font-bold text-yellow-500">
+              <div className="text-2xl font-bold text-app-warning dark:text-yellow-500">
                 {progress?.stats.skipped ?? 0}
               </div>
               <div className="text-sm text-app-text-muted">Skipped</div>
+            </div>
+            <div className="bg-app-bg rounded-lg p-3">
+              <div className={`text-2xl font-bold ${errors > 0 ? 'text-app-error' : 'text-app-text'}`}>
+                {errors}
+              </div>
+              <div className="text-sm text-app-text-muted">Errors</div>
             </div>
           </div>
 
@@ -361,7 +375,7 @@ export function AncestryUpdatePage() {
             <div className="w-full bg-app-bg rounded-full h-3 overflow-hidden">
               <div
                 className={`h-full transition-all duration-300 ${
-                  progress?.type === 'error' ? 'bg-app-error' :
+                  (progress?.type === 'error' || (progress?.type === 'completed' && errors > 0)) ? 'bg-app-error' :
                   progress?.type === 'completed' ? 'bg-green-500' :
                   'bg-app-accent'
                 }`}
@@ -408,8 +422,8 @@ export function AncestryUpdatePage() {
                 <span>{entry.emoji}</span>
                 <span className={
                   entry.level === 'error' ? 'text-app-error' :
-                  entry.level === 'warn' ? 'text-yellow-500' :
-                  entry.level === 'success' ? 'text-green-500' :
+                  entry.level === 'warn' ? 'text-app-warning dark:text-yellow-500' :
+                  entry.level === 'success' ? 'text-app-success dark:text-green-500' :
                   'text-app-text'
                 }>
                   {entry.message}
@@ -432,7 +446,7 @@ export function AncestryUpdatePage() {
               <li>Processes free hints for each ancestor with an Ancestry link</li>
               <li>Traverses ancestors generation-by-generation using BFS</li>
               <li>Reports cached provider data status</li>
-              <li>Skips persons without Ancestry links (future: create new records)</li>
+              <li>Skips persons without Ancestry links</li>
             </ul>
             <p className="mt-3">
               <strong>Tip:</strong> Use Test Mode to see what would happen without actually processing hints.

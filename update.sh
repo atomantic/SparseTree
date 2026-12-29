@@ -118,14 +118,18 @@ run_cmd npm run build
 echo -e "${GREEN}✓${NC} Application built"
 echo ""
 
-# Run data migrations
-echo -e "${BLUE}Step 5:${NC} Running data migrations..."
-if [ "$DRY_RUN" = true ]; then
-  run_cmd npx tsx scripts/migrate.ts --dry-run
+# Run PostgreSQL schema migrations when configured
+echo -e "${BLUE}Step 5:${NC} Checking PostgreSQL migrations..."
+if [ -n "${DATABASE_URL:-}" ]; then
+  if [ "$DRY_RUN" = true ]; then
+    run_cmd npx tsx scripts/migrate.ts --dry-run
+  else
+    run_cmd npx tsx scripts/migrate.ts
+  fi
+  echo -e "${GREEN}✓${NC} Migrations complete"
 else
-  run_cmd npx tsx scripts/migrate.ts
+  echo "DATABASE_URL is not set, skipping PostgreSQL migrations"
 fi
-echo -e "${GREEN}✓${NC} Migrations complete"
 echo ""
 
 # Restart PM2 services

@@ -30,6 +30,10 @@ export type {
 
 const FAMILYSEARCH_SOURCE = 'familysearch';
 
+export async function lockPostgresRebuild(tx: PostgresTransaction): Promise<void> {
+  await tx.run('SELECT pg_advisory_xact_lock(hashtext(@lockName))', { lockName: 'sparsetree:json-rebuild' });
+}
+
 /** GEDCOM xrefs such as `1` repeat across files, so scope them to the database. */
 function prefixGedcomId(databaseId: string, id: string): string {
   const prefix = `${databaseId}:`;
@@ -115,6 +119,19 @@ async function syncRelationships(
     }
   }
 
+  const removedEdges = await tx.queryAll<{ entity_type: 'parent_edge' | 'spouse_edge'; entity_id: string }>(
+    `SELECT entity_type, entity_id
+     FROM local_override
+     WHERE field_name = 'removed' AND (
+       (entity_type = 'parent_edge' AND entity_id = ANY(@parentKeys::text[]))
+       OR (entity_type = 'spouse_edge' AND entity_id = ANY(@spouseKeys::text[]))
+     )`,
+    { parentKeys: [...parentEdges.keys()], spouseKeys: [...spouseEdges.keys()] },
+  );
+  for (const { entity_type, entity_id } of removedEdges) {
+    (entity_type === 'parent_edge' ? parentEdges : spouseEdges).delete(entity_id);
+  }
+
   // Reconcile only relationships fully represented by this graph. An edge to
   // a person outside a shallow rebuild may belong to another database view.
   const existingParents = await tx.queryAll<ExistingParentEdgeRow>(
@@ -194,17 +211,16 @@ async function syncDatabaseMembership(
   await tx.run(
     `INSERT INTO database_info (
        db_id, root_id, root_name, source_provider, max_generations,
-       person_count, is_sample, updated_at
+       is_sample, updated_at
      ) VALUES (
        @databaseId, @rootPersonId, @rootName, @source,
-       @maxGenerations, @personCount, @isSample, CURRENT_TIMESTAMP
+       @maxGenerations, @isSample, CURRENT_TIMESTAMP
      )
      ON CONFLICT (db_id) DO UPDATE SET
        root_id = EXCLUDED.root_id,
        root_name = EXCLUDED.root_name,
        source_provider = EXCLUDED.source_provider,
        max_generations = EXCLUDED.max_generations,
-       person_count = EXCLUDED.person_count,
        is_sample = EXCLUDED.is_sample,
        updated_at = CURRENT_TIMESTAMP`,
     {
@@ -213,7 +229,6 @@ async function syncDatabaseMembership(
       rootName: rootPerson.name,
       source,
       maxGenerations: actualMaxGeneration,
-      personCount: personIds.size,
       isSample,
     }
   );
@@ -234,16 +249,57 @@ async function syncDatabaseMembership(
     );
   }
 
+  // Walk both ways along relationships from other sources, staying within
+  // this tree's membership. UNION visits each person only once, even in cycles.
   await tx.run(
-    `DELETE FROM database_membership
-     WHERE db_id = @databaseId
-       AND NOT (person_id = ANY(@personIds::text[]))`,
-    { databaseId, personIds: [...personIds.values()] }
+    `WITH RECURSIVE retained(person_id) AS (
+       SELECT unnest(@personIds::text[])
+       UNION
+       SELECT related.person_id
+       FROM retained
+       CROSS JOIN LATERAL (
+         SELECT parent_id AS person_id FROM parent_edge
+         WHERE child_id = retained.person_id AND source <> @source
+         UNION ALL
+         SELECT child_id FROM parent_edge
+         WHERE parent_id = retained.person_id AND source <> @source
+         UNION ALL
+         SELECT person2_id FROM spouse_edge
+         WHERE person1_id = retained.person_id AND source <> @source
+         UNION ALL
+         SELECT person1_id FROM spouse_edge
+         WHERE person2_id = retained.person_id AND source <> @source
+       ) AS related
+       JOIN database_membership AS member
+         ON member.db_id = @databaseId AND member.person_id = related.person_id
+     )
+     DELETE FROM database_membership AS member
+     WHERE member.db_id = @databaseId
+       AND NOT EXISTS (SELECT 1 FROM retained WHERE retained.person_id = member.person_id)`,
+    { databaseId, personIds: [...personIds.values()], source }
+  );
+
+  await tx.run(
+    `UPDATE database_membership SET is_root = FALSE
+     WHERE db_id = @databaseId AND is_root AND person_id <> @rootPersonId`,
+    { databaseId, rootPersonId }
+  );
+  await tx.run(
+    `UPDATE database_info
+     SET person_count = (SELECT COUNT(*) FROM database_membership WHERE db_id = @databaseId)
+     WHERE db_id = @databaseId`,
+    { databaseId }
   );
 }
 
 export function createPostgresWriter(service: PostgresWriterService = postgresService) {
   const isConfigured = (): boolean => service.isConfigured();
+
+  const databaseExists = async (dbId: string): Promise<boolean> => {
+    await service.initDb();
+    const row = await service.queryOne('SELECT 1 FROM database_info WHERE db_id = @dbId', { dbId });
+    return row !== undefined;
+  };
 
   const rebuildDatabase = async ({
     rootExternalId: requestedRootExternalId,
@@ -275,10 +331,7 @@ export function createPostgresWriter(service: PostgresWriterService = postgresSe
       // Natural-key rows such as provider claims/events predate dedicated
       // uniqueness constraints. Serialize rebuilds so two processes cannot
       // both observe an empty key and mint different ULIDs for the same fact.
-      await tx.run(
-        'SELECT pg_advisory_xact_lock(hashtext(@lockName))',
-        { lockName: 'sparsetree:json-rebuild' }
-      );
+      await lockPostgresRebuild(tx);
       const existingIdentities = await tx.queryAll<ExistingIdentityRow>(
         `SELECT external_id, person_id
          FROM external_identity
@@ -316,6 +369,7 @@ export function createPostgresWriter(service: PostgresWriterService = postgresSe
 
   return {
     isConfigured,
+    databaseExists,
     init: service.initDb,
     close: service.closeDb,
     rebuildDatabase,

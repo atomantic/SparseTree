@@ -156,8 +156,6 @@ export const familySearchRefreshService = {
       };
     }
 
-    logger.data('fs-refresh', `Got: ${person.name || 'unknown'}, birth: ${person.birth?.date || 'n/a'}`);
-
     // Keep the raw JSON cache authoritative for future rebuilds.
     const safeCurrentId = sanitizePersonId(currentFsId);
     const safeOriginalId = sanitizePersonId(fsId);
@@ -262,16 +260,5 @@ export const familySearchRefreshService = {
 
     const person = json2person(fetchResult.data);
     return person?.name || null;
-  },
-
-  /**
-   * Check when person data was last refreshed (based on file modification time)
-   */
-  getLastRefreshed(fsId: string): Date | null {
-    const jsonPath = resolveInside(FS_CACHE_DIR, `${requireFileId(fsId)}.json`);
-    if (!fs.existsSync(jsonPath)) return null;
-
-    const stats = fs.statSync(jsonPath);
-    return stats.mtime;
   },
 };

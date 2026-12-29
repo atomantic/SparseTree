@@ -15,10 +15,10 @@
  * /tree/:dbId/:personId/columns    - Generational columns
  * /tree/:dbId/:personId/focus      - Focus navigator
  */
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, Link, useNavigate, Navigate } from 'react-router-dom';
 import { ChevronDown } from 'lucide-react';
-import type { AncestryTreeResult, ExpandAncestryRequest, MapData } from '@fsf/shared';
+import type { AncestryFamilyUnit, AncestryTreeResult, ExpandAncestryRequest, MapData } from '@fsf/shared';
 import { api } from '../../services/api';
 
 // View components
@@ -43,12 +43,36 @@ const VIEW_MODES: { id: ViewMode; label: string; icon: string; description: stri
 
 const DEFAULT_VIEW: ViewMode = 'fan';
 
+// Expansion responses number generations relative to the expanded person.
+function getLoadedDepth(units: AncestryFamilyUnit[] = []): number {
+  return units.reduce((depth, unit) => Math.max(
+    depth,
+    1 + getLoadedDepth(unit.fatherParentUnits),
+    1 + getLoadedDepth(unit.motherParentUnits),
+  ), 0);
+}
+
 export function AncestryTreeView() {
   const { dbId, personId, viewMode: urlViewMode } = useParams<{
     dbId: string;
     personId?: string;
     viewMode?: ViewMode;
   }>();
+  return (
+    <AncestryTreeRoute
+      key={JSON.stringify([dbId, personId])}
+      dbId={dbId}
+      personId={personId}
+      urlViewMode={urlViewMode}
+    />
+  );
+}
+
+function AncestryTreeRoute({ dbId, personId, urlViewMode }: {
+  dbId?: string;
+  personId?: string;
+  urlViewMode?: ViewMode;
+}) {
   const navigate = useNavigate();
 
   const [treeData, setTreeData] = useState<AncestryTreeResult | null>(null);
@@ -57,6 +81,7 @@ export function AncestryTreeView() {
   const [error, setError] = useState<string | null>(null);
   const [expandingNodes, setExpandingNodes] = useState<Set<string>>(new Set());
   const [isViewMenuOpen, setIsViewMenuOpen] = useState(false);
+  const viewMenuButtonRef = useRef<HTMLButtonElement>(null);
   const [mapData, setMapData] = useState<MapData | null>(null);
   const [mapLoading, setMapLoading] = useState(false);
 
@@ -70,13 +95,16 @@ export function AncestryTreeView() {
     if (!personId && dbId) {
       api.getDatabase(dbId)
         .then(db => setRootId(db.rootId))
-        .catch(err => setError(err.message));
+        .catch(err => {
+          setError(err.message);
+          setLoading(false);
+        });
     }
   }, [dbId, personId]);
 
   // Load ancestry tree data (skip for map view which loads its own data)
   useEffect(() => {
-    if (!dbId || !rootId) return;
+    if (!dbId || !rootId || !urlViewMode) return;
     if (viewMode === 'map') {
       setLoading(false);
       return;
@@ -94,7 +122,7 @@ export function AncestryTreeView() {
       .then(data => setTreeData(data))
       .catch(err => setError(err.message))
       .finally(() => setLoading(false));
-  }, [dbId, rootId, viewMode]);
+  }, [dbId, rootId, urlViewMode, viewMode]);
 
   // Load map data when map view is active
   const loadMapData = useCallback(() => {
@@ -115,7 +143,8 @@ export function AncestryTreeView() {
 
   // Handle expanding a node
   const handleExpand = useCallback(async (request: ExpandAncestryRequest, nodeId: string) => {
-    if (!dbId || expandingNodes.has(nodeId)) return;
+    const personId = request.fatherId ?? request.motherId;
+    if (!dbId || !personId || expandingNodes.has(nodeId)) return;
 
     setExpandingNodes(prev => new Set(prev).add(nodeId));
 
@@ -135,34 +164,32 @@ export function AncestryTreeView() {
     setTreeData(prevData => {
       if (!prevData) return prevData;
 
-      const newData = JSON.parse(JSON.stringify(prevData)) as AncestryTreeResult;
+      const newData = structuredClone(prevData);
 
-      const updateUnit = (units: typeof newData.parentUnits): boolean => {
-        if (!units) return false;
-
-        for (const unit of units) {
-          if (unit.father?.id === request.fatherId) {
-            if (!unit.fatherParentUnits) unit.fatherParentUnits = [];
-            unit.fatherParentUnits.push(expandedData);
-            if (unit.father) unit.father.hasMoreAncestors = false;
-            return true;
+      let attached = false;
+      const updateUnits = (units: AncestryFamilyUnit[] | undefined) => {
+        for (const unit of units ?? []) {
+          if (unit.father?.id === personId && !unit.fatherParentUnits?.length) {
+            unit.fatherParentUnits = [expandedData];
+            unit.father.hasMoreAncestors = false;
+            attached = true;
+          } else {
+            updateUnits(unit.fatherParentUnits);
           }
 
-          if (unit.mother?.id === request.motherId) {
-            if (!unit.motherParentUnits) unit.motherParentUnits = [];
-            unit.motherParentUnits.push(expandedData);
-            if (unit.mother) unit.mother.hasMoreAncestors = false;
-            return true;
+          if (unit.mother?.id === personId && !unit.motherParentUnits?.length) {
+            unit.motherParentUnits = [expandedData];
+            unit.mother.hasMoreAncestors = false;
+            attached = true;
+          } else {
+            updateUnits(unit.motherParentUnits);
           }
-
-          if (updateUnit(unit.fatherParentUnits)) return true;
-          if (updateUnit(unit.motherParentUnits)) return true;
         }
-
-        return false;
       };
 
-      updateUnit(newData.parentUnits);
+      updateUnits(newData.parentUnits);
+      if (!attached) return prevData;
+      newData.maxGenerationLoaded = getLoadedDepth(newData.parentUnits);
       return newData;
     });
   }, [dbId, expandingNodes, treeData]);
@@ -173,6 +200,21 @@ export function AncestryTreeView() {
     navigate(`${basePath}/${newMode}`);
     setIsViewMenuOpen(false);
   };
+
+  useEffect(() => {
+    if (!isViewMenuOpen) return;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        event.preventDefault();
+        setIsViewMenuOpen(false);
+        viewMenuButtonRef.current?.focus();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isViewMenuOpen]);
 
   // Redirect to default view if no view mode specified
   if (dbId && rootId && !urlViewMode) {
@@ -229,7 +271,9 @@ export function AncestryTreeView() {
         <div className="flex items-center gap-2 sm:gap-4">
           <div className="relative flex-1 sm:flex-initial">
             <button
+              ref={viewMenuButtonRef}
               onClick={() => setIsViewMenuOpen(!isViewMenuOpen)}
+              aria-expanded={isViewMenuOpen}
               className="w-full sm:w-auto flex items-center justify-center gap-2 px-3 py-2 min-h-[40px] rounded-lg bg-app-bg border border-app-border hover:bg-app-hover transition-colors"
             >
               <span>{currentMode.icon}</span>
@@ -250,6 +294,7 @@ export function AncestryTreeView() {
                     <button
                       key={mode.id}
                       onClick={() => changeViewMode(mode.id)}
+                      aria-current={viewMode === mode.id ? 'page' : undefined}
                       className={`w-full px-4 py-3 min-h-[44px] text-left flex items-center gap-3 hover:bg-app-hover transition-colors ${
                         viewMode === mode.id ? 'bg-app-accent-subtle' : ''
                       }`}
@@ -300,6 +345,7 @@ export function AncestryTreeView() {
 
         {viewMode === 'vertical' && treeData && (
           <VerticalFamilyView
+            key={treeData.rootPerson.id}
             data={treeData}
             dbId={dbId!}
             onExpand={handleExpand}
@@ -317,7 +363,7 @@ export function AncestryTreeView() {
         )}
 
         {viewMode === 'focus' && treeData && (
-          <FocusNavigatorView data={treeData} dbId={dbId!} />
+          <FocusNavigatorView data={treeData} dbId={dbId!} onExpand={handleExpand} />
         )}
 
         {viewMode === 'map' && (

@@ -5,6 +5,7 @@ import { logger } from '../lib/logger.js';
 import { spawn, ChildProcess } from 'child_process';
 import path from 'path';
 import fs from 'fs';
+import { createInterface } from 'node:readline';
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '../../../');
 
@@ -15,13 +16,26 @@ let currentStatus: IndexerStatus = {
 
 let currentProcess: ChildProcess | null = null;
 
+function finishIfStopping(jobId: string, progress: IndexerProgress): boolean {
+  if (currentStatus.status !== 'stopping') return false;
+
+  progress.currentPerson = undefined;
+  currentStatus = { jobId: null, status: 'idle', progress };
+  sseManager.broadcast('stopped', {
+    type: 'stopped',
+    timestamp: new Date().toISOString(),
+    data: { jobId, progress }
+  });
+  return true;
+}
+
 export const indexerService = {
   getStatus(): IndexerStatus {
     return currentStatus;
   },
 
   async startIndexing(options: IndexOptions): Promise<IndexerStatus> {
-    if (currentStatus.status === 'running') {
+    if (currentStatus.status === 'running' || currentStatus.status === 'stopping') {
       throw new Error('Indexer is already running');
     }
 
@@ -51,6 +65,8 @@ export const indexerService = {
 
     // Run indexing in background
     this.runIndexing(options, jobId, progress).catch(err => {
+      if (finishIfStopping(jobId, progress)) return;
+
       logger.error('indexer', `Error during indexing: ${err.message}`);
       currentStatus = {
         ...currentStatus,
@@ -77,9 +93,11 @@ export const indexerService = {
     if (!browserService.isConnected()) {
       logger.browser('indexer', `Connecting to browser...`);
       await browserService.connect();
+      if (finishIfStopping(jobId, progress)) return;
     }
 
     const { token } = await browserService.getFamilySearchToken();
+    if (finishIfStopping(jobId, progress)) return;
     if (!token) {
       throw new Error('No FamilySearch token found. Please log in via the browser.');
     }
@@ -87,7 +105,7 @@ export const indexerService = {
     logger.auth('indexer', `Got FamilySearch token, spawning CLI...`);
 
     // Build CLI arguments
-    const args: string[] = ['tsx', 'scripts/index.ts', rootId];
+    const args: string[] = ['--import', 'tsx', 'scripts/index.ts', rootId];
 
     if (maxGenerations !== undefined && maxGenerations !== null) {
       args.push(`--max=${maxGenerations}`);
@@ -105,7 +123,7 @@ export const indexerService = {
       args.push(`--oldest=${oldest}`);
     }
 
-    logger.start('indexer', `Running: npx ${args.join(' ')}`);
+    logger.start('indexer', `Running: node ${args.join(' ')}`);
 
     // Validate CLI executable exists before spawning
     const cliPath = path.join(PROJECT_ROOT, 'scripts/index.ts');
@@ -114,7 +132,7 @@ export const indexerService = {
     }
 
     // Spawn the CLI process with the token
-    currentProcess = spawn('npx', args, {
+    const child = spawn(process.execPath, args, {
       cwd: PROJECT_ROOT,
       env: {
         ...process.env,
@@ -122,14 +140,13 @@ export const indexerService = {
       },
       stdio: ['ignore', 'pipe', 'pipe']
     });
+    currentProcess = child;
 
     // Parse CLI output to update progress
-    currentProcess.stdout?.on('data', (data: Buffer) => {
+    child.stdout?.on('data', (data: Buffer) => {
       const lines = data.toString().split('\n').filter(l => l.trim());
 
       for (const line of lines) {
-        logger.data('cli', line);
-
         // Parse progress from CLI output
         // Format: "icon GGG ID (PARENT+PARENT) LIFESPAN NAME, LOCATION [OCCUPATION]"
         // Where GGG is generation number like 000, 001, etc.
@@ -178,17 +195,32 @@ export const indexerService = {
       }
     });
 
-    currentProcess.stderr?.on('data', (data: Buffer) => {
-      logger.error('cli', data.toString().trim());
-    });
+    let lastError: string | undefined;
+    if (child.stderr) {
+      createInterface({ input: child.stderr }).on('line', (line) => {
+        const message = line.trim();
+        if (!message) return;
+        lastError = message;
+        logger.error('cli', message);
+      });
+    }
 
-    // Wait for process to complete
+    // An error (including a failed signal) can arrive before the child closes.
+    let processError: Error | undefined;
     await new Promise<void>((resolve, reject) => {
-      currentProcess!.on('close', (code) => {
+      child.on('error', (error) => {
+        processError = error;
+      });
+      child.once('close', (code) => {
         logger.done('indexer', `CLI process exited with code ${code}`);
         currentProcess = null;
 
-        if (code === 0) {
+        if (finishIfStopping(jobId, progress)) {
+          resolve();
+        } else if (processError) {
+          reject(processError);
+        } else if (code === 0) {
+          progress.currentPerson = undefined;
           currentStatus = {
             ...currentStatus,
             status: 'completed',
@@ -204,37 +236,11 @@ export const indexerService = {
             }
           });
           resolve();
-        } else if (code === null) {
-          // Process was killed (stopped by user)
-          currentStatus = {
-            jobId: null,
-            status: 'idle',
-            progress
-          };
-          sseManager.broadcast('stopped', {
-            type: 'stopped',
-            timestamp: new Date().toISOString(),
-            data: { jobId, progress }
-          });
-          resolve();
         } else {
-          currentStatus = {
-            ...currentStatus,
-            status: 'error',
-            error: `CLI exited with code ${code}`
-          };
-          reject(new Error(`CLI exited with code ${code}`));
+          reject(new Error(lastError || `CLI exited with code ${code}`));
         }
       });
-
-      currentProcess!.on('error', (err) => {
-        logger.error('indexer', `Failed to spawn CLI: ${err.message}`);
-        currentProcess = null;
-        reject(err);
-      });
     });
-
-    progress.currentPerson = undefined;
   },
 
   async stopIndexing(): Promise<void> {
@@ -244,10 +250,8 @@ export const indexerService = {
 
     logger.warn('indexer', `Stop requested`);
 
-    if (currentProcess) {
-      // Send SIGINT to allow graceful shutdown (CLI handles SIGINT to save progress)
-      currentProcess.kill('SIGINT');
-      currentStatus.status = 'stopping';
-    }
+    currentStatus.status = 'stopping';
+    // The CLI handles SIGINT by finishing the walk from saved records.
+    currentProcess?.kill('SIGINT');
   }
 };

@@ -5,33 +5,116 @@
  * Mirrors the FamilySearch upload service pattern.
  */
 
+import { copyFileSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
+import { extname, join } from 'node:path';
 import { Page } from 'playwright';
 import { browserService } from './browser.service.js';
 import { augmentationService } from './augmentation.service.js';
 import { parseAncestryUrl } from './platform-linking.service.js';
 import { idMappingService } from './id-mapping.service.js';
 import { credentialsService } from './credentials.service.js';
+import { providerService } from './provider.service.js';
 import { personService } from './person.service.js';
-import { localOverrideService } from './local-override.service.js';
+import { normalizeComparisonValue, parseComparisonDate } from './multi-platform-comparison.service.js';
 import { getScraper } from './scrapers/index.js';
 import { logger } from '../lib/logger.js';
 import type { FieldDifference, PhotoComparison, UploadResult } from './familysearch-upload.service.js';
 import {
   PHOTOS_DIR,
   findLocalPhoto,
-  hasLocalPhoto,
   localPhotoRoute,
+  removeOtherPhotoExtension,
+  requireFileId,
+  resolveInside,
 } from '../utils/paths.js';
-import { getCachedProviderData } from '../utils/providerCache.js';
+import type { PhotoExtension } from '../utils/photo-formats.js';
+import { getCachedProviderData, saveProviderCache } from '../utils/providerCache.js';
 
-/**
- * Resolve tree ID and person ID from augmentation data
- */
-async function getAncestryIds(canonicalId: string): Promise<{ treeId: string; ancestryPersonId: string } | null> {
+type VitalData = Partial<Record<'name' | 'birthDate' | 'birthPlace' | 'deathDate' | 'deathPlace', string>>;
+
+interface AncestryProfile {
+  treeId: string;
+  ancestryPersonId: string;
+  externalId: string;
+  url: string;
+}
+
+async function getAncestryProfile(canonicalId: string): Promise<AncestryProfile | null> {
   const augmentation = await augmentationService.getAugmentation(canonicalId);
-  const ancestryPlatform = augmentation?.platforms?.find(p => p.platform === 'ancestry');
-  if (!ancestryPlatform?.url) return null;
-  return parseAncestryUrl(ancestryPlatform.url);
+  const platform = augmentation?.platforms?.find(p => p.platform === 'ancestry');
+  if (!platform?.url) return null;
+  const ids = parseAncestryUrl(platform.url);
+  return ids && { ...ids, externalId: platform.externalId || ids.ancestryPersonId, url: platform.url };
+}
+
+function valuesMatch(local: string, remote: string | undefined, kind?: 'date' | 'place'): boolean {
+  const localText = normalizeComparisonValue(local, kind);
+  const remoteText = normalizeComparisonValue(remote ?? null, kind);
+  if (localText === remoteText) return true;
+  if (kind !== 'date') return false;
+  const localDate = parseComparisonDate(localText);
+  return localDate !== null && localDate === parseComparisonDate(remoteText);
+}
+
+function cacheUploadedVitalData(
+  canonicalId: string,
+  profile: AncestryProfile,
+  uploaded: string[],
+  localData: VitalData,
+): void {
+  const { externalId, url } = profile;
+  const cached = getCachedProviderData('ancestry', externalId);
+  const scrapedAt = new Date().toISOString();
+  const scrapedData = { ...cached?.scrapedData };
+  const { name, birthDate, birthPlace, deathDate, deathPlace } = localData;
+
+  if (uploaded.includes('name') && name) scrapedData.name = name;
+  if (uploaded.includes('birthDate')) scrapedData.birth = { ...scrapedData.birth, date: birthDate };
+  if (uploaded.includes('birthPlace')) scrapedData.birth = { ...scrapedData.birth, place: birthPlace };
+  if (uploaded.includes('deathDate')) scrapedData.death = { ...scrapedData.death, date: deathDate };
+  if (uploaded.includes('deathPlace')) scrapedData.death = { ...scrapedData.death, place: deathPlace };
+
+  saveProviderCache({
+    personId: canonicalId,
+    provider: 'ancestry',
+    externalId,
+    scrapedAt: cached?.scrapedAt ?? scrapedAt,
+    sourceUrl: cached?.sourceUrl ?? url,
+    scrapedData: {
+      externalId,
+      provider: 'ancestry',
+      name: '',
+      scrapedAt,
+      sourceUrl: url,
+      ...scrapedData,
+    },
+  });
+}
+
+async function photoMatches(source: string, cached: string): Promise<boolean> {
+  try {
+    const [sourceInfo, cachedInfo] = await Promise.all([stat(source), stat(cached)]);
+    if (sourceInfo.size !== cachedInfo.size) return false;
+    const [original, copy] = await Promise.all([readFile(source), readFile(cached)]);
+    return original.equals(copy);
+  } catch {
+    return false;
+  }
+}
+
+function cacheUploadedPhoto(canonicalId: string, source: string): void {
+  const extension = extname(source).slice(1) as PhotoExtension;
+  const destination = resolveInside(PHOTOS_DIR, `${requireFileId(canonicalId)}-ancestry.${extension}`);
+  const tempDir = mkdtempSync(join(PHOTOS_DIR, '.ancestry-upload-'));
+  try {
+    const copy = join(tempDir, 'photo');
+    copyFileSync(source, copy);
+    renameSync(copy, destination);
+    removeOtherPhotoExtension(canonicalId, 'ancestry', extension, PHOTOS_DIR);
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
 }
 
 /**
@@ -56,20 +139,8 @@ export function resolveAncestryUploadPhoto(
 export interface AncestryUploadComparisonResult {
   differences: FieldDifference[];
   photo: PhotoComparison;
-  ancestryData: {
-    name?: string;
-    birthDate?: string;
-    birthPlace?: string;
-    deathDate?: string;
-    deathPlace?: string;
-  };
-  localData: {
-    name?: string;
-    birthDate?: string;
-    birthPlace?: string;
-    deathDate?: string;
-    deathPlace?: string;
-  };
+  ancestryData: VitalData;
+  localData: VitalData;
 }
 
 export const ancestryUploadService = {
@@ -79,8 +150,8 @@ export const ancestryUploadService = {
   async compareForUpload(dbId: string, personId: string): Promise<AncestryUploadComparisonResult> {
     const canonical = await idMappingService.resolveId(personId, 'familysearch') || personId;
 
-    const ancestryIds = await getAncestryIds(canonical);
-    if (!ancestryIds) {
+    const profile = await getAncestryProfile(canonical);
+    if (!profile) {
       throw new Error('Person has no linked Ancestry profile');
     }
 
@@ -90,30 +161,30 @@ export const ancestryUploadService = {
       throw new Error('Person not found in database');
     }
 
-    // Get local overrides
-    const overrides = await localOverrideService.getAllOverridesForPerson(canonical);
-    const birthDateOverride = overrides.eventOverrides.find(o => o.fieldName === 'birth_date');
-    const birthPlaceOverride = overrides.eventOverrides.find(o => o.fieldName === 'birth_place');
-    const deathDateOverride = overrides.eventOverrides.find(o => o.fieldName === 'death_date');
-    const deathPlaceOverride = overrides.eventOverrides.find(o => o.fieldName === 'death_place');
-    const nameOverride = overrides.personOverrides.find(o => o.fieldName === 'display_name');
-
     const localData = {
-      name: nameOverride?.overrideValue || person.name,
-      birthDate: birthDateOverride?.overrideValue || person.birth?.date || undefined,
-      birthPlace: birthPlaceOverride?.overrideValue || person.birth?.place || undefined,
-      deathDate: deathDateOverride?.overrideValue || person.death?.date || undefined,
-      deathPlace: deathPlaceOverride?.overrideValue || person.death?.place || undefined,
+      name: person.name,
+      birthDate: person.birth?.date,
+      birthPlace: person.birth?.place,
+      deathDate: person.death?.date,
+      deathPlace: person.death?.place,
     };
 
     // Get cached Ancestry data
-    const ancestryData = await this.getCachedAncestryData(canonical) || {};
+    const scrapedData = getCachedProviderData('ancestry', profile.externalId)?.scrapedData;
+    const ancestryData = scrapedData ? {
+      name: scrapedData.name,
+      gender: scrapedData.gender,
+      birthDate: scrapedData.birth?.date,
+      birthPlace: scrapedData.birth?.place,
+      deathDate: scrapedData.death?.date,
+      deathPlace: scrapedData.death?.place,
+    } : {};
 
     // Calculate differences
     const differences: FieldDifference[] = [];
 
     // Name comparison
-    if (localData.name && localData.name !== ancestryData.name) {
+    if (localData.name && !valuesMatch(localData.name, ancestryData.name)) {
       differences.push({
         field: 'name',
         label: 'Name',
@@ -124,7 +195,7 @@ export const ancestryUploadService = {
     }
 
     // Birth date
-    if (localData.birthDate && localData.birthDate !== ancestryData.birthDate) {
+    if (localData.birthDate && !valuesMatch(localData.birthDate, ancestryData.birthDate, 'date')) {
       differences.push({
         field: 'birthDate',
         label: 'Birth Date',
@@ -135,7 +206,7 @@ export const ancestryUploadService = {
     }
 
     // Birth place
-    if (localData.birthPlace && localData.birthPlace !== ancestryData.birthPlace) {
+    if (localData.birthPlace && !valuesMatch(localData.birthPlace, ancestryData.birthPlace, 'place')) {
       differences.push({
         field: 'birthPlace',
         label: 'Birth Place',
@@ -146,10 +217,9 @@ export const ancestryUploadService = {
     }
 
     // Death date - handle "Living" status
-    const localDeathDateNormalized = localData.deathDate?.toLowerCase() === 'living' ? undefined : localData.deathDate;
-    const ancestryDeathDateNormalized = ancestryData.deathDate?.toLowerCase() === 'living' ? undefined : ancestryData.deathDate;
+    const localDeathDateNormalized = normalizeComparisonValue(localData.deathDate ?? null) === 'living' ? undefined : localData.deathDate;
 
-    if (localDeathDateNormalized && localDeathDateNormalized !== ancestryDeathDateNormalized) {
+    if (localDeathDateNormalized && !valuesMatch(localDeathDateNormalized, ancestryData.deathDate, 'date')) {
       differences.push({
         field: 'deathDate',
         label: 'Death Date',
@@ -160,7 +230,7 @@ export const ancestryUploadService = {
     }
 
     // Death place
-    if (localData.deathPlace && localData.deathPlace !== ancestryData.deathPlace) {
+    if (localData.deathPlace && !valuesMatch(localData.deathPlace, ancestryData.deathPlace, 'place')) {
       differences.push({
         field: 'deathPlace',
         label: 'Death Place',
@@ -172,48 +242,20 @@ export const ancestryUploadService = {
 
     // Photo comparison
     const localPhoto = resolveAncestryUploadPhoto(canonical);
-    const ancestryHasPhoto = hasLocalPhoto(canonical, 'ancestry');
-    const photoDiffers = localPhoto !== null && !localPhoto.isFromAncestry;
+    const ancestryPhoto = findLocalPhoto(canonical, ['ancestry'], PHOTOS_DIR);
+    const photoDiffers = localPhoto !== null && !localPhoto.isFromAncestry &&
+      (!ancestryPhoto || !await photoMatches(localPhoto.path, ancestryPhoto.path));
 
     return {
       differences,
       photo: {
         localPhotoUrl: localPhoto?.url || null,
         localPhotoPath: localPhoto?.path || null,
-        fsHasPhoto: ancestryHasPhoto,
+        fsHasPhoto: ancestryPhoto !== null,
         photoDiffers,
       },
       ancestryData,
       localData,
-    };
-  },
-
-  /**
-   * Get cached Ancestry data for a person
-   */
-  async getCachedAncestryData(canonicalId: string): Promise<{
-    birthDate?: string;
-    birthPlace?: string;
-    deathDate?: string;
-    deathPlace?: string;
-    name?: string;
-    gender?: string;
-  } | null> {
-    const augmentation = await augmentationService.getAugmentation(canonicalId);
-    const ancestryPlatform = augmentation?.platforms?.find(p => p.platform === 'ancestry');
-    if (!ancestryPlatform?.externalId) return null;
-
-    const scrapedData = getCachedProviderData('ancestry', ancestryPlatform.externalId)?.scrapedData;
-
-    if (!scrapedData) return null;
-
-    return {
-      name: scrapedData.name,
-      gender: scrapedData.gender,
-      birthDate: scrapedData.birth?.date,
-      birthPlace: scrapedData.birth?.place,
-      deathDate: scrapedData.death?.date,
-      deathPlace: scrapedData.death?.place,
     };
   },
 
@@ -234,8 +276,8 @@ export const ancestryUploadService = {
     if (fields.length === 0) return result;
 
     const canonical = await idMappingService.resolveId(personId, 'familysearch') || personId;
-    const ancestryIds = await getAncestryIds(canonical);
-    if (!ancestryIds) {
+    const profile = await getAncestryProfile(canonical);
+    if (!profile) {
       result.errors.push({ field: '*', error: 'Person has no linked Ancestry profile' });
       return result;
     }
@@ -253,7 +295,7 @@ export const ancestryUploadService = {
     }
 
     // Navigate to the person's facts page
-    const factsUrl = `https://www.ancestry.com/family-tree/person/tree/${ancestryIds.treeId}/person/${ancestryIds.ancestryPersonId}/facts`;
+    const factsUrl = `https://www.ancestry.com/family-tree/person/tree/${profile.treeId}/person/${profile.ancestryPersonId}/facts`;
     logger.browser('ancestry-upload', `Navigating to facts page: ${factsUrl}`);
     const page = await browserService.createPage(factsUrl);
     await page.waitForTimeout(3000);
@@ -274,14 +316,22 @@ export const ancestryUploadService = {
     if (vitalFields.length > 0) {
       const vitalResult = await this.uploadVitalInfo(
         page,
-        ancestryIds.treeId,
-        ancestryIds.ancestryPersonId,
+        profile.treeId,
+        profile.ancestryPersonId,
         vitalFields,
         comparison.localData
       ).catch(err => ({ success: false, uploaded: [], errors: [{ field: '*', error: err.message }] }));
 
       result.uploaded.push(...vitalResult.uploaded);
       result.errors.push(...vitalResult.errors);
+      if (vitalResult.uploaded.length > 0) {
+        try {
+          cacheUploadedVitalData(canonical, profile, vitalResult.uploaded, comparison.localData);
+        } catch (err) {
+          logger.error('ancestry-upload', `Could not update comparison cache: ${err}`);
+          result.errors.push({ field: '*', error: 'Ancestry saved the changes, but the local comparison could not be updated.' });
+        }
+      }
     }
 
     // Upload photo if requested
@@ -292,13 +342,21 @@ export const ancestryUploadService = {
       } else {
         const photoResult = await this.uploadPhoto(
           page,
-          ancestryIds.treeId,
-          ancestryIds.ancestryPersonId,
+          profile.treeId,
+          profile.ancestryPersonId,
           localPhoto.path
         ).catch(err => ({ success: false, error: err.message }));
 
         if (photoResult.success) {
           result.uploaded.push('photo');
+          if (!localPhoto.isFromAncestry) {
+            try {
+              cacheUploadedPhoto(canonical, localPhoto.path);
+            } catch (err) {
+              logger.error('ancestry-upload', `Could not cache the uploaded photo: ${err}`);
+              result.errors.push({ field: 'photo', error: 'Ancestry received the photo, but the local copy could not be saved.' });
+            }
+          }
         } else {
           result.errors.push({ field: 'photo', error: photoResult.error || 'Unknown error' });
         }
@@ -319,13 +377,7 @@ export const ancestryUploadService = {
     treeId: string,
     ancestryPersonId: string,
     fields: string[],
-    localData: {
-      name?: string;
-      birthDate?: string;
-      birthPlace?: string;
-      deathDate?: string;
-      deathPlace?: string;
-    }
+    localData: VitalData
   ): Promise<{ success: boolean; uploaded: string[]; errors: Array<{ field: string; error: string }> }> {
     const uploaded: string[] = [];
     const errors: Array<{ field: string; error: string }> = [];
@@ -392,12 +444,14 @@ export const ancestryUploadService = {
         const errorMessage = await page.$('.errorMessage:not(.hideVisually), .error-message');
         if (errorMessage) {
           const errorText = await errorMessage.textContent();
-          if (errorText && !errorText.toLowerCase().includes('valid')) {
+          if (errorText?.trim()) {
             errors.push({ field: '*', error: `Save failed: ${errorText}` });
+            uploaded.length = 0;
           }
         }
       } else {
         errors.push({ field: '*', error: 'Could not find Save button' });
+        uploaded.length = 0;
       }
     }
 
@@ -414,25 +468,13 @@ export const ancestryUploadService = {
   async fillQuickEditField(
     page: Page,
     field: string,
-    localData: {
-      name?: string;
-      birthDate?: string;
-      birthPlace?: string;
-      deathDate?: string;
-      deathPlace?: string;
-    }
+    localData: VitalData
   ): Promise<{ success: boolean; error?: string }> {
     let inputSelector: string;
     let value: string | undefined;
 
     switch (field) {
       case 'name': {
-        // Name is split into first/middle and last in Ancestry's Quick Edit
-        // We'll put the full name in the first name field (Ancestry will parse it)
-        const nameParts = (localData.name || '').split(' ');
-        const lastName = nameParts.pop() || '';
-        const firstName = nameParts.join(' ');
-
         const fnameInput = await page.$('#fname');
         const lnameInput = await page.$('#lname');
 
@@ -440,9 +482,24 @@ export const ancestryUploadService = {
           return { success: false, error: 'Could not find name input fields' };
         }
 
-        await fnameInput.fill(firstName);
-        await lnameInput.fill(lastName);
-        logger.browser('ancestry-upload', `Filled name: "${firstName}" "${lastName}"`);
+        const name = (localData.name ?? '').trim().replace(/\s+/g, ' ');
+        const currentSurname = (await lnameInput.inputValue()).trim().replace(/\s+/g, ' ').toLowerCase();
+        const nameParts = name.split(' ');
+        const givenNameWordCount = nameParts.length - currentSurname.split(' ').length;
+        let splitAt: number;
+
+        if (currentSurname && name.toLowerCase().endsWith(` ${currentSurname}`)) {
+          splitAt = nameParts.slice(0, givenNameWordCount).join(' ').length;
+        } else if (nameParts.length === 2 && name.toLowerCase() !== currentSurname &&
+                   !/^(jr|sr|ii|iii|iv)\.?$/i.test(nameParts[1])) {
+          splitAt = nameParts[0].length;
+        } else {
+          return { success: false, error: 'Cannot tell which part is the last name. Change the name on Ancestry.' };
+        }
+
+        await fnameInput.fill(name.slice(0, splitAt));
+        await lnameInput.fill(name.slice(splitAt + 1));
+        logger.browser('ancestry-upload', 'Filled name fields');
         return { success: true };
       }
 
@@ -507,18 +564,25 @@ export const ancestryUploadService = {
       await input.fill(value);
     }
 
-    logger.browser('ancestry-upload', `Filled ${field}: "${value}"`);
+    logger.browser('ancestry-upload', `Filled ${field}`);
     return { success: true };
   },
 
   /**
    * Detect Ancestry login page and auto-login using stored credentials.
    * Returns true if login succeeded, false if login failed, null if already logged in.
+   * Closes the page and throws if the user has not enabled auto-login.
    */
   async handleLoginIfNeeded(page: Page, returnUrl: string): Promise<boolean | null> {
     let currentUrl = page.url();
     if (!currentUrl.includes('/signin') && !currentUrl.includes('/login') && !currentUrl.includes('/account/signin')) {
       return null; // Already logged in
+    }
+
+    const autoLoginError = providerService.getAutoLoginError('ancestry');
+    if (autoLoginError) {
+      await page.close();
+      throw new Error(autoLoginError);
     }
 
     logger.auth('ancestry-upload', 'Login page detected, attempting auto-login...');

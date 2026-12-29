@@ -2,7 +2,7 @@
  * CLI utility for logging person information with color formatting
  */
 
-import chalk from 'chalk';
+import { blue, bold, hexColor, inverse } from './colors.js';
 import fs from 'fs';
 import type { Person } from '@fsf/shared';
 
@@ -26,28 +26,26 @@ export const logPerson = ({
   const gen = generation;
   const cGen =
     gen != null && gen !== '?'
-      ? `${chalk.hex('#EEEEEE').inverse(`${gen}`.padStart(3, '0'))} `
+      ? `${inverse(hexColor('#EEEEEE', `${gen}`.padStart(3, '0')))} `
       : '';
   const id = person.id;
-  const cID = chalk.blue(person.id);
+  const cID = blue(person.id);
   const parents = `${person.parents[0] || '?'}+${person.parents[1] || '?'}`;
   const cParents = `(${parents})`.padEnd(19, ' ');
   const lifespan = person.lifespan;
-  const cLifespan = chalk
-    .hex('#EEEEEE')
-    .inverse(lifespan.padStart(18, ' ').padEnd(20, ' '));
+  const cLifespan = inverse(hexColor('#EEEEEE', lifespan.padStart(18, ' ').padEnd(20, ' ')));
   const name = person.name;
-  const cName = chalk.hex('#DEADED').bold(person.name);
+  const cName = bold(hexColor('#DEADED', person.name));
   const instances = person.children.length;
   const cInstances =
     person.children.length > 1
-      ? ` ${chalk.hex('#d6406e').bold(`(x${person.children.length})`)}`
+      ? ` ${bold(hexColor('#d6406e', `(x${person.children.length})`))}`
       : ``;
   const location = person.location || '';
   const cLocation = person.location ? `, ${person.location}` : '';
   const occupation = person.occupation || '';
   const cOccupation = person.occupation
-    ? chalk.blue(`, ${person.occupation}`)
+    ? blue(`, ${person.occupation}`)
     : '';
 
   const logString = `${

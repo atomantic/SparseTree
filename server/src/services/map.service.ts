@@ -122,9 +122,10 @@ function buildMapPersons(
   personsData: Map<string, { name: string; gender: string; birthPlace: string | null; birthYear: number | null; deathPlace: string | null; deathYear: number | null; photoUrl: string | null }>,
   coordsMap: Map<string, { lat: number; lng: number; displayName: string }>,
   notFoundPlaces: Set<string>
-): { persons: MapPerson[]; ungeocoded: Set<string> } {
+): { persons: MapPerson[]; ungeocoded: Set<string>; notFoundPlaces: Set<string> } {
   const persons: MapPerson[] = [];
   const ungeocoded = new Set<string>();
+  const missingPlaces = new Set<string>();
 
   for (const entry of personEntries) {
     const data = personsData.get(entry.id);
@@ -140,8 +141,14 @@ function buildMapPersons(
     if (data.birthPlace && !birthCoords && birthNorm && !notFoundPlaces.has(birthNorm)) {
       ungeocoded.add(data.birthPlace);
     }
+    if (data.birthPlace && !birthCoords && birthNorm && notFoundPlaces.has(birthNorm)) {
+      missingPlaces.add(data.birthPlace);
+    }
     if (data.deathPlace && !deathCoords && deathNorm && !notFoundPlaces.has(deathNorm)) {
       ungeocoded.add(data.deathPlace);
+    }
+    if (data.deathPlace && !deathCoords && deathNorm && notFoundPlaces.has(deathNorm)) {
+      missingPlaces.add(data.deathPlace);
     }
 
     // Only include persons with at least one geocoded place
@@ -170,7 +177,7 @@ function buildMapPersons(
     });
   }
 
-  return { persons, ungeocoded };
+  return { persons, ungeocoded, notFoundPlaces: missingPlaces };
 }
 
 export const mapService = {
@@ -183,7 +190,7 @@ export const mapService = {
     // Load ancestry tree
     const tree = await ancestryTreeService.getAncestryTree(dbId, personId, depth);
     if (!tree) {
-      return { persons: [], ungeocoded: [], geocodeStats: (await geocodeService.getGeocodeStats()) };
+      return { persons: [], ungeocoded: [], notFoundPlaces: [], geocodeStats: (await geocodeService.getGeocodeStats()) };
     }
 
     // Flatten tree to list with generation/lineage
@@ -203,7 +210,7 @@ export const mapService = {
     const notFoundPlaces = await geocodeService.getNotFoundPlaces();
 
     // Build map persons
-    const { persons } = buildMapPersons(entries, personsData, coordsMap, notFoundPlaces);
+    const { persons, notFoundPlaces: failedPlaces } = buildMapPersons(entries, personsData, coordsMap, notFoundPlaces);
 
     // Use getUngeocodedPlaces for consistency with the SSE geocode endpoint
     const ungeocoded = await this.getUngeocodedPlaces(dbId);
@@ -213,6 +220,7 @@ export const mapService = {
     return {
       persons,
       ungeocoded,
+      notFoundPlaces: [...failedPlaces],
       geocodeStats: (await geocodeService.getGeocodeStats()),
     };
   },
@@ -265,7 +273,7 @@ export const mapService = {
     const notFoundPlaces = await geocodeService.getNotFoundPlaces();
 
     // Build map persons
-    const { persons } = buildMapPersons(entries, personsData, coordsMap, notFoundPlaces);
+    const { persons, notFoundPlaces: failedPlaces } = buildMapPersons(entries, personsData, coordsMap, notFoundPlaces);
 
     // Use getUngeocodedPlaces for consistency with the SSE geocode endpoint
     const ungeocoded = await this.getUngeocodedPlaces(dbId);
@@ -275,6 +283,7 @@ export const mapService = {
     return {
       persons,
       ungeocoded,
+      notFoundPlaces: [...failedPlaces],
       geocodeStats: (await geocodeService.getGeocodeStats()),
     };
   },

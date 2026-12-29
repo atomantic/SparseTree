@@ -8,7 +8,7 @@ This project is a web-based UI enhancement that evolved from the creator's early
 
 ## What is SparseTree?
 
-SparseTree connects to genealogy providers (FamilySearch, Ancestry, WikiTree, 23andMe) to download and store your ancestry data locally. Once you have your data, you can:
+SparseTree connects to FamilySearch, Ancestry, and WikiTree to download and store ancestry data locally. 23andMe downloads are not supported yet. Once you have your data, you can:
 
 - **Validate Data**: Detect cyclic loops, date inconsistencies, and other data quality issues
 - **Curate Favorites**: Mark interesting ancestors with notes (royalty, immigrants, founders, etc.)
@@ -23,7 +23,7 @@ Most family tree visualizations become overwhelming quickly - 10 generations mea
 
 ### Prerequisites
 
-- Node.js 18+
+- Node.js 22.18+
 - A FamilySearch account
 
 ### Installation
@@ -61,7 +61,7 @@ pm2 start ecosystem.config.cjs
 | Feature | Description |
 |---------|-------------|
 | Local Database | Keep provider JSON as source data and use PostgreSQL for normalized queries and local edits |
-| Multiple Providers | FamilySearch, Ancestry, WikiTree, 23andMe |
+| Multiple Providers | FamilySearch, Ancestry, WikiTree |
 | Path Finding | Find shortest/longest/random paths between ancestors |
 | Data Export | TSV for spreadsheets, GEDCOM for other software |
 | Favorites | Tag and annotate interesting ancestors |

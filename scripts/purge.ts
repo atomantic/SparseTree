@@ -1,85 +1,54 @@
 #!/usr/bin/env npx tsx
 /**
- * Purge records pertaining to specific IDs from cache
+ * Purge records pertaining to specific IDs
  *
- * If you have fixed a record in the FamilySearch database
- * (e.g. you have pruned a cyclic relationship that was invalid)
- * then you can use this script to remove records pertaining to that id
- * which will then allow you to re-run the index script to generate a new local graph
+ * By default only provider caches are removed, so that a record corrected at
+ * the provider can be downloaded again. `--erase` removes the person from
+ * PostgreSQL and every data folder.
  *
  * Usage:
- *   npx tsx scripts/purge.ts ID1,ID2,...
+ *   npx tsx scripts/purge.ts ID1,ID2,... [--erase] [--dry-run]
  */
 
-import chalk from 'chalk';
-import fs from 'fs';
+import { blue, yellow } from './utils/colors.js';
+import { postgresService } from '../server/src/db/postgres.service.js';
+import { purge } from '../server/src/lib/purge.js';
 
-const BINARY_EXTENSIONS = ['.db', '.db-wal', '.db-shm'];
+async function main(): Promise<void> {
+  const args = process.argv.slice(2);
+  const flags = args.filter((arg) => arg.startsWith('-'));
+  const values = args.filter((arg) => !arg.startsWith('-'));
+  // A mistyped --dry-run must never fall through to a real deletion.
+  if (values.length !== 1 || flags.some((flag) => flag !== '--erase' && flag !== '--dry-run')) {
+    throw new Error('Usage: npx tsx scripts/purge.ts ID1,ID2,... [--erase] [--dry-run]');
+  }
+  const erase = flags.includes('--erase');
+  const dryRun = flags.includes('--dry-run');
 
-const args = process.argv.slice(2);
-const dryRun = args.includes('--dry-run');
-const idsArg = args.find((a) => !a.startsWith('--'));
+  if (dryRun) console.log(yellow('[DRY RUN] Nothing will be changed'));
 
-if (!idsArg) {
-  console.error('Usage: npx tsx scripts/purge.ts ID1,ID2,... [--dry-run]');
-  process.exit(1);
+  const result = await purge({ ids: values[0].split(','), erase, dryRun });
+
+  if (result.databaseSkipped) {
+    console.log(yellow('DATABASE_URL is not set: PostgreSQL was not touched. Set it if the app uses a database.'));
+  }
+  if (erase) console.log(`Matched IDs: ${result.ids.join(', ')}`);
+  for (const file of result.files) {
+    console.log(`${dryRun ? 'would purge' : 'purged'} ${blue(file)}`);
+  }
+  for (const [table, count] of Object.entries(result.rows)) {
+    console.log(`${dryRun ? 'would affect' : 'affected'} ${count} row(s) in ${blue(table)}`);
+  }
+  console.log(`${result.files.length} file(s), ${result.photos} stored photo(s)${dryRun ? ' matched' : ''}`);
+
+  if (!dryRun && result.files.some((file) => /^db-.*\.json$|\.tsv$/.test(file))) {
+    console.log(yellow('A tree file was removed. Run: npx tsx scripts/rebuild.ts DB_ID'));
+  }
 }
 
-const ids = idsArg.split(',');
-// Build word-boundary regexes for each ID to avoid partial matches
-const idPatterns = ids.map((id) => new RegExp(`"${id}"`));
-
-console.log(`purging ${chalk.blue(ids.length)} ids...`, ids);
-if (dryRun) console.log(chalk.yellow('[DRY RUN] No files will be deleted'));
-
-const purgeFile = (file: string): void => {
-  if (dryRun) {
-    console.log(`${chalk.yellow('[DRY RUN]')} would purge ${chalk.blue(file)}`);
-  } else {
-    console.log(`purging ${chalk.blue(file)}...`);
-    fs.unlinkSync(file);
-  }
-};
-
-const isBinaryFile = (filename: string): boolean =>
-  BINARY_EXTENSIONS.some((ext) => filename.endsWith(ext));
-
-const contentMatchesId = (content: string): boolean =>
-  idPatterns.some((pattern) => pattern.test(content));
-
-fs.readdirSync('./data').forEach((file) => {
-  if (['.', '..'].includes(file)) return;
-  if (isBinaryFile(file)) return;
-
-  const fileID = file.replace('.json', '').replace('.tsv', '');
-  const filePath = `./data/${file}`;
-
-  if (fs.lstatSync(filePath).isDirectory()) {
-    fs.readdirSync(filePath).forEach((file2) => {
-      if (['.', '..'].includes(file2)) return;
-      if (isBinaryFile(file2)) return;
-
-      const file2ID = file2.replace('.json', '');
-      const file2Path = `${filePath}/${file2}`;
-
-      if (ids.includes(file2ID)) {
-        return purgeFile(file2Path);
-      }
-
-      const content = fs.readFileSync(file2Path).toString();
-      if (contentMatchesId(content)) {
-        return purgeFile(file2Path);
-      }
-    });
-    return;
-  }
-
-  if (ids.includes(fileID)) {
-    return purgeFile(filePath);
-  }
-
-  const content = fs.readFileSync(filePath).toString();
-  if (contentMatchesId(content)) {
-    return purgeFile(filePath);
-  }
-});
+void main()
+  .catch((error) => {
+    console.error(error instanceof Error ? error.message : 'Purge failed.');
+    process.exitCode = 1;
+  })
+  .finally(() => postgresService.closeDb());

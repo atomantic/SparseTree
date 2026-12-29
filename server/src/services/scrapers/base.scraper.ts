@@ -1,5 +1,5 @@
 import { Page } from 'playwright';
-import type { BuiltInProvider, ProviderTreeInfo, ScrapedPersonData } from '@fsf/shared';
+import type { BuiltInProvider, ScrapedPersonData } from '@fsf/shared';
 
 /**
  * Login form selectors for auto-login
@@ -11,8 +11,6 @@ export interface LoginSelectors {
   passwordInput: string;
   /** Selector for submit button */
   submitButton: string;
-  /** Selector that indicates successful login (visible when logged in) */
-  successIndicator: string;
   /** Optional selector that indicates login error */
   errorIndicator?: string;
 }
@@ -25,17 +23,8 @@ export interface ProviderScraper {
   /** Provider identifier */
   readonly provider: BuiltInProvider;
 
-  /** Human-readable provider name */
-  readonly displayName: string;
-
   /** URL to provider login page */
   readonly loginUrl: string;
-
-  /** URL pattern for tree pages (with placeholders) */
-  readonly treeUrlPattern: string;
-
-  /** Login form selectors for auto-login */
-  readonly loginSelectors: LoginSelectors;
 
   /**
    * Check if user is logged in to this provider
@@ -48,24 +37,9 @@ export interface ProviderScraper {
   getLoggedInUser(page: Page): Promise<{ name?: string; userId?: string } | null>;
 
   /**
-   * List available trees for the user (if provider supports multiple trees)
-   */
-  listTrees(page: Page): Promise<ProviderTreeInfo[]>;
-
-  /**
    * Scrape a single person by their external ID
    */
-  scrapePersonById(page: Page, externalId: string): Promise<ScrapedPersonData>;
-
-  /**
-   * Scrape ancestors starting from a root person
-   * Returns an async generator for progress reporting
-   */
-  scrapeAncestors(
-    page: Page,
-    rootId: string,
-    maxGenerations?: number
-  ): AsyncGenerator<ScrapedPersonData, void, undefined>;
+  scrapePersonById?(page: Page, externalId: string): Promise<ScrapedPersonData>;
 
   /**
    * Extract parent external IDs and names from a person's provider page.
@@ -79,39 +53,11 @@ export interface ProviderScraper {
   }>;
 
   /**
-   * Build URL to view a person on this provider
-   */
-  getPersonUrl(externalId: string): string;
-
-  /**
-   * Build URL to edit a person on this provider
-   */
-  getPersonEditUrl(externalId: string): string;
-
-  /**
    * Perform login with credentials
    * Returns true if login succeeded, false otherwise
    */
   performLogin(page: Page, username: string, password: string): Promise<boolean>;
 }
-
-/**
- * Progress callback for scraping operations
- */
-export interface ScrapeProgress {
-  phase: 'connecting' | 'navigating' | 'scraping' | 'downloading' | 'complete' | 'error';
-  message: string;
-  personId?: string;
-  data?: ScrapedPersonData;
-  error?: string;
-  generation?: number;
-  progress?: {
-    current: number;
-    total?: number;
-  };
-}
-
-export type ProgressCallback = (progress: ScrapeProgress) => void;
 
 /**
  * Provider metadata for UI display
@@ -121,7 +67,6 @@ export interface ProviderInfo {
   displayName: string;
   loginUrl: string;
   treeUrlPattern: string;
-  logoUrl?: string;
   supportsMultipleTrees: boolean;
   rateLimitDefaults: {
     minDelayMs: number;
@@ -173,7 +118,10 @@ export async function performLoginWithSelectors(
   if (!passwordInput) {
     return false;
   }
-  await passwordInput.fill(password);
+  // Playwright errors echo the typed value in their call log, so never let the raw error escape
+  await passwordInput.fill(password).catch(() => {
+    throw new Error('Could not fill the password field');
+  });
 
   // Click submit
   const submitButton = await page.$(selectors.submitButton);
@@ -204,50 +152,6 @@ export async function performLoginWithSelectors(
 
   // Final check after timeout
   return checkLoginStatus(page);
-}
-
-/**
- * Shared BFS ancestor scraping for providers that navigate page-by-page.
- * FamilySearch, Ancestry, and WikiTree all use identical BFS loops.
- * 23andMe is different (bulk state extraction) and doesn't use this.
- */
-export async function* scrapeAncestorsBFS(
-  page: Page,
-  rootId: string,
-  scrapePersonById: (page: Page, id: string) => Promise<ScrapedPersonData>,
-  options?: { maxGenerations?: number; minDelayMs?: number; maxDelayMs?: number }
-): AsyncGenerator<ScrapedPersonData, void, undefined> {
-  const maxGenerations = options?.maxGenerations ?? 10;
-  const minDelay = options?.minDelayMs ?? 500;
-  const maxDelay = options?.maxDelayMs ?? 1500;
-
-  const visited = new Set<string>();
-  const queue: Array<{ id: string; generation: number }> = [{ id: rootId, generation: 0 }];
-
-  while (queue.length > 0) {
-    const current = queue.shift()!;
-
-    if (visited.has(current.id) || current.generation > maxGenerations) {
-      continue;
-    }
-
-    visited.add(current.id);
-
-    const personData = await scrapePersonById(page, current.id);
-    yield personData;
-
-    // Add parents to queue
-    if (personData.fatherExternalId && !visited.has(personData.fatherExternalId)) {
-      queue.push({ id: personData.fatherExternalId, generation: current.generation + 1 });
-    }
-    if (personData.motherExternalId && !visited.has(personData.motherExternalId)) {
-      queue.push({ id: personData.motherExternalId, generation: current.generation + 1 });
-    }
-
-    // Random delay for rate limiting
-    const delay = minDelay + Math.random() * (maxDelay - minDelay);
-    await page.waitForTimeout(delay);
-  }
 }
 
 export const PROVIDER_DEFAULTS: Record<BuiltInProvider, ProviderInfo> = {

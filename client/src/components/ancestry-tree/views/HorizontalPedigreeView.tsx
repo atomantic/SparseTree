@@ -10,7 +10,7 @@
  */
 import { useRef, useEffect, useState, useCallback } from 'react';
 import * as d3 from 'd3';
-import type { AncestryTreeResult, AncestryFamilyUnit, ExpandAncestryRequest } from '@fsf/shared';
+import type { AncestryTreeResult, AncestryFamilyUnit, AncestryPersonCard, ExpandAncestryRequest } from '@fsf/shared';
 import { AncestorNode, RootPersonNode } from '../shared/AncestorNode';
 import { TreeControls } from '../shared/TreeControls';
 import { TreeToolbar } from '../shared/TreeToolbar';
@@ -20,6 +20,137 @@ interface HorizontalPedigreeViewProps {
   dbId: string;
   onExpand?: (request: ExpandAncestryRequest, nodeId: string) => Promise<void>;
   expandingNodes?: Set<string>;
+}
+
+interface PedigreeNodeProps {
+  person: AncestryPersonCard;
+  dbId: string;
+  parentUnits?: AncestryFamilyUnit[];
+  lineage: 'paternal' | 'maternal';
+  generation: number;
+  generations: number;
+  isFirst: boolean;
+  isLast: boolean;
+  onExpand?: (personId: string, isFather: boolean) => Promise<void>;
+  expandingNodes: Set<string>;
+}
+
+function PedigreeNode({
+  person,
+  dbId,
+  parentUnits,
+  lineage,
+  generation,
+  generations,
+  isFirst,
+  isLast,
+  onExpand,
+  expandingNodes,
+}: PedigreeNodeProps) {
+  // Find the biological parent unit (usually the first one)
+  const primaryUnit = parentUnits?.[0];
+  const father = primaryUnit?.father;
+  const mother = primaryUnit?.mother;
+  const hasParents = father || mother;
+
+  // Connector styles
+  const lineColor = "var(--color-tree-line)";
+  const lineWidth = "2px";
+
+  return (
+    <div className="flex">
+      {/* Connector from child */}
+      <div className="w-6 relative flex-shrink-0">
+        {/* Horizontal line to card */}
+        <div
+          className="absolute w-full top-1/2"
+          style={{ height: lineWidth, backgroundColor: lineColor, transform: 'translateY(-50%)' }}
+        />
+        {/* Vertical connector line (bracket) */}
+        <div
+          className="absolute left-0 w-px"
+          style={{
+            width: lineWidth,
+            backgroundColor: lineColor,
+            // If first, line goes from bottom to center (50%)
+            // If last, line goes from top to center (50%)
+            // If middle (not supported here yet), full height
+            top: isLast ? 0 : '50%',
+            height: '50%',
+            display: (isFirst && isLast) ? 'none' : 'block' // Hide if only child
+          }}
+        />
+      </div>
+
+      {/* Content Wrapper (Card + Next Connector) */}
+      <div className="flex items-center">
+        {/* Person Card */}
+        <div className="py-1">
+          <AncestorNode
+            person={person}
+            dbId={dbId}
+            size="sm"
+            onExpand={
+              person.hasMoreAncestors && onExpand && !hasParents
+                ? () => onExpand(person.id, lineage === 'paternal')
+                : undefined
+            }
+            isExpanding={expandingNodes.has(`expand_${person.id}`)}
+            preserveExpandFocus
+            lineage={lineage}
+            generation={generation}
+            useLineageColors
+          />
+        </div>
+
+        {/* Connector to parents and Parent Branches */}
+        {hasParents && generation < generations && (
+          <div className="flex items-center">
+            {/* Horizontal line leaving card */}
+            <div
+              className="w-6 flex-shrink-0"
+              style={{ height: lineWidth, backgroundColor: lineColor }}
+            />
+
+            {/* Parent Branches Container */}
+            <div className="flex flex-col justify-center">
+              {/* Father Branch */}
+              {father && (
+                <PedigreeNode
+                  person={father}
+                  parentUnits={primaryUnit?.fatherParentUnits}
+                  dbId={dbId}
+                  onExpand={onExpand}
+                  expandingNodes={expandingNodes}
+                  lineage="paternal"
+                  generation={generation + 1}
+                  generations={generations}
+                  isFirst={true}
+                  isLast={!mother}
+                />
+              )}
+
+              {/* Mother Branch */}
+              {mother && (
+                <PedigreeNode
+                  person={mother}
+                  parentUnits={primaryUnit?.motherParentUnits}
+                  dbId={dbId}
+                  onExpand={onExpand}
+                  expandingNodes={expandingNodes}
+                  lineage="maternal"
+                  generation={generation + 1}
+                  generations={generations}
+                  isFirst={!father}
+                  isLast={true}
+                />
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
 export function HorizontalPedigreeView({
@@ -32,7 +163,11 @@ export function HorizontalPedigreeView({
   const contentRef = useRef<HTMLDivElement>(null);
   const zoomRef = useRef<d3.ZoomBehavior<HTMLDivElement, unknown> | null>(null);
   const [currentZoom, setCurrentZoom] = useState(0.7);
-  const [generations, setGenerations] = useState(4);
+  const [generations, setGenerations] = useState(data.maxGenerationLoaded);
+
+  useEffect(() => {
+    setGenerations(data.maxGenerationLoaded);
+  }, [data.maxGenerationLoaded]);
 
   // Calculate dynamic centering based on content size
   const centerTree = useCallback(() => {
@@ -123,123 +258,6 @@ export function HorizontalPedigreeView({
     centerTree();
   }, [centerTree]);
 
-  // Recursive node component with CSS-based connectors
-  const PedigreeNode = ({ 
-    person, 
-    parentUnits, 
-    lineage, 
-    generation, 
-    isFirst = false, 
-    isLast = false,
-    isRoot = false
-  }: { 
-    person: any, 
-    parentUnits?: AncestryFamilyUnit[], 
-    lineage?: 'paternal' | 'maternal', 
-    generation: number,
-    isFirst?: boolean,
-    isLast?: boolean,
-    isRoot?: boolean
-  }) => {
-    // Find the biological parent unit (usually the first one)
-    const primaryUnit = parentUnits && parentUnits.length > 0 ? parentUnits[0] : null;
-    const hasFather = primaryUnit?.father;
-    const hasMother = primaryUnit?.mother;
-    const hasParents = hasFather || hasMother;
-    
-    // Connector styles
-    const lineColor = "var(--color-tree-line)";
-    const lineWidth = "2px";
-    
-    return (
-      <div className="flex">
-        {/* Connector from child (if not root) */}
-        {!isRoot && (
-          <div className="w-6 relative flex-shrink-0">
-            {/* Horizontal line to card */}
-            <div 
-              className="absolute w-full top-1/2" 
-              style={{ height: lineWidth, backgroundColor: lineColor, transform: 'translateY(-50%)' }} 
-            />
-            {/* Vertical connector line (bracket) */}
-            <div 
-              className="absolute left-0 w-px"
-              style={{ 
-                width: lineWidth, 
-                backgroundColor: lineColor,
-                // If first, line goes from bottom to center (50%)
-                // If last, line goes from top to center (50%)
-                // If middle (not supported here yet), full height
-                top: isLast ? 0 : '50%',
-                height: '50%',
-                display: (isFirst && isLast) ? 'none' : 'block' // Hide if only child
-              }} 
-            />
-          </div>
-        )}
-
-        {/* Content Wrapper (Card + Next Connector) */}
-        <div className="flex items-center">
-          {/* Person Card */}
-          <div className="py-1">
-            <AncestorNode
-              person={person}
-              dbId={dbId}
-              size="sm"
-              onExpand={
-                person.hasMoreAncestors && onExpand && !hasParents
-                  ? () => handleExpand(person.id, lineage === 'paternal')
-                  : undefined
-              }
-              isExpanding={expandingNodes.has(`expand_${person.id}`)}
-              lineage={lineage}
-              generation={generation}
-              useLineageColors
-            />
-          </div>
-
-          {/* Connector to parents and Parent Branches */}
-          {hasParents && (
-            <div className="flex items-center">
-              {/* Horizontal line leaving card */}
-              <div 
-                className="w-6 flex-shrink-0" 
-                style={{ height: lineWidth, backgroundColor: lineColor }} 
-              />
-              
-              {/* Parent Branches Container */}
-              <div className="flex flex-col justify-center">
-                {/* Father Branch */}
-                {hasFather && (
-                  <PedigreeNode 
-                    person={primaryUnit!.father} 
-                    parentUnits={primaryUnit!.fatherParentUnits}
-                    lineage="paternal"
-                    generation={generation + 1}
-                    isFirst={true}
-                    isLast={!hasMother}
-                  />
-                )}
-                
-                {/* Mother Branch */}
-                {hasMother && (
-                  <PedigreeNode 
-                    person={primaryUnit!.mother} 
-                    parentUnits={primaryUnit!.motherParentUnits}
-                    lineage="maternal"
-                    generation={generation + 1}
-                    isFirst={!hasFather}
-                    isLast={true}
-                  />
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  };
-
   const hasParents = data.parentUnits && data.parentUnits.length > 0;
 
   return (
@@ -250,7 +268,7 @@ export function HorizontalPedigreeView({
           generations={generations}
           onGenerationsChange={setGenerations}
           minGenerations={2}
-          maxGenerations={Math.min(8, data.maxGenerationLoaded)}
+          maxGenerations={data.maxGenerationLoaded}
           maxGenerationsLoaded={data.maxGenerationLoaded}
           currentZoom={currentZoom}
           onZoomIn={handleZoomIn}
@@ -288,6 +306,10 @@ export function HorizontalPedigreeView({
                         parentUnits={data.parentUnits![0].fatherParentUnits}
                         lineage="paternal"
                         generation={1}
+                        generations={generations}
+                        dbId={dbId}
+                        onExpand={onExpand ? handleExpand : undefined}
+                        expandingNodes={expandingNodes}
                         isFirst={true}
                         isLast={!data.parentUnits![0].mother}
                       />
@@ -298,6 +320,10 @@ export function HorizontalPedigreeView({
                         parentUnits={data.parentUnits![0].motherParentUnits}
                         lineage="maternal"
                         generation={1}
+                        generations={generations}
+                        dbId={dbId}
+                        onExpand={onExpand ? handleExpand : undefined}
+                        expandingNodes={expandingNodes}
                         isFirst={!data.parentUnits![0].father}
                         isLast={true}
                       />

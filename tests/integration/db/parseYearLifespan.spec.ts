@@ -16,7 +16,7 @@ const fixturePath = path.join(
   '../../__fixtures__/persons/familysearch/complete.json',
 );
 
-describePostgres('day-first dates keep the year in a loaded lifespan', () => {
+describePostgres('keeps year from anonymized day-first dates', () => {
   const schema = `sparsetree_parseyear_${process.pid}_${Date.now()}`;
   let admin: Pool;
   let store: ReturnType<typeof createPostgresService>;
@@ -38,12 +38,12 @@ describePostgres('day-first dates keep the year in a loaded lifespan', () => {
     }
   });
 
-  it('loads 8 November 1878 – 3 May 1979 as lifespan 1878-1979', async () => {
+  it('loads anonymized day-first dates into lifespan', async () => {
     const apiResponse = JSON.parse(await readFile(fixturePath, 'utf8'));
     const person = json2person(apiResponse);
     const externalId = apiResponse.persons[0].id as string;
-    expect(person?.birth?.date).toBe('8 November 1878');
-    expect(person?.death?.date).toBe('3 May 1979');
+    expect(person?.birth?.date).toBe('12 March 1820');
+    expect(person?.death?.date).toBe('8 April 1890');
 
     const database: Database = { [externalId]: person };
     const rebuilt = await createPostgresWriter(store).rebuildDatabase({
@@ -52,6 +52,6 @@ describePostgres('day-first dates keep the year in a loaded lifespan', () => {
     });
     const loaded = await createPostgresDatabase(store).getPerson(rebuilt.databaseId, externalId);
 
-    expect(loaded?.lifespan).toBe('1878-1979');
+    expect(loaded?.lifespan).toBe('1820-1890');
   });
 });
