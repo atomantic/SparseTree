@@ -64,6 +64,8 @@
 
 ## Data storage resilience
 
+- **[issue-394] Keep mothers in the correct position when the father is unknown** — FamilySearch imports, ancestry trees, provider comparisons, and GEDCOM exports now preserve the mother's role. The database upgrade also corrects lone FamilySearch father links to female parents.
+
 - **[issue-353] Confirm before replacing a tree with a GEDCOM import** — Importing under a name that resolves to an existing tree now asks before replacing it. Change the name to import a separate tree, or confirm replacement when importing a newer export of the same file.
 
 - **[issue-455] Preserve original photos during FamilySearch downloads** — A completed download replaces the FamilySearch cache entry without overwriting the uploaded source photo. Failed downloads preserve existing photos, and uploads replace broken cache links.

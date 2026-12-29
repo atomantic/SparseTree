@@ -8,11 +8,14 @@ import type { Database } from '@fsf/shared';
 import { createApp } from '../../../server/src/app.js';
 import { createPostgresService, postgresService } from '../../../server/src/db/postgres.service.js';
 import { createPostgresWriter, postgresWriter } from '../../../server/src/lib/postgres-writer.js';
+import json2person from '../../../server/src/lib/familysearch/transformer.js';
 import { createDatabaseService, databaseService } from '../../../server/src/services/database.service.js';
 import { createJsonDatabase } from '../../../server/src/services/json-database.js';
 import { createPostgresDatabase } from '../../../server/src/services/postgres-database.js';
 import { gedcomService } from '../../../server/src/services/gedcom.service.js';
 import { createDeathsService, deathsService } from '../../../server/src/services/deaths.service.js';
+import { ancestryTreeRouter } from '../../../server/src/routes/ancestry-tree.routes.js';
+import { createPersonRoutes } from '../../../server/src/routes/person.routes.js';
 import { deathsRouter } from '../../../server/src/routes/deaths.routes.js';
 import { createFavoritesRouter } from '../../../server/src/routes/favorites.routes.js';
 
@@ -129,6 +132,45 @@ describePostgres('GEDCOM import and export against PostgreSQL', () => {
     expect(gedcom).toContain('Renamed /Ancestor/');
     expect(gedcom).not.toContain('Zoe Example');
     expect(await readFile(path.join(fixture.directory, `db-${rebuilt.rootPersonId}.json`), 'utf8').catch(() => '')).toBe('');
+  });
+
+  it('keeps a lone FamilySearch mother in the mother slot in the API, tree, and GEDCOM', async () => {
+    const child = json2person({ persons: [{
+      id: 'ROOT-001',
+      display: {
+        name: 'Zoe Example',
+        familiesAsChild: [{ parent2: { resourceId: 'MOTHER-001' } }],
+      },
+    }] });
+    if (!child) throw new Error('FamilySearch fixture did not yield a person');
+    const { rootPersonId, personIds } = await writer.rebuildDatabase({
+      rootExternalId: 'ROOT-001',
+      database: {
+        'ROOT-001': child,
+        'MOTHER-001': { ...graph['FATHER-001'], name: 'Beth Example', gender: 'female' },
+      },
+    });
+    const motherId = personIds.get('MOTHER-001');
+    expect(await store.queryAll('SELECT child_id, parent_id, parent_role, source FROM parent_edge')).toEqual([
+      { child_id: rootPersonId, parent_id: motherId, parent_role: 'mother', source: 'familysearch' },
+    ]);
+
+    vi.spyOn(databaseService, 'getPerson').mockImplementation(service.getPerson);
+    vi.spyOn(databaseService, 'getAncestorsLimited').mockImplementation(service.getAncestorsLimited);
+    const app = express();
+    app.use('/api/persons', createPersonRoutes());
+    app.use('/api/ancestry-tree', ancestryTreeRouter);
+    const api = request(app);
+    const person = await api.get(`/api/persons/${rootPersonId}/${rootPersonId}`).expect(200);
+    expect(person.body.data.parents).toEqual([null, motherId]);
+    const tree = await api.get(`/api/ancestry-tree/${rootPersonId}/${rootPersonId}`).expect(200);
+    expect(tree.body.data.parentUnits).toEqual([expect.objectContaining({ mother: expect.objectContaining({ id: motherId }) })]);
+    expect(tree.body.data.parentUnits[0]).not.toHaveProperty('father');
+
+    const gedcom = await gedcomService.exportToGedcom(rootPersonId);
+    expect(gedcom).toContain(`1 WIFE @I${motherId}@`);
+    expect(gedcom).toContain(`1 CHIL @I${rootPersonId}@`);
+    expect(gedcom).not.toContain('1 HUSB @');
   });
 
   it('protects PostgreSQL trees with and without a JSON snapshot', async () => {

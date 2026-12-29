@@ -28,7 +28,7 @@ const createResponse = (overrides: Partial<{
   deathDate: string;
   deathPlace: string;
   living: boolean;
-  parents: string[];
+  parents: (string | null)[];
   occupation: string;
   bio: string;
 }> = {}) => {
@@ -189,10 +189,13 @@ describe('json2person', () => {
       expect(result!.name).toBe('Minimal Person');
     });
 
-    it('handles missing parents', () => {
-      const apiResponse = createResponse({ parents: ['PARENT-1'] });
-      const result = json2person(apiResponse);
-      expect(result!.parents).toHaveLength(1);
+    it.each([
+      [[], []],
+      [['PARENT-1'], ['PARENT-1']],
+      [[null, 'PARENT-2'], [null, 'PARENT-2']],
+      [['PARENT-1', 'PARENT-2'], ['PARENT-1', 'PARENT-2']],
+    ])('preserves the parent slots for %j', (parents, expected) => {
+      expect(json2person(createResponse({ parents }))?.parents).toEqual(expected);
     });
 
     it('initializes empty children array', () => {
