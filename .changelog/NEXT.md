@@ -1,6 +1,12 @@
 # Unreleased Changes
 
+- **[issue-360] Replace small dependencies with Node built-ins** — CLI parsing, terminal colors, ULID generation, CORS handling, SQLite test storage, and route input checks now use Node APIs or local validation, removing the six direct packages and their type packages.
+- **[issue-391] Show failed searches clearly** — Search errors announce the failure, clear earlier results, and offer a retry with the same filters.
+- **[issue-400] Keep FamilySearch photos on the selected person** — Portrait lookup now checks only the person's portrait control and header. Previously saved photos may be wrong; review identical `*-familysearch.*` files belonging to two people.
+- **[issue-413] Keep indexing controls in sync when stopping** — Stop works while connecting to the browser, and Start stays disabled until the previous job has stopped.
+
 - **[issue-390] Skip parent links when names conflict** — Bulk discovery leaves parents with two known, mismatching names unlinked and lists each child and both parent names in Integrity.
+- **[issue-370] Remove incorrect family links** — The person page lets you remove a parent, spouse, or child after confirmation. The people stay in the tree, and rebuilding from provider data respects the removal.
 
 - **[issue-422] Keep people from repeating in Find Path** — Shortest, Longest, and Random skip shared ancestors whose two lines would visit the same person twice.
 - **[issue-425] Refresh the sidebar after tree changes** — Removing a root, finishing or stopping indexing, or importing a GEDCOM tree updates the sidebar immediately.
@@ -30,6 +36,8 @@
 - **[issue-371] Remember tree audit decisions** — Repeat tree and path audits skip open, rejected, and dismissed findings with the same description. Audit runs report how many new issues they added, and the database upgrade removes repeated open copies while keeping review history.
 
 - **[issue-382] Register WikiTree links for parent discovery** — Linking a WikiTree profile now records its external identity, and PostgreSQL backfills previously saved WikiTree links.
+
+- **[issue-381] Change or remove provider links** — Replace or remove Ancestry, WikiTree, Wikipedia, and LinkedIn links from the person page. Removing a link keeps downloaded photos.
 
 - **[issue-397] Show causes of death for imported GEDCOM trees** — Death searches now resolve a tree's root person ID to its stored database ID, so GEDCOM tree membership is applied correctly.
 

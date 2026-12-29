@@ -79,12 +79,10 @@ Backend runs on port 6374 by default. SparseTree JSON endpoints use the envelope
 |--------|------|-------------|
 | GET | `/api/augment/:personId` | Get augmentation data |
 | PUT | `/api/augment/:personId` | Update augmentation |
-| POST | `/api/augment/:personId/wikipedia` | Link Wikipedia |
-| POST | `/api/augment/:personId/ancestry` | Link Ancestry |
-| POST | `/api/augment/:personId/wikitree` | Link WikiTree |
-| POST | `/api/augment/:personId/provider-link` | Link to any provider |
-| GET | `/api/augment/:personId/provider-links` | Get all provider links |
-| DELETE | `/api/augment/:personId/provider-link/:providerId` | Unlink provider |
+| POST | `/api/augment/:personId/wikipedia` | Link or change Wikipedia |
+| POST | `/api/augment/:personId/ancestry` | Link or change Ancestry |
+| POST | `/api/augment/:personId/wikitree` | Link or change WikiTree |
+| DELETE | `/api/augment/:personId/platforms/:platform` | Remove an Ancestry, WikiTree, Wikipedia, or LinkedIn link and its description and identity. Keeps downloaded photos. |
 | POST | `/api/augment/:personId/fetch-photo/:platform` | Fetch photo from platform |
 
 ## Browser Automation
@@ -166,7 +164,8 @@ Open **Verification Queue** in a database's sidebar section, or go to
 `/verify/:dbId`. Review the root (generation 0) and its ancestors in breadth-first
 order. Each person is followed by their parent links. Confirm, Reject, or Needs
 research saves an optional note and advances the queue. Reject records the
-decision. To remove a link, edit the relationship on the person page. With a decision button focused, keys
+decision. To remove a parent link, open the child's person page from the queue,
+choose **Remove** by the parent, and confirm. With a decision button focused, keys
 `1`–`4` select Confirm, Reject, Needs research, or Skip. The queue resumes with
 the first undecided subject when reopened, including any subjects skipped during
 the previous visit. The **Decided** section shows saved notes and dates,
@@ -216,7 +215,7 @@ canonical person also clears decisions about that person and their links.
 | POST | `/api/persons/:dbId/:personId/use-parent` | Use a provider parent for the person |
 | PUT | `/api/persons/:dbId/:personId/use-field` | Use a provider value for a person field |
 | POST | `/api/persons/:dbId/:personId/link-relationship` | Link a relative to the person |
-| DELETE | `/api/persons/:dbId/:personId/unlink-relationship` | Remove a relative link from the person |
+| DELETE | `/api/persons/:dbId/:personId/unlink-relationship` | Remove a relative link without deleting either person. Rebuilds respect the removal until the relative is linked again. |
 
 ## Additional Browser Endpoints
 
@@ -242,7 +241,7 @@ canonical person also clears decisions about that person and their links.
 | GET | `/api/augment/:personId/wikitree-photo/exists` | Check whether the WikiTree photo exists locally |
 | GET | `/api/augment/:personId/familysearch-photo` | Get the person's FamilySearch photo |
 | GET | `/api/augment/:personId/familysearch-photo/exists` | Check whether the FamilySearch photo exists locally |
-| POST | `/api/augment/:personId/linkedin` | Link a LinkedIn profile to a person |
+| POST | `/api/augment/:personId/linkedin` | Link or change LinkedIn |
 | GET | `/api/augment/:personId/linkedin-photo` | Get the person's LinkedIn photo |
 | GET | `/api/augment/:personId/linkedin-photo/exists` | Check whether the LinkedIn photo exists locally |
 

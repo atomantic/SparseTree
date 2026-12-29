@@ -15,8 +15,7 @@
 
 import fs from 'fs';
 import { setTimeout as delay } from 'node:timers/promises';
-import yargs from 'yargs';
-import { hideBin } from 'yargs/helpers';
+import { parseCliArgs } from './utils/args.js';
 
 // Import from server lib (run via tsx so we can import .ts directly)
 import { fscget, type FetchError } from '../server/src/lib/familysearch/fetcher.js';
@@ -33,7 +32,10 @@ if (!fs.existsSync(PROVIDER_CACHE_DIR)) {
   fs.mkdirSync(PROVIDER_CACHE_DIR, { recursive: true });
 }
 
-const argv = yargs(hideBin(process.argv)).argv as {
+const argv = parseCliArgs(process.argv.slice(2), {
+  max: { type: 'string' }, ignore: { type: 'string' }, cache: { type: 'string' },
+  oldest: { type: 'string' }, tsv: { type: 'boolean' },
+}, 'Usage: npx tsx scripts/index.ts PERSON_ID [--max=N] [--ignore=ID1,ID2] [--cache=all|complete|none] [--oldest=YEAR] [--tsv=true]') as {
   _: (string | number)[];
   max?: string | number;
   ignore?: string;
@@ -44,6 +46,10 @@ const argv = yargs(hideBin(process.argv)).argv as {
 
 const [selfID] = argv._ as string[];
 const maxGenerations = Number(argv.max || Infinity);
+if (Number.isNaN(maxGenerations)) {
+  console.error('Invalid number for --max');
+  process.exit(2);
+}
 const hasGenerationLimit = maxGenerations < Infinity;
 const ignoreIDs = (argv.ignore || '').split(',').filter(Boolean);
 const cacheMode = argv.cache || 'all';

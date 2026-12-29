@@ -1,30 +1,39 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { MultiPlatformComparison } from '@fsf/shared';
+import { useState } from 'react';
+import type { EditablePlatform, MultiPlatformComparison, PersonAugmentation } from '@fsf/shared';
 import { api } from '../../services/api';
 import { ProviderDataTable } from './ProviderDataTable';
 
 vi.mock('../../services/api', () => ({
   api: {
+    removePlatformLink: vi.fn(),
     getMultiPlatformComparison: vi.fn().mockRejectedValue(new Error('No comparison fixture')),
   },
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
 
-function renderProviders() {
+function renderProviders(provider: EditablePlatform = 'ancestry') {
   const platform = {
-    platform: 'ancestry', externalId: 'ancestor', url: 'https://www.ancestry.com/', linkedAt: '2026-01-01',
+    platform: provider, externalId: 'ancestor', url: 'https://www.ancestry.com/', linkedAt: '2026-01-01',
   } as const;
   const onShowLinkInput = vi.fn();
   const onShowAncestryUploadDialog = vi.fn();
   const noopAsync = vi.fn(async () => {});
-  render(
-    <ProviderDataTable
+  function Providers() {
+    const [augmentation, setAugmentation] = useState<PersonAugmentation>({
+      id: 'person', platforms: [platform], photos: [], descriptions: [], updatedAt: '2026-01-01',
+    });
+    return <ProviderDataTable
       dbId="tree"
       personId="person"
       localData={{ name: 'John Smith', birthPlace: 'Ohio' }}
-      augmentation={{ id: 'person', platforms: [platform], photos: [], descriptions: [], updatedAt: '2026-01-01' }}
+      augmentation={augmentation}
+      onAugmentationChanged={setAugmentation}
       hasPhoto={false}
       hasFsPhoto={false}
       hasWikiPhoto={false}
@@ -40,8 +49,9 @@ function renderProviders() {
       syncLoading={false}
       scrapeLoading={false}
       fetchingPhotoFrom={null}
-    />
-  );
+    />;
+  }
+  render(<Providers />);
   return { onShowLinkInput, onShowAncestryUploadDialog };
 }
 
@@ -131,7 +141,7 @@ it('allows keyboard activation of card actions independently of the card toggle'
   expect(ancestryToggle.getAttribute('aria-expanded')).toBe('false');
 
   const wikiTreeToggle = screen.getByRole('button', { name: /^WikiTree/ });
-  const link = screen.getByRole('button', { name: 'Link WikiTree' });
+  const link = screen.getAllByRole('button', { name: 'Link WikiTree' })[0];
   link.focus();
   pressButton(link, ' ');
   expect(onShowLinkInput).toHaveBeenCalledWith('wikitree');
@@ -156,4 +166,48 @@ it('keeps keyboard focus on the toggle as its expanded state changes', () => {
   pressButton(toggle, ' ');
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
   expect(document.activeElement).toBe(toggle);
+});
+
+it.each([
+  ['ancestry', 'Ancestry'],
+  ['wikitree', 'WikiTree'],
+  ['wikipedia', 'Wikipedia'],
+  ['linkedin', 'LinkedIn'],
+] as const)('offers change and confirmed removal for %s on both layouts and returns focus to Link', async (platform, name) => {
+  const { onShowLinkInput } = renderProviders(platform);
+  const change = screen.getAllByRole('button', { name: `Change link for ${name}` });
+  const remove = screen.getAllByRole('button', { name: `Remove link for ${name}` });
+  expect(change).toHaveLength(2);
+  expect(remove).toHaveLength(2);
+
+  change[0].focus();
+  pressButton(change[0], 'Enter');
+  expect(onShowLinkInput).toHaveBeenCalledWith(platform);
+
+  remove[0].focus();
+  pressButton(remove[0], ' ');
+  const dialog = screen.getByRole('dialog', { name: `Remove ${name} link?` });
+  expect(within(dialog).getByText('Downloaded photos will stay on this person.')).toBeTruthy();
+  const cancel = within(dialog).getByRole('button', { name: 'Cancel' });
+  await waitFor(() => expect(document.activeElement).toBe(cancel));
+  pressButton(cancel, 'Enter');
+  expect(api.removePlatformLink).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(remove[0]);
+
+  vi.mocked(api.removePlatformLink).mockResolvedValueOnce({
+    id: 'person', platforms: [], photos: [], descriptions: [], updatedAt: '2026-01-01',
+  });
+  remove[1].focus();
+  pressButton(remove[1], 'Enter');
+  const confirmation = screen.getByRole('dialog', { name: `Remove ${name} link?` });
+  const confirm = within(confirmation).getByRole('button', { name: 'Remove link' });
+  await waitFor(() => expect(document.activeElement).toBe(within(confirmation).getByRole('button', { name: 'Cancel' })));
+  confirm.focus();
+  pressButton(confirm, 'Enter');
+
+  const desktopRow = screen.getByRole('row', { name: new RegExp(name) });
+  const link = await within(desktopRow).findByRole('button', { name: `Link ${name}` });
+  expect(within(desktopRow).getByText('Not linked')).toBeTruthy();
+  expect(api.removePlatformLink).toHaveBeenCalledWith('person', platform);
+  await waitFor(() => expect(document.activeElement).toBe(link));
 });

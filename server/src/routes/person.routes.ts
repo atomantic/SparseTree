@@ -2,6 +2,7 @@ import { searchService as defaultSearchService } from '../services/search.servic
 import { databaseService as defaultDatabaseService } from '../services/database.service.js';
 import { Router, type Response } from 'express';
 import fs from 'fs';
+import { ulid } from '../utils/ulid.js';
 import { relationshipService as defaultRelationshipService } from '../services/relationship.service.js';
 import { personService as defaultPersonService } from '../services/person.service.js';
 import { idMappingService as defaultIdMappingService } from '../services/id-mapping.service.js';
@@ -10,6 +11,7 @@ import { familySearchRefreshService as defaultFamilySearchRefreshService } from 
 import { augmentationService as defaultAugmentationService } from '../services/augmentation.service.js';
 import { postgresService as defaultPostgresService } from '../db/postgres.service.js';
 import { logger } from '../lib/logger.js';
+import { lockPostgresRebuild } from '../lib/postgres-writer.js';
 import { BUILT_IN_PROVIDERS, type BuiltInProvider, type PersonFamily } from '@fsf/shared';
 import { findLocalPhoto, hasLocalPhoto, InvalidPathError, PHOTOS_DIR, removeOtherPhotoExtension, requireFileId, resolveInside, type PhotoSource } from '../utils/paths.js';
 import { resolveCanonicalOrFail as resolveCanonicalWithService } from '../utils/resolveCanonical.js';
@@ -19,6 +21,15 @@ import { providerPersonUrl } from '../utils/providerPersonUrl.js';
 
 const BROWSER_PHOTO_SOURCES = ['generic', 'familysearch', 'wiki', 'ancestry', 'wikitree', 'linkedin'] as const;
 const VALID_RELATIONSHIP_TYPES = ['father', 'mother', 'spouse', 'child'] as const;
+
+function relationshipPair(personId: string, targetId: string, relationshipType: string) {
+  if (relationshipType === 'spouse') {
+    const [firstId, secondId] = [personId, targetId].sort();
+    return { entityType: 'spouse_edge', firstId, secondId };
+  }
+  const [firstId, secondId] = relationshipType === 'child' ? [targetId, personId] : [personId, targetId];
+  return { entityType: 'parent_edge', firstId, secondId };
+}
 
 export interface PersonRouteServices {
   searchService?: typeof defaultSearchService;
@@ -772,41 +783,35 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
     // pre-check usually catches duplicates and the ON CONFLICT handles the rest.
     let edgeInserted = false;
     await postgresService.transaction(async tx => {
+      await lockPostgresRebuild(tx);
       await tx.queryOne('SELECT db_id FROM database_info WHERE db_id = @dbId FOR UPDATE', { dbId });
       if (createdNew) {
         resolvedTargetId = await idMappingService.createPersonStub(trimmedNewPersonName, { gender: stubGender }, tx);
       }
 
-      let edgeResult: { rowCount: number | null } | undefined;
-      if (relationshipType === 'father' || relationshipType === 'mother') {
-        edgeResult = await tx.run(
-          `INSERT INTO parent_edge (child_id, parent_id, parent_role, source, confidence)
-           VALUES (@childId, @parentId, @role, 'manual', 1.0) ON CONFLICT DO NOTHING`,
-          { childId: canonical, parentId: resolvedTargetId, role: relationshipType }
-        );
-      } else if (relationshipType === 'spouse') {
-        // Normalize ordering (smaller ID first) to prevent duplicate pairs
-        const [p1, p2] = canonical < resolvedTargetId ? [canonical, resolvedTargetId] : [resolvedTargetId, canonical];
-        edgeResult = await tx.run(
+      const { entityType, firstId, secondId } = relationshipPair(canonical, resolvedTargetId, relationshipType);
+      const edgeResult = entityType === 'spouse_edge'
+        ? await tx.run(
           `INSERT INTO spouse_edge (person1_id, person2_id, source, confidence)
            VALUES (@p1, @p2, 'manual', 1.0) ON CONFLICT DO NOTHING`,
-          { p1, p2 }
-        );
-      } else if (relationshipType === 'child') {
-        edgeResult = await tx.run(
+          { p1: firstId, p2: secondId }
+        )
+        : await tx.run(
           `INSERT INTO parent_edge (child_id, parent_id, parent_role, source, confidence)
            VALUES (@childId, @parentId, @role, 'manual', 1.0) ON CONFLICT DO NOTHING`,
-          { childId: resolvedTargetId, parentId: canonical, role: childParentRole }
+          { childId: firstId, parentId: secondId, role: relationshipType === 'child' ? childParentRole : relationshipType }
         );
-      }
-      edgeInserted = (edgeResult?.rowCount ?? 0) > 0;
+      edgeInserted = (edgeResult.rowCount ?? 0) > 0;
+      if (!edgeInserted) return;
 
-      // Add the newly created stub to this database. Existing targets are
-      // already required to be members (checked above), so no insert needed.
-      // Only run when the edge was actually new — otherwise a race-induced
-      // ON-CONFLICT no-op would leave behind an orphan membership row even
-      // though the response is a 409.
-      if (edgeInserted && createdNew) {
+      if (!createdNew) {
+        await tx.run(
+          `DELETE FROM local_override
+           WHERE entity_type = @entityType AND entity_id = @entityId AND field_name = 'removed'`,
+          { entityType, entityId: `${firstId}:${secondId}` }
+        );
+      } else {
+        // Existing targets are already required to be members of this database.
         await tx.run(
           'INSERT INTO database_membership (db_id, person_id) VALUES (@dbId, @personId)',
           { dbId, personId: resolvedTargetId }
@@ -912,28 +917,31 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
       return res.status(403).json({ success: false, error: 'Target person does not belong to the specified database' });
     }
 
-    let deleted = false;
+    const { entityType, firstId, secondId } = relationshipPair(canonical, targetId, relationshipType);
+    const deleted = await postgresService.transaction(async tx => {
+      // Rebuilds read removal overrides before writing edges. Hold the same
+      // lock until the edge deletion and override are both visible.
+      await lockPostgresRebuild(tx);
+      const result = entityType === 'spouse_edge'
+        ? await tx.run(
+          `DELETE FROM spouse_edge
+           WHERE (person1_id = @a AND person2_id = @b) OR (person1_id = @b AND person2_id = @a)`,
+          { a: firstId, b: secondId }
+        )
+        : await tx.run(
+          'DELETE FROM parent_edge WHERE child_id = @childId AND parent_id = @parentId',
+          { childId: firstId, parentId: secondId }
+        );
+      if (!result.rowCount) return false;
 
-    if (relationshipType === 'father' || relationshipType === 'mother') {
-      const result = await postgresService.run(
-        'DELETE FROM parent_edge WHERE child_id = @childId AND parent_id = @parentId',
-        { childId: canonical, parentId: targetId }
+      await tx.run(
+        `INSERT INTO local_override (override_id, entity_type, entity_id, field_name, override_value)
+         VALUES (@overrideId, @entityType, @entityId, 'removed', 'true')
+         ON CONFLICT (entity_type, entity_id, field_name) DO NOTHING`,
+        { overrideId: ulid(), entityType, entityId: `${firstId}:${secondId}` }
       );
-      deleted = (result.rowCount ?? 0) > 0;
-    } else if (relationshipType === 'spouse') {
-      const result = await postgresService.run(
-        `DELETE FROM spouse_edge
-         WHERE (person1_id = @a AND person2_id = @b) OR (person1_id = @b AND person2_id = @a)`,
-        { a: canonical, b: targetId }
-      );
-      deleted = (result.rowCount ?? 0) > 0;
-    } else if (relationshipType === 'child') {
-      const result = await postgresService.run(
-        'DELETE FROM parent_edge WHERE child_id = @childId AND parent_id = @parentId',
-        { childId: targetId, parentId: canonical }
-      );
-      deleted = (result.rowCount ?? 0) > 0;
-    }
+      return true;
+    });
 
     if (!deleted) {
       return res.status(404).json({ success: false, error: 'Relationship not found' });

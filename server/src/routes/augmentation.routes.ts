@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
-import type { ProviderPersonMapping, PlatformType } from '@fsf/shared';
+import type { PlatformType } from '@fsf/shared';
 import { augmentationService } from '../services/augmentation.service.js';
 import { linkWikipedia, linkAncestry, linkWikiTree, linkLinkedIn } from '../services/platform-linking.service.js';
 import {
@@ -12,7 +12,6 @@ import {
   getLinkedInPhotoPath, hasLinkedInPhoto,
   fetchPhotoFromPlatform,
 } from '../services/augmentation-photo.service.js';
-import { getProviderMappings, addProviderMapping, removeProviderMapping } from '../services/provider-mapping.service.js';
 import { logger } from '../lib/logger.js';
 import { sanitizePersonId, isValidUrl } from '../utils/validation.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -174,59 +173,16 @@ router.post('/:personId/fetch-photo/:platform', async (req: Request<{ personId: 
   res.json({ success: true, data });
 });
 
-// Get all provider mappings for a person
-router.get('/:personId/provider-links', async (req: Request<{ personId: string }>, res: Response) => {
+router.delete('/:personId/platforms/:platform', asyncHandler(async (req: Request<{ personId: string; platform: string }>, res: Response) => {
   const personId = sanitizePersonId(req.params.personId);
-  const mappings = await getProviderMappings(personId);
-  res.json({ success: true, data: mappings });
-});
-
-// Link a person to a provider
-router.post('/:personId/provider-link', async (req: Request<{ personId: string }>, res: Response) => {
-  const personId = sanitizePersonId(req.params.personId);
-  const { providerId, platform, url, externalId, confidence, matchedBy } = req.body;
-
-  if (!providerId) {
-    res.status(400).json({ success: false, error: 'Provider ID is required' });
+  const { platform } = req.params;
+  if (platform !== 'ancestry' && platform !== 'wikitree' && platform !== 'wikipedia' && platform !== 'linkedin') {
+    res.status(400).json({ success: false, error: 'Unsupported platform' });
     return;
   }
 
-  if (!platform) {
-    res.status(400).json({ success: false, error: 'Platform is required' });
-    return;
-  }
-
-  if (!url) {
-    res.status(400).json({ success: false, error: 'URL is required' });
-    return;
-  }
-
-  const mapping: Omit<ProviderPersonMapping, 'linkedAt'> = {
-    providerId,
-    platform: platform as PlatformType,
-    url,
-    externalId,
-    confidence: confidence || 'medium',
-    matchedBy: matchedBy || 'manual',
-  };
-
-  const data = await addProviderMapping(personId, mapping);
+  const data = await augmentationService.removePlatformLink(personId, platform);
   res.json({ success: true, data });
-});
-
-// Unlink a person from a provider
-router.delete('/:personId/provider-link/:providerId', async (req: Request<{ personId: string; providerId: string }>, res: Response) => {
-  const personId = sanitizePersonId(req.params.personId);
-  const { providerId } = req.params;
-
-  const data = await removeProviderMapping(personId, providerId);
-
-  if (!data) {
-    res.status(404).json({ success: false, error: 'No augmentation data found' });
-    return;
-  }
-
-  res.json({ success: true, data });
-});
+}));
 
 export const augmentationRouter = router;

@@ -7,7 +7,7 @@ import { getScraper } from './scrapers/index.js';
 import { isPlaceholderImage } from './scrapers/base.scraper.js';
 import { relationshipService } from './relationship.service.js';
 import { idMappingService } from './id-mapping.service.js';
-import { augmentationService, registerExternalIdentityIfEnabled } from './augmentation.service.js';
+import { augmentationService } from './augmentation.service.js';
 import { logger, urlForLog } from '../lib/logger.js';
 import { ensureBrowserConnected } from '../utils/browserConnect.js';
 import { fetchHtml } from '../utils/fetchHtml.js';
@@ -327,41 +327,10 @@ export async function linkWikipedia(personId: string, wikipediaUrl: string): Pro
   const wikiData = await scrapeWikipedia(wikipediaUrl);
   logger.ok('augment', `Scraped Wikipedia for ${personId}`);
 
-  const existing = await augmentationService.updateAugmentation(personId, existing => {
-
-    const existingPlatform = existing.platforms.find(p => p.platform === 'wikipedia');
-    if (existingPlatform) {
-      existingPlatform.url = wikipediaUrl;
-      existingPlatform.linkedAt = new Date().toISOString();
-    } else {
-      existing.platforms.push({
-        platform: 'wikipedia',
-        url: wikipediaUrl,
-        linkedAt: new Date().toISOString(),
-      });
-    }
-
-    const existingDesc = existing.descriptions.find(d => d.source === 'wikipedia');
-    if (existingDesc) {
-      existingDesc.text = wikiData.description;
-    } else if (wikiData.description) {
-      existing.descriptions.push({
-        text: wikiData.description,
-        source: 'wikipedia',
-        language: 'en',
-      });
-    }
-
-    // Store photo URL reference (but don't download - user can fetch manually)
-    if (wikiData.photoUrl) {
-      const existingPlatformRef = existing.platforms.find(p => p.platform === 'wikipedia');
-      if (existingPlatformRef) {
-        existingPlatformRef.photoUrl = wikiData.photoUrl;
-      }
-    }
-
-  });
-  return existing;
+  return augmentationService.setPlatformLink(personId, 'wikipedia', {
+    url: wikipediaUrl,
+    photoUrl: wikiData.photoUrl,
+  }, wikiData.description);
 }
 
 export async function linkAncestry(personId: string, ancestryUrl: string): Promise<PersonAugmentation> {
@@ -435,29 +404,11 @@ export async function linkAncestry(personId: string, ancestryUrl: string): Promi
     await augmentationService.addPlatform(parent.personId, 'ancestry', parent.url!, parent.externalId, { registerIdentity: false });
   }
 
-  const existing = await augmentationService.updateAugmentation(personId, existing => {
-
-    const existingPlatform = existing.platforms.find(p => p.platform === 'ancestry');
-    if (existingPlatform) {
-      existingPlatform.url = ancestryUrl;
-      existingPlatform.externalId = parsed.ancestryPersonId;
-      existingPlatform.linkedAt = new Date().toISOString();
-      if (photoUrl) existingPlatform.photoUrl = photoUrl;
-    } else {
-      existing.platforms.push({
-        platform: 'ancestry',
-        url: ancestryUrl,
-        externalId: parsed.ancestryPersonId,
-        linkedAt: new Date().toISOString(),
-        photoUrl: photoUrl || undefined,
-      });
-    }
-
+  return augmentationService.setPlatformLink(personId, 'ancestry', {
+    url: ancestryUrl,
+    externalId: parsed.ancestryPersonId,
+    photoUrl: photoUrl || undefined,
   });
-
-  await registerExternalIdentityIfEnabled(personId, 'ancestry', parsed.ancestryPersonId, ancestryUrl);
-
-  return existing;
 }
 
 export async function linkLinkedIn(personId: string, linkedInUrl: string): Promise<PersonAugmentation> {
@@ -471,39 +422,11 @@ export async function linkLinkedIn(personId: string, linkedInUrl: string): Promi
   const linkedInData = await scrapeLinkedIn(linkedInUrl);
   logger.ok('augment', `Scraped LinkedIn for ${personId}`);
 
-  const existing = await augmentationService.updateAugmentation(personId, existing => {
-
-    const existingPlatform = existing.platforms.find(p => p.platform === 'linkedin');
-    if (existingPlatform) {
-      existingPlatform.url = linkedInUrl;
-      existingPlatform.externalId = profileId;
-      existingPlatform.linkedAt = new Date().toISOString();
-      if (linkedInData.photoUrl) existingPlatform.photoUrl = linkedInData.photoUrl;
-    } else {
-      existing.platforms.push({
-        platform: 'linkedin',
-        url: linkedInUrl,
-        externalId: profileId,
-        linkedAt: new Date().toISOString(),
-        photoUrl: linkedInData.photoUrl,
-      });
-    }
-
-    if (linkedInData.headline) {
-      const existingDesc = existing.descriptions.find(d => d.source === 'linkedin');
-      if (existingDesc) {
-        existingDesc.text = linkedInData.headline;
-      } else {
-        existing.descriptions.push({
-          text: linkedInData.headline,
-          source: 'linkedin',
-          language: 'en',
-        });
-      }
-    }
-
-  });
-  return existing;
+  return augmentationService.setPlatformLink(personId, 'linkedin', {
+    url: linkedInUrl,
+    externalId: profileId,
+    photoUrl: linkedInData.photoUrl,
+  }, linkedInData.headline);
 }
 
 export async function linkWikiTree(personId: string, wikiTreeUrl: string): Promise<PersonAugmentation> {
@@ -517,38 +440,9 @@ export async function linkWikiTree(personId: string, wikiTreeUrl: string): Promi
   const wikiTreeData = await scrapeWikiTree(wikiTreeUrl);
   logger.ok('augment', `Scraped WikiTree for ${personId}`);
 
-  const existing = await augmentationService.updateAugmentation(personId, existing => {
-
-    const existingPlatform = existing.platforms.find(p => p.platform === 'wikitree');
-    if (existingPlatform) {
-      existingPlatform.url = wikiTreeUrl;
-      existingPlatform.externalId = wikiTreeId;
-      existingPlatform.linkedAt = new Date().toISOString();
-      if (wikiTreeData.photoUrl) existingPlatform.photoUrl = wikiTreeData.photoUrl;
-    } else {
-      existing.platforms.push({
-        platform: 'wikitree',
-        url: wikiTreeUrl,
-        externalId: wikiTreeId,
-        linkedAt: new Date().toISOString(),
-        photoUrl: wikiTreeData.photoUrl,
-      });
-    }
-
-    if (wikiTreeData.description) {
-      const existingDesc = existing.descriptions.find(d => d.source === 'wikitree');
-      if (existingDesc) {
-        existingDesc.text = wikiTreeData.description;
-      } else {
-        existing.descriptions.push({
-          text: wikiTreeData.description,
-          source: 'wikitree',
-          language: 'en',
-        });
-      }
-    }
-
-  });
-  await registerExternalIdentityIfEnabled(personId, 'wikitree', wikiTreeId, wikiTreeUrl);
-  return existing;
+  return augmentationService.setPlatformLink(personId, 'wikitree', {
+    url: wikiTreeUrl,
+    externalId: wikiTreeId,
+    photoUrl: wikiTreeData.photoUrl,
+  }, wikiTreeData.description);
 }

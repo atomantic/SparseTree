@@ -62,6 +62,7 @@ export const createFamilySearchResponse = (overrides: Partial<{
   deathPlace: string;
   living: boolean;
   parents: string[];
+  spouses: string[];
   occupation: string;
   bio: string;
 }> = {}): Record<string, unknown> => {
@@ -75,6 +76,7 @@ export const createFamilySearchResponse = (overrides: Partial<{
     deathPlace = 'Test City, Test State',
     living = false,
     parents = [],
+    spouses,
     occupation,
     bio,
   } = overrides;
@@ -148,6 +150,7 @@ export const createFamilySearchResponse = (overrides: Partial<{
           deathDate,
           deathPlace,
           familiesAsChild,
+          ...(spouses && { familiesAsParent: spouses.map(id => ({ parent2: { resourceId: id } })) }),
         },
       },
     ],

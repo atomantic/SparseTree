@@ -44,6 +44,24 @@ describe('production app access boundary', () => {
     expect(forbidden.headers['access-control-allow-origin']).not.toBe('https://other.example');
   });
 
+  it('answers preflight before token auth, echoes requested headers, and varies on origin', async () => {
+    const app = makeApp({ ...externalEnv, CORS_ORIGIN: 'https://example.com' } as typeof externalEnv);
+    const allowed = await request(app).options('/api/health')
+      .set('Origin', 'https://example.com')
+      .set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Headers', 'authorization,content-type')
+      .expect(204);
+    expect(allowed.headers['access-control-allow-origin']).toBe('https://example.com');
+    expect(allowed.headers['access-control-allow-methods']).toBe('GET,HEAD,PUT,PATCH,POST,DELETE');
+    expect(allowed.headers['access-control-allow-headers']).toBe('authorization,content-type');
+    expect(allowed.headers.vary).toContain('Origin');
+    expect(allowed.headers.vary).toContain('Access-Control-Request-Headers');
+
+    const refused = await request(app).options('/api/health').set('Origin', 'https://other.example').expect(204);
+    expect(refused.headers['access-control-allow-origin']).toBeUndefined();
+    expect(refused.headers.vary).toContain('Origin');
+  });
+
   it.each([
     ['get', '/api/persons/person-id'],
     ['post', '/api/scrape-providers/familysearch/credentials'],

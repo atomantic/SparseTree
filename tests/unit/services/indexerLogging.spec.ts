@@ -80,14 +80,16 @@ it('publishes the final CLI error line as the indexer job error', async () => {
 });
 
 
-it('reports a graceful CLI stop after sending SIGINT to the Node process', async () => {
+it.each([
+  { code: 0, signalError: false },
+  { code: 1, signalError: false },
+  { code: null, signalError: false },
+  { code: 0, signalError: true },
+])('reports a stopped CLI with exit code $code and signal error $signalError', async ({ code, signalError }) => {
   const child = Object.assign(new EventEmitter(), {
-    kill: vi.fn(() => {
-      queueMicrotask(() => child.emit('close', 0));
-      return true;
-    }),
+    kill: vi.fn().mockReturnValue(true),
   });
-  vi.mocked(spawn).mockReturnValue(child as unknown as ReturnType<typeof spawn>);
+  vi.mocked(spawn).mockClear().mockReturnValue(child as unknown as ReturnType<typeof spawn>);
   vi.spyOn(browserService, 'isConnected').mockReturnValue(true);
   vi.spyOn(browserService, 'getFamilySearchToken')
     .mockResolvedValue({ token: 'synthetic-token', cookies: [] });
@@ -102,10 +104,57 @@ it('reports a graceful CLI stop after sending SIGINT to the Node process', async
   );
   await indexerService.stopIndexing();
   expect(child.kill).toHaveBeenCalledWith('SIGINT');
-  await vi.waitFor(() => {
-    expect(indexerService.getStatus()).toMatchObject({ status: 'idle' });
+  if (signalError) {
+    child.emit('error', new Error('Synthetic signal failure'));
+    await Promise.resolve();
+  }
+  expect(indexerService.getStatus()).toMatchObject({
+    jobId: status.jobId, status: 'stopping', rootId: 'TEST-001',
   });
+  await expect(indexerService.startIndexing({ rootId: 'TEST-002' }))
+    .rejects.toThrow('Indexer is already running');
+  expect(spawn).toHaveBeenCalledTimes(1);
+
+  child.emit('exit', code);
+  expect(indexerService.getStatus()).toMatchObject({ status: 'stopping' });
+  child.emit('close', code);
+
+  expect(indexerService.getStatus()).toMatchObject({ jobId: null, status: 'idle' });
   expect(broadcast).toHaveBeenCalledWith('stopped', expect.objectContaining({
+    data: expect.objectContaining({ jobId: status.jobId }),
+  }));
+  expect(broadcast.mock.calls.map(([event]) => event)).toEqual(['started', 'stopped']);
+  await expect(indexerService.stopIndexing()).rejects.toThrow('No indexing job is running');
+  expect(child.kill).toHaveBeenCalledTimes(1);
+});
+
+it.each(['resolves', 'rejects'])('honors Stop while the browser connection %s', async outcome => {
+  vi.mocked(spawn).mockClear();
+  const connection = Promise.withResolvers<Awaited<ReturnType<typeof browserService.connect>>>();
+  vi.spyOn(browserService, 'isConnected').mockReturnValue(false);
+  vi.spyOn(browserService, 'connect').mockReturnValue(connection.promise);
+  const getToken = vi.spyOn(browserService, 'getFamilySearchToken');
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  const broadcast = vi.spyOn(sseManager, 'broadcast').mockImplementation(() => {});
+
+  const status = await indexerService.startIndexing({ rootId: 'TEST-001' });
+  await indexerService.stopIndexing();
+  expect(indexerService.getStatus()).toMatchObject({ status: 'stopping' });
+  await expect(indexerService.startIndexing({ rootId: 'TEST-002' }))
+    .rejects.toThrow('Indexer is already running');
+
+  if (outcome === 'resolves') {
+    connection.resolve({} as Awaited<ReturnType<typeof browserService.connect>>);
+  } else {
+    connection.reject(new Error('Synthetic connection failure'));
+  }
+
+  await vi.waitFor(() => {
+    expect(indexerService.getStatus()).toMatchObject({ jobId: null, status: 'idle' });
+  });
+  expect(getToken).not.toHaveBeenCalled();
+  expect(spawn).not.toHaveBeenCalled();
+  expect(broadcast).toHaveBeenLastCalledWith('stopped', expect.objectContaining({
     data: expect.objectContaining({ jobId: status.jobId }),
   }));
 });
@@ -116,7 +165,7 @@ it('honors Stop while waiting for the browser token', async () => {
   const token = Promise.withResolvers<Awaited<ReturnType<typeof browserService.getFamilySearchToken>>>();
   vi.spyOn(browserService, 'getFamilySearchToken').mockReturnValue(token.promise);
   vi.spyOn(console, 'log').mockImplementation(() => {});
-  vi.spyOn(sseManager, 'broadcast').mockImplementation(() => {});
+  const broadcast = vi.spyOn(sseManager, 'broadcast').mockImplementation(() => {});
 
   await indexerService.startIndexing({ rootId: 'TEST-001' });
   await indexerService.stopIndexing();
@@ -126,4 +175,5 @@ it('honors Stop while waiting for the browser token', async () => {
     expect(indexerService.getStatus()).toMatchObject({ status: 'idle' });
   });
   expect(spawn).not.toHaveBeenCalled();
+  expect(broadcast.mock.calls.map(([event]) => event)).toEqual(['started', 'stopped']);
 });

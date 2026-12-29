@@ -307,6 +307,8 @@ export interface ProviderPersonMapping {
   lastSynced?: string;
 }
 
+export type EditablePlatform = 'ancestry' | 'wikitree' | 'wikipedia' | 'linkedin';
+
 export interface PlatformReference {
   platform: PlatformType;
   url: string;

@@ -7,8 +7,7 @@
  */
 
 import fs from 'fs';
-import yargs from 'yargs';
-import { hideBin } from 'yargs/helpers';
+import { parseCliArgs } from './utils/args.js';
 
 import { config } from '../server/src/lib/config.js';
 import { logPerson } from './utils/logPerson.js';
@@ -22,7 +21,9 @@ interface SortedPerson extends Person {
   year: number;
 }
 
-const argv = yargs(hideBin(process.argv)).argv as {
+const argv = parseCliArgs(process.argv.slice(2), {
+  bio: { type: 'boolean' },
+}, 'Usage: npx tsx scripts/print.ts DB_ID [--bio]') as {
   _: (string | number)[];
   bio?: boolean;
 };

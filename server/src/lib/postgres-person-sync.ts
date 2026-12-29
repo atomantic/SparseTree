@@ -2,7 +2,7 @@
 
 import { createHash } from 'node:crypto';
 import type { QueryResultRow } from 'pg';
-import { ulid } from 'ulid';
+import { ulid } from '../utils/ulid.js';
 import { parseYear } from '../utils/parseYear.js';
 import type {
   CanonicalIds,

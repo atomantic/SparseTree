@@ -2,8 +2,9 @@ import { getProviderDisplay, PROVIDER_DISPLAY } from '../../constants/providers'
 import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { ExternalLink, Download, Upload, Camera, Link2, Loader2, Check, AlertCircle, User, ArrowRight, ChevronDown, Zap } from 'lucide-react';
 import toast from 'react-hot-toast';
-import type { PersonAugmentation, MultiPlatformComparison, BuiltInProvider, ComparisonStatus, PlatformType } from '@fsf/shared';
+import type { PersonAugmentation, MultiPlatformComparison, BuiltInProvider, ComparisonStatus, PlatformType, EditablePlatform } from '@fsf/shared';
 import { api } from '../../services/api';
+import { RemovePlatformLinkDialog } from './RemovePlatformLinkDialog';
 
 interface ProviderDataTableProps {
   dbId: string;
@@ -35,7 +36,8 @@ interface ProviderDataTableProps {
   onFetchPhoto: (platform: string) => Promise<void>;
   onShowUploadDialog: () => void;
   onShowAncestryUploadDialog: () => void;
-  onShowLinkInput: (platform: 'wikipedia' | 'ancestry' | 'wikitree' | 'linkedin') => void;
+  onShowLinkInput: (platform: EditablePlatform) => void;
+  onAugmentationChanged: (data: PersonAugmentation) => void;
   onPhotoChanged?: () => void;  // Called when primary photo changes to refresh parent state
   onFieldChanged?: () => void;  // Called when a field value is applied to refresh parent state
   onProcessAncestryHints?: () => Promise<void>;  // Called to process free hints on Ancestry
@@ -161,7 +163,7 @@ interface MobileProviderCardsProps {
   onFetchPhoto: (platform: string) => Promise<void>;
   onShowUploadDialog: () => void;
   onShowAncestryUploadDialog: () => void;
-  onShowLinkInput: (platform: 'wikipedia' | 'ancestry' | 'wikitree' | 'linkedin') => void;
+  renderLinkActions: (platform: EditablePlatform, isLinked: boolean) => ReactNode;
   handleRefreshProvider: (provider: BuiltInProvider) => Promise<void>;
   handleUseValue: (fieldName: string, provider: BuiltInProvider, value: string | null) => Promise<void>;
   handleUsePhoto: (provider: BuiltInProvider) => Promise<void>;
@@ -180,7 +182,7 @@ function ProviderCard({
   isPrimary = false,
   onDownload,
   onUpload,
-  onLink,
+  linkActions,
   onFetchPhotoAction,
   onUsePhotoAction,
   downloading,
@@ -200,7 +202,7 @@ function ProviderCard({
   isPrimary?: boolean;
   onDownload?: () => void;
   onUpload?: () => void;
-  onLink?: () => void;
+  linkActions?: ReactNode;
   onFetchPhotoAction?: () => void;
   onUsePhotoAction?: () => void;
   downloading?: boolean;
@@ -286,18 +288,8 @@ function ProviderCard({
             <Upload size={14} />
           </button>
         )}
-        {!isLinked && onLink && (
-          <button
-            type="button"
-            onClick={onLink}
-            className={`p-1.5 rounded ${providerInfo.bg} ${providerInfo.text} hover:opacity-80`}
-            aria-label={`Link ${providerInfo.name}`}
-            title={`Link ${providerInfo.name}`}
-          >
-            <Link2 size={14} />
-          </button>
-        )}
       </div>
+      {linkActions && <div className="px-3 pb-1.5">{linkActions}</div>}
 
       {/* Expanded content */}
       {isExpanded && (
@@ -399,7 +391,7 @@ function MobileProviderCards({
   onFetchPhoto,
   onShowUploadDialog,
   onShowAncestryUploadDialog,
-  onShowLinkInput,
+  renderLinkActions,
   handleRefreshProvider,
   handleUseValue,
   handleUsePhoto,
@@ -513,7 +505,7 @@ function MobileProviderCards({
         differenceCount={getDifferenceCount('ancestry')}
         onDownload={ancestryPlatform ? () => handleRefreshProvider('ancestry') : undefined}
         onUpload={ancestryPlatform ? onShowAncestryUploadDialog : undefined}
-        onLink={!ancestryPlatform ? () => onShowLinkInput('ancestry') : undefined}
+        linkActions={renderLinkActions('ancestry', !!ancestryPlatform)}
         downloading={refreshingProvider === 'ancestry'}
         fetchingPhoto={fetchingPhotoFrom === 'ancestry'}
         showPhotoUseButton={!!ancestryPlatform && !hasAncestryPhoto}
@@ -532,7 +524,7 @@ function MobileProviderCards({
         isLinked={!!wikiTreePlatform}
         differenceCount={getDifferenceCount('wikitree')}
         onDownload={wikiTreePlatform ? () => handleRefreshProvider('wikitree') : undefined}
-        onLink={!wikiTreePlatform ? () => onShowLinkInput('wikitree') : undefined}
+        linkActions={renderLinkActions('wikitree', !!wikiTreePlatform)}
         downloading={refreshingProvider === 'wikitree'}
         fetchingPhoto={fetchingPhotoFrom === 'wikitree'}
         showPhotoUseButton={!!wikiTreePlatform && !hasWikiTreePhoto}
@@ -550,7 +542,7 @@ function MobileProviderCards({
         url={wikiPlatform?.url}
         isLinked={!!wikiPlatform}
         differenceCount={0}
-        onLink={!wikiPlatform ? () => onShowLinkInput('wikipedia') : undefined}
+        linkActions={renderLinkActions('wikipedia', !!wikiPlatform)}
         fetchingPhoto={fetchingPhotoFrom === 'wikipedia'}
         showPhotoUseButton={!!wikiPlatform && !hasWikiPhoto}
         onFetchPhotoAction={() => onFetchPhoto('wikipedia')}
@@ -565,7 +557,7 @@ function MobileProviderCards({
         url={linkedInPlatform?.url}
         isLinked={!!linkedInPlatform}
         differenceCount={0}
-        onLink={!linkedInPlatform ? () => onShowLinkInput('linkedin') : undefined}
+        linkActions={renderLinkActions('linkedin', !!linkedInPlatform)}
         fetchingPhoto={fetchingPhotoFrom === 'linkedin'}
         showPhotoUseButton={!!linkedInPlatform && !hasLinkedInPhoto}
         onFetchPhotoAction={() => onFetchPhoto('linkedin')}
@@ -593,6 +585,7 @@ export function ProviderDataTable({
   onShowUploadDialog,
   onShowAncestryUploadDialog,
   onShowLinkInput,
+  onAugmentationChanged,
   onPhotoChanged,
   onFieldChanged,
   onProcessAncestryHints,
@@ -605,13 +598,53 @@ export function ProviderDataTable({
   const [refreshingProvider, setRefreshingProvider] = useState<string | null>(null);
   const [applyingField, setApplyingField] = useState<string | null>(null); // Track which field is being applied
   const prevSyncLoading = useRef(syncLoading);
+  const [removingPlatform, setRemovingPlatform] = useState<EditablePlatform | null>(null);
+  const linkButtonRef = useRef<HTMLButtonElement | null>(null);
+  // Get platform info from augmentation
+  const wikiPlatform = augmentation?.platforms?.find(p => p.platform === 'wikipedia');
+  const ancestryPlatform = augmentation?.platforms?.find(p => p.platform === 'ancestry');
+  const wikiTreePlatform = augmentation?.platforms?.find(p => p.platform === 'wikitree');
+  const linkedInPlatform = augmentation?.platforms?.find(p => p.platform === 'linkedin');
 
-  // Load comparison data
+  const renderLinkActions = (platform: EditablePlatform, isLinked: boolean) => {
+    const provider = getProviderDisplay(platform);
+    const buttonClass = `inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs whitespace-nowrap ${provider.bg} ${provider.text} hover:opacity-80`;
+    return (
+      <div className="flex flex-wrap items-center gap-1">
+        <button
+          type="button"
+          onClick={() => onShowLinkInput(platform)}
+          className={buttonClass}
+          aria-label={isLinked ? `Change link for ${provider.name}` : `Link ${provider.name}`}
+        >
+          <Link2 size={10} /> {isLinked ? 'Change link' : 'Link'}
+        </button>
+        {isLinked && (
+          <button
+            type="button"
+            onClick={event => {
+              linkButtonRef.current = event.currentTarget.parentElement?.querySelector('button') ?? null;
+              setRemovingPlatform(platform);
+            }}
+            className={buttonClass}
+            aria-label={`Remove link for ${provider.name}`}
+          >
+            Remove link
+          </button>
+        )}
+      </div>
+    );
+  };
+
+  // Reload after either genealogy provider link changes.
   useEffect(() => {
+    let current = true;
+    setComparison(null);
     api.getMultiPlatformComparison(dbId, personId)
-      .then(setComparison)
+      .then(data => { if (current) setComparison(data); })
       .catch(() => null);
-  }, [dbId, personId]);
+    return () => { current = false; };
+  }, [dbId, personId, ancestryPlatform?.url, wikiTreePlatform?.url]);
 
   // Reload comparison after FamilySearch download completes
   useEffect(() => {
@@ -703,11 +736,6 @@ export function ProviderDataTable({
     setApplyingField(null);
   };
 
-  // Get platform info from augmentation
-  const wikiPlatform = augmentation?.platforms?.find(p => p.platform === 'wikipedia');
-  const ancestryPlatform = augmentation?.platforms?.find(p => p.platform === 'ancestry');
-  const wikiTreePlatform = augmentation?.platforms?.find(p => p.platform === 'wikitree');
-  const linkedInPlatform = augmentation?.platforms?.find(p => p.platform === 'linkedin');
 
   // Build FamilySearch URL
   const fsId = externalId || personId;
@@ -822,7 +850,7 @@ export function ProviderDataTable({
         onFetchPhoto={onFetchPhoto}
         onShowUploadDialog={onShowUploadDialog}
         onShowAncestryUploadDialog={onShowAncestryUploadDialog}
-        onShowLinkInput={onShowLinkInput}
+        renderLinkActions={renderLinkActions}
         handleRefreshProvider={handleRefreshProvider}
         handleUseValue={handleUseValue}
         handleUsePhoto={handleUsePhoto}
@@ -991,7 +1019,8 @@ export function ProviderDataTable({
               </td>
               <td className="px-2 py-1.5">
                 <div className="flex items-center justify-end gap-1">
-                  {ancestryPlatform ? (
+                  {renderLinkActions('ancestry', !!ancestryPlatform)}
+                  {ancestryPlatform && (
                     <>
                       <button
                         onClick={() => handleRefreshProvider('ancestry')}
@@ -1020,14 +1049,6 @@ export function ProviderDataTable({
                         </button>
                       )}
                     </>
-                  ) : (
-                    <button
-                      onClick={() => onShowLinkInput('ancestry')}
-                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs ${PROVIDER_DISPLAY.ancestry.bg} ${PROVIDER_DISPLAY.ancestry.text} hover:opacity-80`}
-                      title="Link Ancestry profile"
-                    >
-                      <Link2 size={10} /> Link
-                    </button>
                   )}
                 </div>
               </td>
@@ -1079,7 +1100,8 @@ export function ProviderDataTable({
               </td>
               <td className="px-2 py-1.5">
                 <div className="flex items-center justify-end gap-1">
-                  {wikiTreePlatform ? (
+                  {renderLinkActions('wikitree', !!wikiTreePlatform)}
+                  {wikiTreePlatform && (
                     <>
                       <button
                         onClick={() => handleRefreshProvider('wikitree')}
@@ -1090,14 +1112,6 @@ export function ProviderDataTable({
                         {refreshingProvider === 'wikitree' ? <Loader2 size={10} className="animate-spin" /> : <Download size={10} />}
                       </button>
                     </>
-                  ) : (
-                    <button
-                      onClick={() => onShowLinkInput('wikitree')}
-                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs ${PROVIDER_DISPLAY.wikitree.bg} ${PROVIDER_DISPLAY.wikitree.text} hover:opacity-80`}
-                      title="Link WikiTree profile"
-                    >
-                      <Link2 size={10} /> Link
-                    </button>
                   )}
                 </div>
               </td>
@@ -1148,15 +1162,7 @@ export function ProviderDataTable({
               </td>
               <td className="px-2 py-1.5">
                 <div className="flex items-center justify-end gap-1">
-                  {!wikiPlatform && (
-                    <button
-                      onClick={() => onShowLinkInput('wikipedia')}
-                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs ${PROVIDER_DISPLAY.wikipedia.bg} ${PROVIDER_DISPLAY.wikipedia.text} hover:opacity-80`}
-                      title="Link Wikipedia article"
-                    >
-                      <Link2 size={10} /> Link
-                    </button>
-                  )}
+                  {renderLinkActions('wikipedia', !!wikiPlatform)}
                 </div>
               </td>
             </tr>
@@ -1206,21 +1212,27 @@ export function ProviderDataTable({
               </td>
               <td className="px-2 py-1.5">
                 <div className="flex items-center justify-end gap-1">
-                  {!linkedInPlatform && (
-                    <button
-                      onClick={() => onShowLinkInput('linkedin')}
-                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs ${PROVIDER_DISPLAY.linkedin.bg} ${PROVIDER_DISPLAY.linkedin.text} hover:opacity-80`}
-                      title="Link LinkedIn profile"
-                    >
-                      <Link2 size={10} /> Link
-                    </button>
-                  )}
+                  {renderLinkActions('linkedin', !!linkedInPlatform)}
                 </div>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
+
+      {removingPlatform && (
+        <RemovePlatformLinkDialog
+          personId={personId}
+          platform={removingPlatform}
+          onClose={() => setRemovingPlatform(null)}
+          onRemoved={data => {
+            onAugmentationChanged(data);
+            setRemovingPlatform(null);
+            const link = linkButtonRef.current;
+            window.requestAnimationFrame(() => link?.focus());
+          }}
+        />
+      )}
 
       {/* Summary footer */}
       {comparison && (

@@ -89,6 +89,8 @@ const createPostgresAdapter = (db: SqliteTestDatabase) => {
   const queryAll = async <T>(sql: string, params?: Record<string, unknown>): Promise<T[]> =>
     db.prepare(normalize(sql)).all(params ?? {}) as T[];
   const run = async (sql: string, params?: Record<string, unknown>): Promise<QueryResult> => {
+    // The in-memory test database has one connection and needs no PostgreSQL advisory lock.
+    if (sql.startsWith('SELECT pg_advisory_xact_lock(')) return { rowCount: 1, rows: [] };
     const result = db.prepare(normalize(sql)).run(params ?? {});
     return { rowCount: result.changes, rows: [] };
   };

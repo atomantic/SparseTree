@@ -65,6 +65,20 @@ describe('AI provider and run API', () => {
     name: 'Test API', type: 'api', endpoint, apiKey: KEY, defaultModel: 'mock-model',
   });
 
+  it('keeps provider and run request validation', async () => {
+    const invalidProvider = await request(app).post('/api/providers').send({
+      ...input(), endpoint: 'https://user:password@example.com/v1',
+    }).expect(400);
+    expect(invalidProvider.body.error).toBe('Enter an HTTP or HTTPS API base URL.');
+    const created = await request(app).post('/api/providers').send({ ...input(), name: '  Trimmed  ', ignored: true }).expect(201);
+    expect(created.body.name).toBe('Trimmed');
+    expect(created.body.ignored).toBeUndefined();
+
+    await request(app).post('/api/runs').send({ providerId: '', prompt: 'hello' }).expect(400);
+    await request(app).post('/api/runs').send({ providerId: created.body.id, prompt: '', timeout: 100 }).expect(400);
+    await request(app).post('/api/runs').send({ providerId: created.body.id, prompt: 'hello', timeout: 0 }).expect(400);
+  });
+
   it('keeps the key on edits and only reports whether it is saved', async () => {
     const created = await request(app).post('/api/providers').send(input()).expect(201);
     const id = created.body.id as string;
