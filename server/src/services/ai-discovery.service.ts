@@ -73,7 +73,21 @@ async function executeAiPrompt(prompt: string, timeoutMs = 300000, signal?: Abor
     source: 'ai-discovery'
   });
 
-  throwIfCancelled(signal);
+  let discardRunPromise: Promise<void> | undefined;
+  const discardRun = async (): Promise<void> => {
+    if (process.env.ENABLE_AI_DEBUG === '1') return;
+    discardRunPromise ??= runner.deleteRun(runId)
+      .then(() => undefined)
+      .catch((err: Error) => {
+        logger.warn('ai-discovery', `Failed to delete provider run ${runId}: ${err.message}`);
+      });
+    await discardRunPromise;
+  };
+
+  if (signal?.aborted) {
+    await discardRun();
+    throw new DiscoveryCancelledError();
+  }
 
   return new Promise((resolve, reject) => {
     let output = '';
@@ -94,7 +108,8 @@ async function executeAiPrompt(prompt: string, timeoutMs = 300000, signal?: Abor
       output += typeof data === 'string' ? data : data.text ?? '';
     };
 
-    const onComplete = (metadata: { success: boolean; error?: string; errorDetails?: string; duration?: number }) => {
+    const onComplete = async (metadata: { success: boolean; error?: string; errorDetails?: string; duration?: number }) => {
+      await discardRun();
       const elapsed = Date.now() - startTime;
       if (metadata.success) {
         logger.done('ai-discovery', `${activeProvider.name} completed in ${elapsed}ms, response: ${output.length} chars`);
@@ -136,7 +151,10 @@ async function executeAiPrompt(prompt: string, timeoutMs = 300000, signal?: Abor
     const execution = provider.type === 'cli'
       ? runner.executeCliRun(runId, provider, prompt, process.cwd(), onData, onComplete, timeout || timeoutMs)
       : runner.executeApiRun(runId, provider, provider.defaultModel, prompt, process.cwd(), null, onData, onComplete);
-    void execution.catch((err: Error) => settle(() => reject(err)));
+    void execution.catch(async (err: Error) => {
+      await discardRun();
+      settle(() => reject(err));
+    });
   });
 }
 

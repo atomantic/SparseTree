@@ -6,7 +6,7 @@ import type { Database, Person } from '@fsf/shared';
 const mocks = vi.hoisted(() => ({
   queryOne: vi.fn(), queryAll: vi.fn(), run: vi.fn(), transaction: vi.fn(), transactionRun: vi.fn(), transactionQueryOne: vi.fn(),
   resolveDbId: vi.fn(), isPostgresEnabled: vi.fn(), getDatabase: vi.fn(),
-  getFavoritesInDatabase: vi.fn(), getActiveProvider: vi.fn(), createRun: vi.fn(), executeApiRun: vi.fn(),
+  getFavoritesInDatabase: vi.fn(), getActiveProvider: vi.fn(), createRun: vi.fn(), executeApiRun: vi.fn(), deleteRun: vi.fn(),
 }));
 
 vi.mock('../../../server/src/db/postgres.service.js', () => ({ postgresService: {
@@ -23,7 +23,7 @@ vi.mock('../../../server/src/services/id-mapping.service.js', () => ({ idMapping
 } }));
 vi.mock('../../../server/src/services/ai-toolkit.service.js', () => ({ getAIToolkit: () => ({ services: {
   providers: { getActiveProvider: mocks.getActiveProvider },
-  runner: { createRun: mocks.createRun, executeApiRun: mocks.executeApiRun },
+  runner: { createRun: mocks.createRun, executeApiRun: mocks.executeApiRun, deleteRun: mocks.deleteRun },
 } }) }));
 vi.mock('../../../server/src/lib/logger.js', () => ({ logger: {
   start: vi.fn(), done: vi.fn(), error: vi.fn(), warn: vi.fn(), data: vi.fn(),
@@ -38,7 +38,7 @@ function mockSuccessfulProviderRun() {
   mocks.createRun.mockResolvedValue({ runId: 'provider-run', provider: { type: 'api', defaultModel: 'test-model' } });
   mocks.executeApiRun.mockImplementation(async (_id, _provider, _model, _prompt, _cwd, _screenshots, onData, onComplete) => {
     onData('[]');
-    onComplete({ success: true });
+    await onComplete({ success: true });
   });
 }
 
@@ -63,6 +63,7 @@ describe('PostgreSQL discovery persistence', () => {
     );
     mocks.getFavoritesInDatabase.mockResolvedValue([]);
     mocks.getDatabase.mockResolvedValue({});
+    mocks.deleteRun.mockResolvedValue(true);
   });
 
   it('upserts canonical identifiers and JSONB tags for concurrent dismissals', async () => {

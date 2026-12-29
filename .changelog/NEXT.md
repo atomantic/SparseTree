@@ -34,6 +34,8 @@
 
 ## Privacy
 
+- **[issue-317] Remove AI discovery transcripts after runs finish** — Successful, failed, cancelled, and timed-out AI discovery runs now remove their saved transcripts unless AI debug mode is enabled. Existing transcripts in `data/ai/runs/` can be deleted by hand.
+
 - **[issue-316] Personal data stays out of server logs** — Server logs now omit provider sign-in queries, saved usernames, and family details from provider and search diagnostics. Indexer output remains available in the app. Run `pm2 flush sparsetree-server` to clear existing server logs.
 
 ## Development setup
@@ -83,6 +85,8 @@
 
 ## Added
 
+- **[issue-372] Show saved verification decisions and notes** — The Verification Queue lists decisions by outcome, including their notes and dates. Review again clears a decision so the subject can return to the queue.
+
 - Guided verification queue for recording person and parent-link decisions in PostgreSQL, with progress by generation and automatic resume.
 
 - Cause of Death: capture, search, and "unusual death" classification for ancestors. New `/deaths` page lists everyone with a recorded cause; inline editor on the person page edits cause + circumstance (writes through `local_override` so edits survive provider resyncs); manual "Mark unusual" toggle plus auto-classification against a seeded keyword list (drowned, slain, devoured, struck by lightning, etc., editable via `/api/deaths/keywords`). Sparse Tree page gains a `?source=unusual-deaths` toggle that renders a tree seeded from unusual-death ancestors instead of favorites — your "unusual cause of death tree."
@@ -126,6 +130,10 @@
 - Unlinked provider issue detail shows linked providers with checkmarks and missing provider as addition
 
 ## Fixed
+
+- Preserve typed aliases and occupations when saving fails; report failed add and remove requests.
+
+- **[issue-346] Include provider-added parents in the tree** — Parents added from provider data or by linking an Ancestry profile show up in searches, person lists, and exports. A migration restores eligible parents added before the fix.
 
 - **[issue-374] Keep Tree Auditor gender fixes through re-indexing** — A rebuild preserves a gender correction while provider data still reports an unknown value. A later concrete provider value can replace it.
 

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import type { PersonWithId, VerificationDecision, VerificationGeneration, VerificationItem } from '@fsf/shared';
+import type {
+  PersonWithId, VerificationDecision, VerificationGeneration, VerificationItem, VerificationSavedDecision,
+} from '@fsf/shared';
 import { verificationApi } from '../../services/verification-api';
 
 const actions = [
@@ -9,6 +11,11 @@ const actions = [
   { label: 'Needs research', value: 'needs_research', key: '3' },
   { label: 'Skip', value: 'skip', key: '4' },
 ] as const;
+const decisionLabels: Record<VerificationDecision, string> = {
+  needs_research: 'Needs research',
+  rejected: 'Rejected',
+  confirmed: 'Confirmed',
+};
 const button = 'min-h-[44px] min-w-[44px] rounded-lg border border-app-border px-4 py-2 font-medium disabled:opacity-50';
 const secondaryButton = `${button} hover:bg-app-hover`;
 const personPath = (dbId: string, personId: string) =>
@@ -56,6 +63,12 @@ function VerificationQueue({ dbId }: { dbId: string }) {
   const [saveError, setSaveError] = useState('');
   const [progressOpen, setProgressOpen] = useState(false);
   const [notice, setNotice] = useState('');
+  const [filter, setFilter] = useState<VerificationDecision>('needs_research');
+  const [decisions, setDecisions] = useState<VerificationSavedDecision[] | null>(null);
+  const [decisionsAttempt, setDecisionsAttempt] = useState(0);
+  const [decisionsError, setDecisionsError] = useState('');
+  const [clearError, setClearError] = useState('');
+  const [clearingId, setClearingId] = useState<string | null>(null);
   const submitting = useRef(false);
   const subjectHeading = useRef<HTMLHeadingElement>(null);
   const item = queue.status === 'ready' ? queue.item : null;
@@ -71,6 +84,21 @@ function VerificationQueue({ dbId }: { dbId: string }) {
       .catch(error => { if (!signal.aborted) setQueue({ status: 'error', message: error.message }); });
     return () => controller.abort();
   }, [dbId, after, attempt, progressOpen]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    verificationApi.listDecisions(dbId, filter, signal)
+      .then(rows => {
+        if (signal.aborted) return;
+        setDecisions(rows);
+        setDecisionsError('');
+      })
+      .catch(error => {
+        if (!signal.aborted) setDecisionsError(error.message);
+      });
+    return () => controller.abort();
+  }, [dbId, filter, decisionsAttempt]);
 
   useEffect(() => {
     if (cursor) {
@@ -93,7 +121,10 @@ function VerificationQueue({ dbId }: { dbId: string }) {
     setSaving(true);
     try {
       if (decision === 'skip') setAfter(item.cursor);
-      else await verificationApi.decide(dbId, { ...item.subject, decision, note: note.trim() || undefined });
+      else {
+        await verificationApi.decide(dbId, { ...item.subject, decision, note: note.trim() || undefined });
+        setDecisionsAttempt(count => count + 1);
+      }
       setNote('');
       setQueue({ status: 'loading' });
       setAttempt(count => count + 1);
@@ -111,6 +142,27 @@ function VerificationQueue({ dbId }: { dbId: string }) {
       setSaving(false);
     }
   }, [dbId, item, note]);
+
+  const reviewAgain = async ({ decisionId, subject }: VerificationSavedDecision) => {
+    if (submitting.current) return;
+    submitting.current = true;
+    setClearingId(decisionId);
+    setClearError('');
+    setNotice('');
+    try {
+      await verificationApi.clear(dbId, subject);
+      setDecisions(rows => rows?.filter(row => row.decisionId !== decisionId) ?? null);
+      setDecisionsAttempt(count => count + 1);
+      setNotice('Decision cleared.');
+      setAfter(undefined);
+      setAttempt(count => count + 1);
+    } catch (error) {
+      setClearError(error instanceof Error ? error.message : 'Could not clear the decision.');
+    } finally {
+      submitting.current = false;
+      setClearingId(null);
+    }
+  };
 
   const onDecisionKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented || event.nativeEvent.isComposing || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
@@ -198,7 +250,7 @@ function VerificationQueue({ dbId }: { dbId: string }) {
               className="block min-h-[88px] w-full rounded-lg border border-app-border bg-app-card p-3"
               value={note}
               maxLength={4000}
-              disabled={saving}
+              disabled={saving || clearingId !== null}
               onChange={event => setNote(event.target.value)}
             />
           </label>
@@ -208,7 +260,7 @@ function VerificationQueue({ dbId }: { dbId: string }) {
               <button
                 key={action.value}
                 className={action.value === 'confirmed' ? `${button} bg-app-accent text-white hover:bg-app-accent-hover` : secondaryButton}
-                disabled={saving}
+                disabled={saving || clearingId !== null}
                 aria-keyshortcuts={action.key}
                 onClick={() => void act(action.value)}
               >
@@ -219,6 +271,71 @@ function VerificationQueue({ dbId }: { dbId: string }) {
           <p className="text-sm text-app-text-muted">With a decision button focused, use keys 1–4. Skipped subjects return when you reopen the queue.</p>
         </article>
       )}
+      <section className="space-y-3 rounded-lg border border-app-border p-4" aria-labelledby="decided-heading">
+        <h2 id="decided-heading" className="text-xl font-semibold">Decided</h2>
+        <label className="flex flex-wrap items-center gap-2">
+          <span className="font-medium">Decision</span>
+          <select
+            className="min-h-[44px] rounded-lg border border-app-border bg-app-card px-3"
+            value={filter}
+            onChange={event => {
+              const choice = event.target.value as VerificationDecision;
+              setFilter(choice);
+              setDecisions(null);
+              setDecisionsError('');
+              setClearError('');
+            }}
+          >
+            {Object.entries(decisionLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        {clearError && <p role="alert">{clearError}</p>}
+        {decisionsError && (
+          <div className="space-y-2">
+            <p role="alert">{decisionsError}</p>
+            <button className={secondaryButton} onClick={() => {
+              setDecisionsError('');
+              setDecisionsAttempt(count => count + 1);
+            }}>Retry saved decisions</button>
+          </div>
+        )}
+        {!decisionsError && decisions === null && <p role="status">Loading saved decisions…</p>}
+        {!decisionsError && decisions?.length === 0 && <p>No saved decisions for this filter.</p>}
+        {!!decisions?.length && (
+          <ul className="divide-y divide-app-border">
+            {decisions.map(row => (
+              <li key={row.decisionId} className="flex flex-wrap items-start justify-between gap-3 py-3">
+                <div className="min-w-0 flex-1 space-y-1 break-words">
+                  <div className="flex flex-wrap items-center gap-x-2">
+                    <Link className="inline-flex min-h-[44px] items-center underline" to={personPath(dbId, row.subject.personId)}>
+                      {row.personName}
+                    </Link>
+                    {row.subject.subjectType === 'parent_edge' && (
+                      <Link className="inline-flex min-h-[44px] items-center gap-1" to={personPath(dbId, row.subject.parentId)}>
+                        <span className="text-sm text-app-text-muted">Parent</span>
+                        <span className="underline">{row.parentName}</span>
+                      </Link>
+                    )}
+                  </div>
+                  {row.note && <p className="whitespace-pre-wrap">{row.note}</p>}
+                  <time dateTime={row.decidedAt} className="block text-sm text-app-text-muted">
+                    {new Date(row.decidedAt).toLocaleDateString()}
+                  </time>
+                </div>
+                <button
+                  className={secondaryButton}
+                  aria-label={clearingId === row.decisionId ? 'Clearing decision' :
+                    `Review again for ${row.personName}${row.parentName ? ` and parent ${row.parentName}` : ''}`}
+                  disabled={saving || clearingId !== null}
+                  onClick={() => void reviewAgain(row)}
+                >
+                  {clearingId === row.decisionId ? 'Clearing…' : 'Review again'}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }

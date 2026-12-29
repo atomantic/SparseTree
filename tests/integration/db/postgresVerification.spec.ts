@@ -135,6 +135,46 @@ describePostgres('PostgreSQL guided verification', () => {
     expect(await store.queryAll('SELECT * FROM review_decision')).toEqual([]);
   });
 
+  it('lists scoped decisions and notes newest first, including a link removed from the tree', async () => {
+    await seedTree();
+    const endpoint = '/api/verify/db/decisions';
+    await api.put(endpoint).send({ ...person('root'), decision: 'needs_research', note: 'Find baptism' }).expect(200);
+    await api.put(endpoint).send({ ...edge('root', 'father'), decision: 'rejected', note: 'Conflicting records' }).expect(200);
+    await api.put(endpoint).send({ ...edge('root', 'mother'), decision: 'rejected' }).expect(200);
+    await api.put('/api/verify/other/decisions').send({ ...person('outsider'), decision: 'rejected' }).expect(200);
+    await store.run(`
+      UPDATE review_decision SET decided_at = '2026-01-01T12:00:00Z' WHERE parent_id = 'father';
+      UPDATE review_decision SET decided_at = '2026-01-02T12:00:00Z' WHERE parent_id = 'mother';
+      DELETE FROM parent_edge WHERE child_id = 'root' AND parent_id = 'father';
+      DELETE FROM database_membership WHERE db_id = 'db' AND person_id = 'father';
+    `);
+
+    await api.get(endpoint).expect(400);
+    await api.get(endpoint).query({ decision: 'invalid' }).expect(400);
+    const rejected = await api.get('/api/verify/root/decisions').query({ decision: 'rejected' }).expect(200);
+    expect(rejected.body.data).toMatchObject([
+      {
+        decisionId: expect.any(String), subject: edge('root', 'mother'), personName: 'Root', parentName: 'Mother',
+        decision: 'rejected', note: null, decidedAt: '2026-01-02T12:00:00.000Z',
+      },
+      {
+        decisionId: expect.any(String), subject: edge('root', 'father'), personName: 'Root', parentName: 'Father',
+        decision: 'rejected', note: 'Conflicting records', decidedAt: '2026-01-01T12:00:00.000Z',
+      },
+    ]);
+    const research = await api.get(endpoint).query({ decision: 'needs_research' }).expect(200);
+    expect(research.body.data).toMatchObject([
+      { subject: person('root'), personName: 'Root', parentName: null, decision: 'needs_research', note: 'Find baptism' },
+    ]);
+    expect((await next()).subject).toEqual(person('mother'));
+    await api.delete(endpoint).send(rejected.body.data[0].subject).expect(200);
+    expect((await next()).subject).toEqual(edge('root', 'mother'));
+    await api.delete(endpoint).send(research.body.data[0].subject).expect(200);
+    expect((await next()).subject).toEqual(person('root'));
+    const cleared = await api.get(endpoint).query({ decision: 'needs_research' }).expect(200);
+    expect(cleared.body.data).toEqual([]);
+  });
+
   it('keeps a decision when the rebuild CLI removes and restores a parent edge', async () => {
     const dataDir = await mkdtemp(join(tmpdir(), 'sparsetree-verification-'));
     const personDir = join(dataDir, 'data', 'person');

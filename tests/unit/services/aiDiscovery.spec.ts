@@ -7,11 +7,12 @@ const runner = {
   executeApiRun: vi.fn(),
   executeCliRun: vi.fn(),
   stopRun: vi.fn(),
+  deleteRun: vi.fn(),
 };
 const providers = { getActiveProvider: vi.fn() };
 
 vi.mock('../../../server/src/services/database.service.js', () => ({
-  databaseService: { getDatabase: vi.fn() },
+  databaseService: { getDatabase: vi.fn(), isPostgresEnabled: vi.fn() },
 }));
 vi.mock('../../../server/src/services/favorites.service.js', () => ({
   favoritesService: { getFavoritesInDatabase: vi.fn() },
@@ -51,9 +52,9 @@ const db = {
 };
 
 const completedProviderRun = () => {
-  runner.executeApiRun.mockImplementation((_runId, _provider, _model, _prompt, _workspace, _screenshots, onData, onComplete) => {
+  runner.executeApiRun.mockImplementation(async (_runId, _provider, _model, _prompt, _workspace, _screenshots, onData, onComplete) => {
     onData({ text: '[]' });
-    onComplete({ success: true });
+    await onComplete({ success: true });
     return Promise.resolve('provider-run');
   });
 };
@@ -68,6 +69,7 @@ describe('full AI discovery', () => {
     });
     runner.executeCliRun.mockReset();
     runner.stopRun.mockReset().mockResolvedValue(true);
+    runner.deleteRun.mockReset().mockResolvedValue(true);
     providers.getActiveProvider.mockReset().mockResolvedValue({
       id: 'test-provider',
       name: 'Test provider',
@@ -77,6 +79,7 @@ describe('full AI discovery', () => {
     });
     completedProviderRun();
     vi.mocked(databaseService.getDatabase).mockResolvedValue(db as never);
+    vi.mocked(databaseService.isPostgresEnabled).mockResolvedValue(false);
     vi.mocked(favoritesService.getFavoritesInDatabase).mockResolvedValue([]);
   });
 
@@ -130,6 +133,35 @@ describe('full AI discovery', () => {
     const restarted = await aiDiscoveryService.startDiscovery('batch-test', { batchSize: 3, maxPersons: 3 });
     await vi.waitFor(() => expect(aiDiscoveryService.getProgress(restarted.runId)?.status).toBe('completed'));
     expect(restarted.runId).not.toBe(runId);
+    expect(runner.deleteRun).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps discovery transcripts when AI debug mode is enabled', async () => {
+    process.env.ENABLE_AI_DEBUG = '1';
+    try {
+      const { runId } = await aiDiscoveryService.startDiscovery('debug-test', { batchSize: 1, maxPersons: 1 });
+      await vi.waitFor(() => expect(aiDiscoveryService.getProgress(runId)?.status).toBe('completed'));
+      expect(runner.deleteRun).not.toHaveBeenCalled();
+    } finally {
+      delete process.env.ENABLE_AI_DEBUG;
+    }
+  });
+
+  it('deletes a run cancelled after creation before provider execution starts', async () => {
+    runner.createRun.mockImplementationOnce(async () => {
+      aiDiscoveryService.cancelDiscovery('cancel-test');
+      return {
+        runId: 'cancelled-before-start',
+        provider: { type: 'api', defaultModel: 'test-model' },
+        timeout: 300000,
+      };
+    });
+
+    const { runId } = await aiDiscoveryService.startDiscovery('cancel-test', { batchSize: 1, maxPersons: 1 });
+    await vi.waitFor(() => expect(aiDiscoveryService.getProgress(runId)?.status).toBe('cancelled'));
+
+    expect(runner.deleteRun).toHaveBeenCalledWith('cancelled-before-start');
+    expect(runner.executeApiRun).not.toHaveBeenCalled();
   });
 
   it('retains an active run when completed history reaches its storage limit', async () => {
@@ -162,7 +194,11 @@ describe('full AI discovery', () => {
   });
 
   it('cancels the in-flight provider run and releases the database guard', async () => {
-    runner.executeApiRun.mockImplementation(() => Promise.resolve('provider-run'));
+    let providerCompleted: ((metadata: { success: boolean; error?: string }) => Promise<void>) | undefined;
+    runner.executeApiRun.mockImplementation((_runId, _provider, _model, _prompt, _workspace, _screenshots, _onData, onComplete) => {
+      providerCompleted = onComplete;
+      return Promise.resolve('provider-run');
+    });
 
     const { runId } = await aiDiscoveryService.startDiscovery('cancel-test', { batchSize: 1, maxPersons: 1 });
     await vi.waitFor(() => expect(runner.executeApiRun).toHaveBeenCalled());
@@ -171,6 +207,9 @@ describe('full AI discovery', () => {
     await vi.waitFor(() => expect(runner.stopRun).toHaveBeenCalled());
     await vi.waitFor(() => expect(aiDiscoveryService.getProgress(runId)?.status).toBe('cancelled'));
     await vi.waitFor(() => expect(aiDiscoveryService.getActiveDiscoveryRunId('cancel-test')).toBeNull());
+    expect(runner.deleteRun).not.toHaveBeenCalled();
+    await providerCompleted?.({ success: false, error: 'stopped' });
+    expect(runner.deleteRun).toHaveBeenCalledWith(expect.any(String));
   });
 
   it('releases the guard when the provider rejects before its completion callback', async () => {
