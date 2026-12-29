@@ -205,7 +205,7 @@ describePostgres('explicit SQLite local-data import into PostgreSQL', () => {
   it('does not replay completed imports or resurrect subsequently deleted user rows', async () => {
     await importPostgresLocalData(filename, { store });
     await store.run('DELETE FROM favorite; DELETE FROM local_override');
-    expect(await importPostgresLocalData(filename, { store })).toEqual({ alreadyApplied: true, dryRun: false, imported: {}, preserved: {} });
+    expect(await importPostgresLocalData(filename, { store })).toEqual({ alreadyApplied: true, dryRun: false, imported: {}, preserved: {}, skipped: [] });
     expect(await store.queryAll('SELECT * FROM favorite')).toEqual([]);
     expect(await store.queryAll('SELECT * FROM local_override')).toEqual([]);
   });
@@ -216,6 +216,25 @@ describePostgres('explicit SQLite local-data import into PostgreSQL', () => {
     await assertRolledBack();
     expect(await readFile(filename)).toEqual(before);
     expect(await store.queryOne("SELECT is_unusual_death FROM person WHERE person_id = 'new-root'")).toEqual({ is_unusual_death: false });
+  });
+
+  it('reports missing event and claim edits while importing the remaining data, including dry runs', async () => {
+    modifyLegacy(`DELETE FROM vital_event WHERE id = 41;
+      DELETE FROM claim WHERE claim_id = 'old-missing-provider';`);
+    const expected = [
+      { type: 'vital_event', fieldName: 'place', value: 'Corrected place', oldRowNumber: '41' },
+      { type: 'claim', fieldName: 'value_text', value: 'Corrected alias', oldRowNumber: 'old-missing-provider' },
+    ];
+    const dryRun = await importPostgresLocalData(filename, { store, dryRun: true });
+    expect(dryRun.skipped).toEqual(expected);
+    expect(dryRun.imported).toMatchObject({ favorite: 1, discovery_dismissed: 1, local_override: 4 });
+    await assertRolledBack();
+
+    const result = await importPostgresLocalData(filename, { store });
+    expect(result.skipped).toEqual(expected);
+    expect(result.imported).toMatchObject({ favorite: 1, discovery_dismissed: 1, local_override: 4 });
+    expect(await store.queryOne('SELECT COUNT(*)::int AS count FROM local_override')).toEqual({ count: 4 });
+    expect(await store.queryOne('SELECT COUNT(*)::int AS count FROM favorite')).toEqual({ count: 1 });
   });
 
   it('aborts all writes when any local edit has an unmapped person', async () => {
