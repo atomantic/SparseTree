@@ -203,7 +203,7 @@ export function AuditTreeView({ dbId, onPersonIssuesClick }: AuditTreeViewProps)
         return api.auditPath(dbId, personIds).then(result => {
           setPathResult({ path: personIds, issues: result.issues });
           refreshOverlay();
-          toast.success(`Path audit: ${result.personsChecked} checked, ${result.issues.length} issues`);
+          toast.success(`Path audit: ${result.personsChecked} checked, ${result.issues.length} new issues`);
         });
       })
       .catch(err => toast.error(`Path audit failed: ${err.message}`))
@@ -270,7 +270,7 @@ export function AuditTreeView({ dbId, onPersonIssuesClick }: AuditTreeViewProps)
         </div>
         {pathResult && (
           <div className="mt-2 text-xs text-app-text-muted">
-            Path: {pathResult.path.length} persons &middot; {pathResult.issues.length} issues found
+            Path: {pathResult.path.length} persons &middot; {pathResult.issues.length} new issues
           </div>
         )}
       </div>

@@ -63,19 +63,19 @@ export function createAuditorService(store: AuditStore = postgresService) {
       yield progress(run, total, 'started', `Audit started. ${total} persons to check.`);
 
       while (true) {
-        run = await persistence.checkpoint(run.runId, owner);
+        ({ run } = await persistence.checkpoint(run.runId, owner));
         if (run.status !== 'running') { yield stopped(run, total); return; }
         let cursor: AuditCheckpoint = run.cursor ?? { currentGeneration: 0, pendingPersonIds: [], checkedPersonIds: [] };
         if (!cursor.pendingPersonIds.length && cursor.nextGenerationPersonIds?.length) {
           cursor = { ...cursor, currentGeneration: cursor.currentGeneration + 1,
             pendingPersonIds: cursor.nextGenerationPersonIds, nextGenerationPersonIds: [] };
-          run = await persistence.checkpoint(run.runId, owner, { cursor, issues: [], personsChecked: 0 });
+          ({ run } = await persistence.checkpoint(run.runId, owner, { cursor, issues: [], personsChecked: 0 }));
           if (run.status !== 'running') { yield stopped(run, total); return; }
         }
         if (!cursor.pendingPersonIds.length || (run.config.depthLimit !== null && cursor.currentGeneration > run.config.depthLimit)) {
-          run = await persistence.checkpoint(run.runId, owner, { cursor, issues: [], personsChecked: 0, complete: true });
+          ({ run } = await persistence.checkpoint(run.runId, owner, { cursor, issues: [], personsChecked: 0, complete: true }));
           if (run.status !== 'completed') { yield stopped(run, total); return; }
-          yield progress(run, total, 'completed', `Audit complete. ${run.personsChecked} persons checked, ${run.issuesFound} issues found.`);
+          yield progress(run, total, 'completed', `Audit complete. ${run.personsChecked} persons checked, ${run.issuesFound} new issues.`);
           return;
         }
 
@@ -103,11 +103,11 @@ export function createAuditorService(store: AuditStore = postgresService) {
         cursor = { ...cursor, pendingPersonIds: remaining, checkedPersonIds: [...checked],
           nextGenerationPersonIds: [...next], childAncestryReachable: [...reachable] };
         // Issues, counters, next-generation frontier and chain reachability commit together.
-        run = await persistence.checkpoint(run.runId, owner, { cursor, issues, personsChecked: alreadyChecked ? 0 : 1 });
+        ({ run } = await persistence.checkpoint(run.runId, owner, { cursor, issues, personsChecked: alreadyChecked ? 0 : 1 }));
         if (run.status !== 'running') { yield stopped(run, total); return; }
         if (!alreadyChecked && run.personsChecked % run.config.batchSize === 0) {
           yield progress(run, total, 'progress',
-            `Gen ${cursor.currentGeneration}: checked ${run.personsChecked}/${total}. ${run.issuesFound} issues found.`, displayName);
+            `Gen ${cursor.currentGeneration}: checked ${run.personsChecked}/${total}. ${run.issuesFound} new issues.`, displayName);
         }
         if (!remaining.length) {
           yield progress(run, total, 'generation_complete', `Generation ${cursor.currentGeneration} complete.`);
@@ -146,11 +146,12 @@ export function createAuditorService(store: AuditStore = postgresService) {
         childHasAncestry = result.linkedSources.has('ancestry');
         allIssues.push(...result.issues);
       }
-      run = await persistence.checkpoint(run.runId, owner, {
+      const saved = await persistence.checkpoint(run.runId, owner, {
         cursor: { currentGeneration: 0, pendingPersonIds: [], checkedPersonIds: [...checked] },
         issues: allIssues, personsChecked: checked.size, complete: true,
       });
-      return { runId: run.runId, issues: run.status === 'completed' ? allIssues : [], personsChecked: run.personsChecked };
+      run = saved.run;
+      return { runId: run.runId, issues: saved.issues, personsChecked: run.personsChecked };
     } catch (error) {
       if (run) await persistence.releaseRun(run.runId, owner, error instanceof Error ? error.message : String(error));
       throw error;

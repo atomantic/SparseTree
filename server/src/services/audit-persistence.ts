@@ -122,12 +122,20 @@ export function createAuditPersistence(store: AuditStore) {
     });
   };
 
-  const insertIssue = (tx: AuditQuery, issue: AuditIssue) => tx.run(
+  // Tree and path audits both hold the worker lock while committing checkpoints.
+  const insertIssue = (tx: AuditQuery, dbId: string, issue: AuditIssue) => tx.run(
     `INSERT INTO audit_issue (issue_id, run_id, person_id, issue_type, severity, description,
        current_value, suggested_value, suggested_source, status, created_at)
-     VALUES (@issueId, @runId, @personId, @issueType, @severity, @description,
-       @currentValue, @suggestedValue, @suggestedSource, @status, @createdAt)
-     ON CONFLICT (issue_id) DO NOTHING`, { ...issue },
+     SELECT @issueId, @runId, @personId, @issueType, @severity, @description,
+       @currentValue, @suggestedValue, @suggestedSource, @status, @createdAt
+     WHERE NOT EXISTS (
+       SELECT 1 FROM audit_issue existing JOIN audit_run run ON run.run_id = existing.run_id
+       WHERE run.db_id = @dbId AND existing.person_id = @personId
+         AND existing.issue_type = @issueType AND existing.description = @description
+         AND (existing.status IN ('open', 'rejected')
+           OR (existing.status = 'accepted' AND existing.suggested_value IS NULL))
+     )
+     ON CONFLICT (issue_id) DO NOTHING`, { ...issue, dbId },
   );
 
   const checkpoint = (runId: string, owner: string, progress?: {
@@ -137,9 +145,11 @@ export function createAuditPersistence(store: AuditStore) {
     if (!row || row.owner_token !== owner || row.status !== 'running') throw new Error('Audit ownership lost');
     // Finish a requested handoff using the last committed cursor. In-flight checks are retried on resume.
     const status = row.control_request ?? (progress?.complete ? 'completed' : 'running');
-    let inserted = 0;
+    const inserted: AuditIssue[] = [];
     if (!row.control_request && progress) {
-      for (const issue of progress.issues) inserted += (await insertIssue(tx, issue)).rowCount ?? 0;
+      for (const issue of progress.issues) {
+        if ((await insertIssue(tx, row.db_id, issue)).rowCount === 1) inserted.push(issue);
+      }
     }
     const updated = await tx.queryOne<RunRow>(
       `UPDATE audit_run SET status = @status, control_request = NULL,
@@ -149,9 +159,9 @@ export function createAuditPersistence(store: AuditStore) {
          cursor = @cursor, persons_checked = persons_checked + @persons, issues_found = issues_found + @issues
        WHERE run_id = @runId RETURNING *`,
       { runId, status, cursor: JSON.stringify(!row.control_request && progress ? progress.cursor : row.cursor),
-        persons: !row.control_request && progress ? progress.personsChecked : 0, issues: inserted },
+        persons: !row.control_request && progress ? progress.personsChecked : 0, issues: inserted.length },
     );
-    return rowToRun(updated!);
+    return { run: rowToRun(updated!), issues: inserted };
   });
 
   const pauseAudit = async (runId: string) => (await store.run(
