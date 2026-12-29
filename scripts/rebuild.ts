@@ -11,6 +11,7 @@
 import fs from 'fs';
 import path from 'path';
 import { parseCliArgs } from './utils/args.ts';
+import { parseDatabaseFilename } from './rebuild-filename.ts';
 
 import { json2person } from '../server/src/lib/familysearch/transformer.js';
 import { loadFamilySearchTreeFromJson } from '../server/src/lib/json-tree-loader.ts';
@@ -43,13 +44,13 @@ let legacyCanonicalIds: ReadonlyMap<string, string> | undefined;
 /**
  * Get list of all database files
  */
-const getDatabaseFiles = (): { filename: string; rootId: string }[] => {
+const getDatabaseFiles = () => {
   return fs
     .readdirSync(DATA_DIR)
     .filter((f) => f.startsWith('db-') && f.endsWith('.json'))
-    .map((f) => ({
-      filename: f,
-      rootId: f.replace(/^db-/, '').replace(/-\d+\.json$/, '').replace(/\.json$/, ''),
+    .map((filename) => ({
+      filename,
+      ...parseDatabaseFilename(filename, () => JSON.parse(fs.readFileSync(path.join(DATA_DIR, filename), 'utf8'))),
     }));
 };
 
@@ -140,11 +141,6 @@ const rebuildDatabase = (dbPath: string, aliases: ReadonlyMap<string, string>): 
   return db;
 };
 
-const maxGenerationsFromFilename = (filename: string): number => {
-  const match = filename.match(/-(\d+)\.json$/);
-  return match ? Number(match[1]) : Infinity;
-};
-
 /**
  * Populate PostgreSQL from the read-only FamilySearch cache and a rebuilt tree,
  * when one exists.
@@ -183,12 +179,15 @@ const rebuildPostgresDatabase = async (
   );
 };
 
-const rebuildSavedDatabase = async (filename: string, rootId: string, aliases: ReadonlyMap<string, string>): Promise<void> => {
+const rebuildSavedDatabase = async (
+  { filename, rootId, maxGenerations }: ReturnType<typeof getDatabaseFiles>[number],
+  aliases: ReadonlyMap<string, string>,
+): Promise<void> => {
   const rebuilt = rebuildDatabase(path.join(DATA_DIR, filename), aliases);
   if (rebuilt && postgresWriter.isConfigured()) {
     await rebuildPostgresDatabase(
       rootId,
-      requestedMaxGenerations ?? maxGenerationsFromFilename(filename),
+      requestedMaxGenerations ?? maxGenerations,
       aliases,
       rebuilt,
     );
@@ -213,14 +212,13 @@ const main = async (): Promise<void> => {
 
   if (rebuildAll) {
     console.log(`Found ${databases.length} databases to rebuild`);
-    for (const { filename, rootId } of databases) {
-      await rebuildSavedDatabase(filename, rootId, aliases);
+    for (const database of databases) {
+      await rebuildSavedDatabase(database, aliases);
     }
   } else {
-    // Find matching database
-    const match = databases.find(
-      (d) => d.rootId === dbId || d.filename === `db-${dbId}.json`
-    );
+    // Prefer the exact file when both limited and unlimited trees share a root.
+    const match = databases.find((d) => d.filename === `db-${dbId}.json`)
+      ?? databases.find((d) => d.rootId === dbId);
 
     if (!match && !postgresWriter.isConfigured()) {
       console.error(`Database not found for ID: ${dbId}`);
@@ -230,7 +228,7 @@ const main = async (): Promise<void> => {
     }
 
     if (match) {
-      await rebuildSavedDatabase(match.filename, match.rootId, aliases);
+      await rebuildSavedDatabase(match, aliases);
     } else {
       await rebuildPostgresDatabase(dbId, requestedMaxGenerations ?? Infinity, aliases);
     }
