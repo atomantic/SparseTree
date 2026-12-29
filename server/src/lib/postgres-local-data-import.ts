@@ -1,5 +1,6 @@
 /** Explicit, one-time import of local people, relationships, and metadata from SQLite. */
 import { spawnSync } from 'node:child_process';
+import { statSync } from 'node:fs';
 import path from 'node:path';
 import { postgresService } from '../db/postgres.service.ts';
 
@@ -57,10 +58,10 @@ function tags(value: unknown): string | null {
   return JSON.stringify(parsed);
 }
 
-function readSnapshot(filename: string): Snapshot {
+function readLegacyExport(filename: string, ...args: string[]): unknown {
   const exporter = path.resolve(import.meta.dirname, '../../../scripts/export-legacy-local-data.py');
   const maxSnapshotMiB = 128;
-  const output = spawnSync('python3', [exporter, filename], {
+  const output = spawnSync('python3', [exporter, filename, ...args], {
     encoding: 'utf8',
     maxBuffer: maxSnapshotMiB * 1024 * 1024,
     windowsHide: true,
@@ -79,16 +80,29 @@ function readSnapshot(filename: string): Snapshot {
     const cause = output.stderr?.trim() || (output.signal ? `terminated by ${output.signal}` : `exit status ${output.status}`);
     throw new LocalDataImportError(`Could not read the legacy SQLite snapshot: ${cause}`);
   }
-  let parsed: unknown;
   try {
-    parsed = JSON.parse(output.stdout);
+    return JSON.parse(output.stdout);
   } catch {
     throw new LocalDataImportError('The legacy SQLite snapshot exporter returned invalid data; import aborted.');
   }
+}
+
+function readSnapshot(filename: string): Snapshot {
+  const parsed = readLegacyExport(filename);
   if (!parsed || typeof parsed !== 'object' || !Array.isArray((parsed as Record<string, unknown>).person)) {
     throw new LocalDataImportError('The source is not a SparseTree SQLite database.');
   }
   return parsed as Snapshot;
+}
+
+/** Reuse IDs from the old store so canonical URLs and files survive the first rebuild. */
+export function loadLegacyCanonicalIds(filename = 'data/sparsetree.db'): Map<string, string> {
+  if (!statSync(filename, { throwIfNoEntry: false })) return new Map();
+  const snapshot = readLegacyExport(filename, '--familysearch-identities') as Partial<Snapshot> | null;
+  if (!Array.isArray(snapshot?.external_identity)) {
+    throw new LocalDataImportError('The legacy SQLite snapshot exporter returned invalid FamilySearch identities.');
+  }
+  return new Map(snapshot.external_identity.map(row => [required(row, 'external_id'), required(row, 'person_id')]));
 }
 
 class DryRunRollback extends Error {

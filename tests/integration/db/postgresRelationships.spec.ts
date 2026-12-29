@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Page } from 'playwright';
 import { Pool } from 'pg';
-import express from 'express';
+import { createServerApp, jsonBody } from '../../../server/src/lib/http.ts';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Database } from '@fsf/shared';
@@ -94,8 +94,8 @@ describePostgres('PostgreSQL relationship and identity services', () => {
   });
 
   const app = () => {
-    const server = express();
-    server.use(express.json());
+    const server = createServerApp();
+    server.use(jsonBody());
     server.use('/api/persons', personRoutes);
     server.use('/api/augment', augmentationRouter);
     server.use('/api/export', exportRoutes);
@@ -528,13 +528,12 @@ describePostgres('PostgreSQL relationship and identity services', () => {
     await store.run(`INSERT INTO place_geocode (place_text, lat, lng, display_name, geocode_status) VALUES
       ('london', 51.5, -0.1, 'London', 'resolved'), ('york', 53.9, -1.1, 'York', 'resolved'),
       ('missing place', NULL, NULL, NULL, 'not_found'), ('pending place', NULL, NULL, NULL, 'error')`);
-    // Multiple provider events for one person must retain a single map entry.
+    // A secondary provider event must not add a map entry or geocoding work.
     await store.run("INSERT INTO vital_event (person_id, event_type, place, source) VALUES (@root, 'birth', 'Other', 'ancestry')", { root });
     const map = await request(app()).get(`/api/map/ROOT-152/ROOT-152?depth=2`).expect(200);
     expect(map.body.data.persons).toHaveLength(2);
     expect(map.body.data.persons[0]).toMatchObject({ id: root, birthCoords: { lat: 51.5, lng: -0.1 }, lineage: 'self' });
-    expect(map.body.data.ungeocoded).toEqual(expect.arrayContaining(['Other', 'Pending Place']));
-    expect(map.body.data.ungeocoded).not.toContain('Missing Place');
+    expect(map.body.data.ungeocoded).toEqual(['Pending Place']);
     expect(map.body.data.geocodeStats).toEqual({ resolved: 2, pending: 0, notFound: 1, error: 1, total: 4 });
     const reset = await request(app()).post('/api/map/geocode/reset-not-found').expect(200);
     expect(reset.body.data.reset).toBe(1);

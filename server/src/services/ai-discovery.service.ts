@@ -229,7 +229,7 @@ export const aiDiscoveryService = {
       // Rank only eligible people so excluded records never take up sample slots.
       const birthYearFilter = minBirthYear !== undefined
         ? `AND EXISTS (
-             SELECT 1 FROM vital_event ve
+             SELECT 1 FROM vital_event_effective ve
              WHERE ve.person_id = p.person_id
              AND ve.event_type = 'birth'
              AND ve.date_year >= @minBirthYear
@@ -243,14 +243,14 @@ export const aiDiscoveryService = {
       const rows = await postgresService.queryAll<{ person_id: string }>(
         `SELECT p.person_id
          FROM database_membership dm
-         JOIN person p ON dm.person_id = p.person_id
+         JOIN person_effective p ON dm.person_id = p.person_id
          WHERE dm.db_id = @dbId
          AND p.person_id = ANY(@eligibleIds::text[])
          ${birthYearFilter}
          ${generationFilter}
          ORDER BY
            CASE WHEN p.bio IS NOT NULL AND p.bio != '' THEN 0 ELSE 1 END,
-           CASE WHEN EXISTS (SELECT 1 FROM claim c WHERE c.person_id = p.person_id
+           CASE WHEN EXISTS (SELECT 1 FROM claim_effective c WHERE c.person_id = p.person_id
              AND c.predicate = 'occupation' AND c.value_text IS NOT NULL) THEN 0 ELSE 1 END,
            p.person_id
          LIMIT @limit`,
@@ -380,7 +380,7 @@ export const aiDiscoveryService = {
     }>(
       `SELECT d.person_id, p.display_name AS name, d.ai_reason, d.ai_tags, d.dismissed_at
        FROM discovery_dismissed d
-       LEFT JOIN person p ON p.person_id = d.person_id
+       LEFT JOIN person_effective p ON p.person_id = d.person_id
        WHERE d.db_id = @dbId
        ORDER BY d.dismissed_at DESC, d.person_id`,
       { dbId: internalDbId }

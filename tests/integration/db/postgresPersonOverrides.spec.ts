@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import express from 'express';
+import { createServerApp, jsonBody } from '../../../server/src/lib/http.ts';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -36,8 +36,8 @@ describePostgres('PostgreSQL person overrides', () => {
   const dbId = 'test-override-tree';
   const externalId = 'MOCK-345';
 
-  const app = express()
-    .use(express.json())
+  const app = createServerApp()
+    .use(jsonBody())
     .use('/persons', createPersonRoutes())
     .use('/sync', syncRouter);
 

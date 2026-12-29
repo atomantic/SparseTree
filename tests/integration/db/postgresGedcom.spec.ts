@@ -1,7 +1,7 @@
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { Pool } from 'pg';
-import express from 'express';
+import { createServerApp } from '../../../server/src/lib/http.ts';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Database } from '@fsf/shared';
@@ -157,7 +157,7 @@ describePostgres('GEDCOM import and export against PostgreSQL', () => {
 
     vi.spyOn(databaseService, 'getPerson').mockImplementation(service.getPerson);
     vi.spyOn(databaseService, 'getAncestorsLimited').mockImplementation(service.getAncestorsLimited);
-    const app = express();
+    const app = createServerApp();
     app.use('/api/persons', createPersonRoutes());
     app.use('/api/ancestry-tree', ancestryTreeRouter);
     const api = request(app);
@@ -366,7 +366,7 @@ describePostgres('GEDCOM import and export against PostgreSQL', () => {
     vi.spyOn(postgresService, 'queryAll').mockImplementation(store.queryAll);
     vi.spyOn(deathsService, 'listDeaths').mockImplementation(deaths.listDeaths);
 
-    const app = express().use('/api/deaths', deathsRouter).use('/api/favorites', createFavoritesRouter());
+    const app = createServerApp().use('/api/deaths', deathsRouter).use('/api/favorites', createFavoritesRouter());
     const listDeaths = (dbId: string) => request(app).get('/api/deaths').query({ dbId }).expect(200);
     const sparseTree = (dbId: string) => request(app)
       .get(`/api/favorites/db/${dbId}/sparse-tree`)

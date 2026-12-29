@@ -1,4 +1,4 @@
-import express from 'express';
+import { createServerApp, jsonBody } from '../../../server/src/lib/http.ts';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Database, Person } from '@fsf/shared';
@@ -212,8 +212,8 @@ describe('PostgreSQL discovery persistence', () => {
   });
 
   it('awaits the asynchronous persistence results in HTTP responses', async () => {
-    const app = express();
-    app.use(express.json());
+    const app = createServerApp();
+    app.use(jsonBody());
     app.use('/api/ai-discovery', createAiDiscoveryRouter());
     mocks.queryAll.mockResolvedValue([
       { person_id: 'person-canonical', name: 'Canonical Person', ai_reason: null, ai_tags: [], dismissed_at: new Date('2026-09-27T12:00:00Z') },

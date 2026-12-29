@@ -5,7 +5,7 @@
 ```
 SparseTree/
 ├── client/          # React + Vite + Tailwind frontend
-├── server/          # Express API backend
+├── server/          # Node.js API backend
 ├── shared/          # TypeScript types shared between client/server
 ├── lib/             # Core library (API client, path finding, etc.)
 ├── scripts/         # Migration and utility scripts
@@ -109,10 +109,14 @@ the photo migration after the import to recover any photos held in blob storage.
 
 #### Transfer local data from an older installation
 
-Stop application writes, rebuild FamilySearch data in PostgreSQL, and then run
-the explicit one-time importer against the old database file. It opens the source
-read-only using Python's standard `sqlite3` module; the server and supported tools
-do not load a SQLite driver.
+Stop application writes and put the old SQLite database at `data/sparsetree.db`
+before the first PostgreSQL rebuild. Both `scripts/rebuild.ts` and
+`scripts/index.ts` read its FamilySearch ID mappings using Python 3's standard
+`sqlite3` module. Reusing the original person IDs keeps bookmarked person URLs
+and saved photos and augmentation files linked to the same people.
+
+Apply the PostgreSQL migrations, rebuild FamilySearch data, then run the one-time
+importer. Both the rebuild and the importer open the SQLite database read-only.
 
 ```bash
 node scripts/migrate-local-data-to-postgres.ts --sqlite data/sparsetree.db --dry-run
@@ -124,11 +128,12 @@ other provider IDs, people without a FamilySearch ID, their tree memberships,
 and non-FamilySearch relationships. The dry run reports what the import would
 copy and what PostgreSQL already has. Keep the legacy file and blob files as backups.
 
-If an older importer already completed and left some of this data behind, create
-a separate empty PostgreSQL database, apply migrations, rebuild FamilySearch,
-and run the import from the original SQLite snapshot using the new database URL.
-Keep the current database, including any changes made since the earlier import,
-until you have checked the recovered data and reconciled those changes.
+If PostgreSQL already assigned different IDs, rebuild against a separate empty
+PostgreSQL database using the original SQLite snapshot and the new database URL.
+The same recovery applies if an earlier import left some local data behind.
+Save any edits made in PostgreSQL since the original rebuild before switching
+databases. Reapply those edits manually after the rebuild and import, then verify
+the recovered data before retiring the previous database.
 
 #### Backups and recovery
 

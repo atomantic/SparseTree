@@ -180,8 +180,8 @@ describe('PostgreSQL-backed database favorites', () => {
           tags: ['artist'],
           added_at: new Date('2026-09-27T08:00:00.000Z'),
           display_name: 'Ada Example',
-          birth_date: '1815',
-          death_date: '1852',
+          birth_year: 1815,
+          death_year: 1852,
           external_id: 'FS-PERSON',
         }];
       }
@@ -222,7 +222,7 @@ describe('PostgreSQL-backed database favorites', () => {
     mocks.queryAll.mockImplementation(async (sql: string) => sql.includes('favorite_page') ? [{
       person_id: 'person-canonical', db_ids: ['db-new', 'db-old'], why_interesting: 'Latest explanation',
       tags: ['writer'], added_at: new Date('2026-09-27T08:00:00Z'), display_name: 'Ada Example',
-      birth_date: null, death_date: null, external_id: null,
+      birth_year: null, death_year: null, external_id: null,
     }] : []);
 
     const result = await favoritesService.listFavorites(2, 1);

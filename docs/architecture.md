@@ -145,6 +145,12 @@ Available computed fields:
 3. UI shows override value, original preserved
 4. Override survives re-download from provider
 
+Use PostgreSQL's `person_effective`, `vital_event_effective`, and `claim_effective`
+views for display, search, and calculations. For each vital event, the newest
+edit wins separately for date and place. Without an edit, each field comes
+from the highest-confidence nonempty source, with the lowest row ID breaking
+ties. Provider comparisons and writes still use the underlying tables.
+
 ### Upload (SparseTree → Provider)
 
 SparseTree can upload selected fields and photos to FamilySearch, and photos to Ancestry.

@@ -1,5 +1,11 @@
 # Unreleased Changes
 
+- **[issue-449] Keep local people linked when FamilySearch merges records** — Downloads keep the retired ID as an alias, so rebuilds preserve edits and favorites and links use the surviving ID. Downloads and scrapes stop when the surviving ID belongs to another local person.
+
+- **[issue-441] Preserve person IDs when moving to PostgreSQL** — The first rebuild reuses IDs from the old SQLite database so bookmarked person pages, saved photos, and augmentation files still work.
+
+- **[issue-369] Replace Express with a Node HTTP router** — API routing, request bodies, and UI asset delivery use Node.js directly, preserving authorization, timeouts, and live progress streams.
+
 - **[issue-405] Simplify Ancestry update progress and hint processing** — Progress events share a common format, and Ancestry hint processing checks for cancellation before clicks, navigation, and waits.
 
 - **[issue-368] Replace React Router with local navigation** — SparseTree uses browser history and an app-specific route matcher, preserving deep links, filters, focus, and Back and Forward navigation.
@@ -128,6 +134,8 @@
 - The app now falls back to reading family-tree data from JSON files when the SQLite database driver can't be loaded, instead of every page failing to load. Previously a missing/incompatible native SQLite binary caused all data endpoints (and avatars on the dashboard and sidebar) to return errors.
 
 ## Internal
+
+- **[issue-461] Test FamilySearch and Ancestry uploads** — Offline browser tests check submitted names, dates, and places. PostgreSQL tests verify the upload comparison after local edits and for living people.
 
 - **[issue-463] Smoke-test every application page in CI** — Replaced the old browser suite with mocked route rendering tests and removed the obsolete E2E and handwritten feature coverage reports (#409).
 
@@ -345,3 +353,5 @@
 
 - **[issue-361] Run the API and CLI directly on Node.js** — Removed the runtime TypeScript loader and added build checks for syntax that Node cannot strip.
 - **[issue-366] Keep the client icons locally** — Replaced `lucide-react` with the 89 icons used by the app, preserving Lucide SVG defaults and adding a render regression test.
+
+- **[issue-395] Use corrected person details across the tree** — Search, favorites, paths, maps, statistics, anniversaries, verification, and the auditor now use local edits. Reverting a field restores the provider value.

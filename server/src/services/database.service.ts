@@ -44,7 +44,7 @@ export async function assertWritable(
 export function createDatabaseService(
   store: PostgresStore = postgresService,
   json = createJsonDatabase(),
-  postgres = createPostgresDatabase(store, undefined, id => scraperService.hasPhoto(id)),
+  postgres = createPostgresDatabase(store, id => scraperService.hasPhoto(id)),
 ) {
   let availability: Promise<boolean> | undefined;
   let retryAfter = 0;

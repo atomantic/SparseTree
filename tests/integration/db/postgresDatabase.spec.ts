@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Pool } from 'pg';
-import express from 'express';
+import { createServerApp, jsonBody } from '../../../server/src/lib/http.ts';
 import request from 'supertest';
 import type { Database } from '@fsf/shared';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -75,8 +75,8 @@ describePostgres('core reads from a rebuilt PostgreSQL store', () => {
     for (const key of ['listDatabases', 'getDatabaseInfo', 'getTreeStats', 'getOnThisDay', 'deleteDatabase', 'getPerson', 'getPersonsBatch', 'listPersons', 'createRoot', 'updateRoot', 'refreshRootCount', 'calculateMaxGenerations', 'isPostgresEnabled', 'resolveDbId'] as const) {
       vi.spyOn(databaseService, key).mockImplementation(service[key] as never);
     }
-    const server = express();
-    server.use(express.json());
+    const server = createServerApp();
+    server.use(jsonBody());
     server.use('/api/databases', databaseRoutes);
     server.use('/api/persons', createPersonRoutes({
       postgresService: store,

@@ -1,4 +1,4 @@
-import { Router, type Request, type Response } from 'express';
+import { createRouter, type Request, type Response } from '../lib/http.ts';
 import fs from 'fs';
 import path from 'path';
 import { PHOTO_MIME_TYPES, type PhotoExtension } from '../utils/photo-formats.ts';
@@ -17,7 +17,7 @@ import { logger } from '../lib/logger.ts';
 import { sanitizePersonId, isValidUrl } from '../utils/validation.ts';
 import { asyncHandler } from '../utils/asyncHandler.ts';
 
-const router = Router();
+const router = createRouter();
 
 /**
  * Factory for photo-serve route handlers.

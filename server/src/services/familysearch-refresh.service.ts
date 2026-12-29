@@ -13,6 +13,12 @@ import { providerService } from './provider.service.ts';
 import { postgresService } from '../db/postgres.service.ts';
 import { idMappingService } from './id-mapping.service.ts';
 import { syncPeople } from '../lib/postgres-person-sync.ts';
+import { lockPostgresRebuild } from '../lib/postgres-writer.ts';
+import {
+  assertFamilySearchRedirectAvailable,
+  FamilySearchRedirectConflict,
+  registerFamilySearchRedirect,
+} from './familysearch-redirect.service.ts';
 import { sanitizePersonId } from '../utils/validation.ts';
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 import { json2person } from '../lib/familysearch/transformer.js';
@@ -154,24 +160,20 @@ export const familySearchRefreshService = {
       };
     }
 
-    // Keep the raw JSON cache authoritative for future rebuilds.
-    const safeCurrentId = sanitizePersonId(currentFsId);
-    const rawJson = JSON.stringify(apiData, null, 2);
-    fs.writeFileSync(resolveInside(FS_CACHE_DIR, `${safeCurrentId}.json`), rawJson);
+    try {
+      if (wasRedirected) await assertFamilySearchRedirectAvailable(canonical, fsId, currentFsId);
+      await postgresService.transaction(async tx => {
+        await lockPostgresRebuild(tx);
+        if (wasRedirected) await registerFamilySearchRedirect(canonical, fsId, currentFsId, tx);
+        await syncPeople(tx, [currentFsId], { [currentFsId]: person }, new Map([[currentFsId, canonical]]));
 
-    // Mapping changes and normalized writes share a transaction with the same
-    // rebuild lock. No partial redirect can strand the local overrides/media.
-    await postgresService.transaction(async tx => {
-      await tx.run('SELECT pg_advisory_xact_lock(hashtext(@key))', { key: 'sparsetree:json-rebuild' });
-      if (wasRedirected && currentFsId !== fsId) {
-        await idMappingService.registerExternalId(canonical, 'familysearch', currentFsId, {
-          url: `https://www.familysearch.org/tree/person/details/${currentFsId}`,
-          confidence: 1.0,
-        }, tx);
-        await idMappingService.removeExternalId('familysearch', fsId, tx);
-      }
-      await syncPeople(tx, [currentFsId], { [currentFsId]: person }, new Map([[currentFsId, canonical]]));
-    });
+        const safeCurrentId = sanitizePersonId(currentFsId);
+        fs.writeFileSync(resolveInside(FS_CACHE_DIR, `${safeCurrentId}.json`), JSON.stringify(apiData, null, 2));
+      });
+    } catch (error) {
+      if (!(error instanceof FamilySearchRedirectConflict)) throw error;
+      return { success: false, originalFsId: fsId, currentFsId, wasRedirected, error: error.message };
+    }
 
     // Get the updated person data from the database
     const updatedPerson = await databaseService.getPerson(dbId, canonical);

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { Pool } from 'pg';
-import express from 'express';
+import { createServerApp } from '../../../server/src/lib/http.ts';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPostgresService, POSTGRES_SCHEMA_PATH } from '../../../server/src/db/postgres.service.ts';
@@ -63,7 +63,7 @@ describePostgres('PostgreSQL person search and production routes', () => {
   const app = () => {
     vi.spyOn(databaseService, 'search').mockImplementation(service.search);
     vi.spyOn(databaseService, 'quickSearch').mockImplementation(service.quickSearch);
-    const server = express();
+    const server = createServerApp();
     server.use('/api/search', searchRoutes);
     server.use('/api/persons', personRoutes);
     server.use(errorHandler);

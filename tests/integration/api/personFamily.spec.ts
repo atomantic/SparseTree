@@ -1,4 +1,4 @@
-import express from 'express';
+import { createServerApp } from '../../../server/src/lib/http.ts';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -23,7 +23,7 @@ vi.mock('../../../server/src/utils/paths.ts', async importOriginal => {
 });
 
 describe('GET /api/persons/:dbId/:personId/family', () => {
-  const app = express();
+  const app = createServerApp();
   let batch: MockInstance<ReturnType<typeof createDatabaseService>['getPersonsBatch']>;
   const store = { ...postgresService, isConfigured: () => false };
   const empty = { name: 'No Relatives', parents: [], children: [], lifespan: '' };

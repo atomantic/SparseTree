@@ -1,4 +1,4 @@
-import type { Request, Response, NextFunction } from 'express';
+import type { Request, Response, NextFunction } from '../lib/http.ts';
 import { logger } from '../lib/logger.ts';
 
 export const requestLogger = (req: Request, res: Response, next: NextFunction) => {

@@ -1,5 +1,5 @@
-import { EventEmitter } from 'node:events';
-import express from 'express';
+import { createServerApp } from '../../../server/src/lib/http.ts';
+import { openSse } from '../../utils/openSse.ts';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -19,24 +19,21 @@ const { ancestryUpdateRouter } = await import('../../../server/src/routes/ancest
 const { integrityRouter } = await import('../../../server/src/routes/integrity.routes.ts');
 const { browserRouter } = await import('../../../server/src/routes/browser.routes.ts');
 
-type RouterStack = { stack: Array<{ route?: { path: string; stack: Array<{ handle: (req: unknown, res: unknown, next: (err?: unknown) => void) => unknown }> } }> };
-function invoke(router: unknown, path: string) {
-  const req = Object.assign(new EventEmitter(), { params: { dbId: 'db-1', personId: 'KWCJ-QVS' }, query: { rootPersonId: 'root', provider: 'familysearch' } });
-  const res = Object.assign(new EventEmitter(), { setHeader: vi.fn(), setTimeout: vi.fn(), flushHeaders: vi.fn(), write: vi.fn(), destroyed: false, writableEnded: false,
-    end: vi.fn(() => { res.writableEnded = true; res.emit('close'); }),
-  });
-  const handler = (router as RouterStack).stack.find(item => item.route?.path === path)!.route!.stack[0].handle;
-  const next = vi.fn();
-  const pending = Promise.resolve(handler(req, res, next));
-  return { req, res, next, pending };
-}
+const app = createServerApp()
+  .use('/update', ancestryUpdateRouter)
+  .use('/integrity', integrityRouter)
+  .use('/browser', browserRouter);
+const updatePath = '/update/db-1/events?rootPersonId=root';
+const bulkPath = '/integrity/db-1/discover-all/events?provider=familysearch';
+const scrapePath = '/browser/scrape/KWCJ-QVS';
 
 beforeEach(() => vi.clearAllMocks());
+
 describe('owning SSE route cancellation', () => {
   it.each([
-    ['ancestry update', ancestryUpdateRouter, '/:dbId/events', mocks.update],
-    ['bulk discovery', integrityRouter, '/:dbId/discover-all/events', mocks.bulk],
-  ])('cancels %s exactly once and closes its iterator', async (_name, router, path, service) => {
+    ['ancestry update', updatePath, mocks.update],
+    ['bulk discovery', bulkPath, mocks.bulk],
+  ] as const)('cancels %s exactly once and closes its iterator', async (_name, path, service) => {
     let signal: AbortSignal | undefined;
     const cleanup = vi.fn();
     service.run.mockImplementation(async function* (...args: unknown[]) {
@@ -45,47 +42,51 @@ describe('owning SSE route cancellation', () => {
         yield { type: 'started', operationId: 'operation-1' };
         await new Promise<void>(resolve => signal!.addEventListener('abort', () => resolve(), { once: true }));
         yield { type: 'completed' };
-      } finally { cleanup(); }
+      } finally {
+        cleanup();
+      }
     });
-    const { req, res, next, pending } = invoke(router, path as string);
-    await vi.waitFor(() => expect(res.write).toHaveBeenCalledTimes(1));
-    res.destroyed = true;
-    req.emit('close');
-    res.emit('close');
-    await pending;
-    await vi.waitFor(() => expect(cleanup).toHaveBeenCalledTimes(1));
-    expect(service.requestCancel).toHaveBeenCalledTimes(1);
-    expect(signal?.aborted).toBe(true);
-    expect(res.write).toHaveBeenCalledTimes(1);
-    expect(res.end).not.toHaveBeenCalled();
-    expect(next).not.toHaveBeenCalled();
-    expect(req.listenerCount('close')).toBe(0);
+    const stream = await openSse(app, path);
+    try {
+      await vi.waitFor(() => expect(stream.text).toContain('"type":"started"'));
+      expect(stream.status).toBe(200);
+      expect(signal?.aborted).toBe(false);
+      stream.disconnect();
+      await vi.waitFor(() => expect(cleanup).toHaveBeenCalledTimes(1));
+      expect(service.requestCancel).toHaveBeenCalledTimes(1);
+      expect(signal?.aborted).toBe(true);
+      expect(stream.text).not.toContain('"type":"completed"');
+    } finally {
+      await stream.close();
+    }
   });
 
   it('passes an aborted signal to the browser scraper without writing terminal events', async () => {
     let signal: AbortSignal | undefined;
+    const cancelled = vi.fn();
     mocks.scrape.mockImplementation(async (_id, _progress, receivedSignal) => {
       signal = receivedSignal;
       await new Promise<void>(resolve => signal!.addEventListener('abort', () => resolve(), { once: true }));
+      cancelled();
       throw signal!.reason;
     });
-    const { req, res, pending } = invoke(browserRouter, '/scrape/:personId');
-    await vi.waitFor(() => expect(mocks.scrape).toHaveBeenCalledTimes(1));
-    res.destroyed = true;
-    req.emit('close');
-    await pending;
-    expect(signal?.aborted).toBe(true);
-    expect(res.write).not.toHaveBeenCalled();
+    const stream = await openSse(app, scrapePath);
+    try {
+      await vi.waitFor(() => expect(mocks.scrape).toHaveBeenCalledTimes(1));
+      expect(signal?.aborted).toBe(false);
+      stream.disconnect();
+      await vi.waitFor(() => expect(cancelled).toHaveBeenCalledTimes(1));
+      expect(signal?.aborted).toBe(true);
+      expect(stream.text).not.toMatch(/event:/);
+    } finally {
+      await stream.close();
+    }
   });
 
   it('delivers one terminal event and does not cancel normal completion', async () => {
     mocks.update.run.mockImplementation(async function* () { yield { type: 'completed' }; });
-    const { req, res, pending } = invoke(ancestryUpdateRouter, '/:dbId/events');
-    await pending;
-    req.emit('close');
-    expect(res.write).toHaveBeenCalledTimes(1);
-    expect(res.write).toHaveBeenCalledWith(expect.stringContaining('completed'));
-    expect(res.end).toHaveBeenCalledTimes(1);
+    const response = await request(app).get(updatePath).expect(200);
+    expect(response.text.trim().split('\n\n')).toEqual(['data: {"type":"completed"}']);
     expect(mocks.update.requestCancel).not.toHaveBeenCalled();
   });
 
@@ -95,10 +96,10 @@ describe('owning SSE route cancellation', () => {
       progress({ phase: 'complete', data });
       return data;
     });
-    const { res, pending } = invoke(browserRouter, '/scrape/:personId');
-    await pending;
-    expect(res.write).toHaveBeenCalledTimes(1);
-    expect(res.write).toHaveBeenCalledWith(expect.stringContaining('event: complete'));
+    const response = await request(app).get(scrapePath).expect(200);
+    expect(response.text.trim().split('\n\n')).toEqual([
+      'event: complete\ndata: {"data":{"id":"KWCJ-QVS"},"personId":"KWCJ-QVS"}',
+    ]);
   });
 
   it('keeps a real HTTP stream alive after its incoming GET completes', async () => {
@@ -107,9 +108,7 @@ describe('owning SSE route cancellation', () => {
       await new Promise(resolve => setTimeout(resolve, 10));
       yield { type: 'completed' };
     });
-    const app = express();
-    app.use('/update', ancestryUpdateRouter);
-    const response = await request(app).get('/update/db/events?rootPersonId=root');
+    const response = await request(app).get(updatePath).expect(200);
     expect(response.text).toContain('started');
     expect(response.text).toContain('completed');
     expect(mocks.update.requestCancel).not.toHaveBeenCalled();
@@ -117,11 +116,9 @@ describe('owning SSE route cancellation', () => {
 
   it('does not cancel a separately running bulk background operation', async () => {
     mocks.bulk.isRunning.mockReturnValueOnce(true);
-    const { req, res, pending } = invoke(integrityRouter, '/:dbId/discover-all/events');
-    await pending;
-    req.emit('close');
+    const response = await request(app).get(bulkPath).expect(200);
+    expect(response.text).toContain('A bulk discovery operation is already running.');
     expect(mocks.bulk.run).not.toHaveBeenCalled();
     expect(mocks.bulk.requestCancel).not.toHaveBeenCalled();
-    expect(res.end).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,8 +1,6 @@
-import type { Database, DatabaseInfo, OnThisDayEvent, Person, PersonWithId } from '@fsf/shared';
+import type { Database, DatabaseInfo, OnThisDayEvent, PersonWithId } from '@fsf/shared';
 import type { createPostgresService } from '../db/postgres.service.ts';
 import { buildLifespan } from '../utils/lifespan.ts';
-import { parseYear } from '../utils/parseYear.ts';
-import { applyOverrideFields, createOverrideApplier, loadOverridesBatch } from '../utils/applyOverrides.ts';
 import { loadParentSlots } from './postgres-parent-slots.ts';
 import { getPostgresTreeStats } from './postgres-database-stats.ts';
 import { matchesAnniversary, sortAnniversaries } from './database-stats.ts';
@@ -56,7 +54,6 @@ interface RootRow {
 
 export function createPostgresDatabase(
   store: PostgresStore,
-  applyOverrides: (person: Person, id: string) => void | Promise<void> = createOverrideApplier(store),
   hasPhoto: (id: string) => boolean = () => false,
 ) {
   const resolvePersonId = async (id: string): Promise<string | null> => {
@@ -82,7 +79,12 @@ export function createPostgresDatabase(
 
   const getDatabaseInfo = async (id: string): Promise<DatabaseInfo> => {
     const dbId = await resolveDbId(id);
-    const row = await store.queryOne<RootRow>('SELECT * FROM database_info WHERE db_id = @dbId', { dbId });
+    const row = await store.queryOne<RootRow>(
+      `SELECT d.db_id, d.root_id, COALESCE(p.display_name, d.root_name) AS root_name,
+              d.source_provider, d.max_generations, d.is_sample, d.person_count
+       FROM database_info d LEFT JOIN person_effective p ON p.person_id = d.root_id
+       WHERE d.db_id = @dbId`, { dbId },
+    );
     if (!row) throw new DatabaseNotFoundError(`Database ${id} not found`);
     const identities = await store.queryAll<{ source: string; external_id: string }>(
       'SELECT source, external_id FROM external_identity WHERE person_id = @personId ORDER BY source, confidence ASC',
@@ -123,7 +125,7 @@ export function createPostgresDatabase(
       gender: string | null;
       living: boolean;
       bio: string | null;
-    }>(`SELECT person_id, display_name, birth_name, gender, living, bio FROM person WHERE person_id = ANY(@personIds::text[])`, params);
+    }>(`SELECT person_id, display_name, birth_name, gender, living, bio FROM person_effective WHERE person_id = ANY(@personIds::text[])`, params);
 
     // Batch: Vital events
     const vitalEvents = await store.queryAll<{
@@ -134,7 +136,7 @@ export function createPostgresDatabase(
       date_formal: string | null;
       place: string | null;
       place_id: string | null;
-    }>(`SELECT person_id, event_type, date_original, date_year, date_formal, place, place_id FROM vital_event WHERE person_id = ANY(@personIds::text[])`, params);
+    }>(`SELECT person_id, event_type, date_original, date_year, date_formal, place, place_id FROM vital_event_effective WHERE person_id = ANY(@personIds::text[])`, params);
 
     const parentMap = await loadParentSlots(store, personIds);
 
@@ -155,10 +157,7 @@ export function createPostgresDatabase(
       person_id: string;
       predicate: string;
       value_text: string | null;
-    }>(`SELECT c.person_id, c.predicate,
-         CASE WHEN o.override_id IS NOT NULL THEN o.override_value ELSE c.value_text END AS value_text
-       FROM claim c LEFT JOIN local_override o
-         ON o.entity_type = 'claim' AND o.entity_id = c.claim_id AND o.field_name = 'value_text'
+    }>(`SELECT c.person_id, c.predicate, c.value_text FROM claim_effective c
        WHERE c.person_id = ANY(@personIds::text[])`, params);
 
     // Build lookup maps
@@ -199,7 +198,6 @@ export function createPostgresDatabase(
     // `personIds`, so the caller's ordering (e.g. search's `ORDER BY display_name`)
     // is preserved; ids with no matching row are skipped.
     const rowById = new Map(persons.map((r) => [r.person_id, r]));
-    const overridesByPerson = await loadOverridesBatch(personIds, store);
 
     // Assemble PersonWithId results
     const results: PersonWithId[] = [];
@@ -257,11 +255,6 @@ export function createPostgresDatabase(
         location: birth?.place ?? death?.place ?? undefined,
         occupation: occupations[0] ?? undefined,
       };
-
-      // Apply local overrides
-      applyOverrideFields(person, overridesByPerson.get(pid) ?? []);
-      person.lifespan = buildLifespan(parseYear(person.birth?.date), parseYear(person.death?.date));
-      person.location = person.birth?.place ?? person.death?.place;
 
       results.push(person);
     }
@@ -336,7 +329,7 @@ export function createPostgresDatabase(
         'SELECT COUNT(*)::int AS count FROM database_membership WHERE db_id = @dbId', { dbId: internalId },
       );
       const rows = await store.queryAll<{ person_id: string }>(
-        `SELECT dm.person_id FROM database_membership dm JOIN person p ON p.person_id = dm.person_id
+        `SELECT dm.person_id FROM database_membership dm JOIN person_effective p ON p.person_id = dm.person_id
          WHERE dm.db_id = @dbId ORDER BY p.display_name, p.person_id LIMIT @limit OFFSET @offset`,
         { dbId: internalId, limit, offset },
       );
@@ -357,7 +350,7 @@ export function createPostgresDatabase(
       if (await resolveDbId(canonical)) throw Object.assign(new Error('Person is already a root'), { status: 409 });
       const maxGenerations = options?.maxGenerations ?? null;
       await store.transaction(async tx => {
-        const person = await tx.queryOne<{ display_name: string }>('SELECT display_name FROM person WHERE person_id = @canonical', { canonical });
+        const person = await tx.queryOne<{ display_name: string }>('SELECT display_name FROM person_effective WHERE person_id = @canonical', { canonical });
         if (!person) throw Object.assign(new Error('Person not found in database'), { status: 404 });
         await tx.run(
           `INSERT INTO database_info (db_id, root_id, root_name, max_generations, is_sample)
@@ -427,19 +420,17 @@ export function createPostgresDatabase(
       }>(
         `SELECT ve.person_id, p.display_name, p.gender, ve.event_type, ve.date_original, ve.date_year, ve.place,
            EXISTS (SELECT 1 FROM media m WHERE m.person_id = p.person_id) AS has_photo
-         FROM vital_event ve JOIN database_membership dm ON ve.person_id = dm.person_id AND dm.db_id = @dbId
-         JOIN person p ON ve.person_id = p.person_id
+         FROM vital_event_effective ve JOIN database_membership dm ON ve.person_id = dm.person_id AND dm.db_id = @dbId
+         JOIN person_effective p ON ve.person_id = p.person_id
          WHERE ve.event_type IN ('birth', 'death') AND ve.date_original IS NOT NULL`, { dbId },
       );
-      const events = new Map<string, OnThisDayEvent>();
+      const events: OnThisDayEvent[] = [];
       for (const row of rows) {
         if (!matchesAnniversary(row.date_original, month, day)) continue;
-        const key = `${row.person_id}:${row.event_type}`;
-        if (events.has(key)) continue;
-        events.set(key, { personId: row.person_id, displayName: row.display_name, gender: row.gender ?? undefined,
+        events.push({ personId: row.person_id, displayName: row.display_name, gender: row.gender ?? undefined,
           eventType: row.event_type, dateOriginal: row.date_original, year: row.date_year, place: row.place ?? undefined, hasPhoto: row.has_photo });
       }
-      return sortAnniversaries([...events.values()]);
+      return sortAnniversaries(events);
     },
   };
 }

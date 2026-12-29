@@ -59,7 +59,7 @@ async function buildQueueFromDatabase(
 
     // Get person name
     const person = await postgresService.queryOne<{ display_name: string }>(
-      'SELECT display_name FROM person WHERE person_id = @personId',
+      'SELECT display_name FROM person_effective WHERE person_id = @personId',
       { personId: current.personId }
     );
 
@@ -489,7 +489,7 @@ async function validateRoot(
 
   // Check if person exists
   const person = await postgresService.queryOne<{ display_name: string }>(
-    'SELECT display_name FROM person WHERE person_id = @personId',
+    'SELECT display_name FROM person_effective WHERE person_id = @personId',
     { personId: canonicalId }
   );
 
