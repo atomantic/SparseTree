@@ -2,7 +2,7 @@
  * Ancestry Update Service
  *
  * Orchestrates BFS traversal of ancestors to synchronize with Ancestry.com.
- * Processes free hints, ensures records exist, and downloads provider data.
+ * Processes free hints and downloads provider data.
  */
 
 import type { AncestryUpdateProgress, AncestryUpdateStatus } from '@fsf/shared';

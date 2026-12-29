@@ -432,7 +432,7 @@ export function AncestryUpdatePage() {
               <li>Processes free hints for each ancestor with an Ancestry link</li>
               <li>Traverses ancestors generation-by-generation using BFS</li>
               <li>Reports cached provider data status</li>
-              <li>Skips persons without Ancestry links (future: create new records)</li>
+              <li>Skips persons without Ancestry links</li>
             </ul>
             <p className="mt-3">
               <strong>Tip:</strong> Use Test Mode to see what would happen without actually processing hints.
