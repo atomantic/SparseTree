@@ -4,13 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import express from 'express';
+import { createServerApp, jsonBody } from '../../../server/src/lib/http.ts';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createPostgresService } from '../../../server/src/db/postgres.service.js';
-import { createVerificationRouter } from '../../../server/src/routes/verification.routes.js';
-import { createFamilySearchResponse } from '../../utils/fixtures.js';
+import { createPostgresService } from '../../../server/src/db/postgres.service.ts';
+import { createVerificationRouter } from '../../../server/src/routes/verification.routes.ts';
+import { createFamilySearchResponse } from '../../utils/fixtures.ts';
 
 const connectionString = process.env.SPARSETREE_TEST_DATABASE_URL;
 const describePostgres = connectionString ? describe : describe.skip;
@@ -18,7 +18,7 @@ const person = (personId: string) => ({ subjectType: 'person', personId });
 const edge = (personId: string, parentId: string) => ({ subjectType: 'parent_edge', personId, parentId });
 
 function createApp(store: ReturnType<typeof createPostgresService>) {
-  return express().use(express.json()).use('/api/verify', createVerificationRouter(store));
+  return createServerApp().use(jsonBody()).use('/api/verify', createVerificationRouter(store));
 }
 
 it('explains that verification requires PostgreSQL when it is unconfigured', async () => {
@@ -177,13 +177,13 @@ describePostgres('PostgreSQL guided verification', () => {
 
   it('keeps a decision when the rebuild CLI removes and restores a parent edge', async () => {
     const dataDir = await mkdtemp(join(tmpdir(), 'sparsetree-verification-'));
-    const personDir = join(dataDir, 'data', 'person');
+    const personDir = join(dataDir, 'data', 'provider-cache', 'familysearch');
     const project = new URL('../../../', import.meta.url);
     const rebuildUrl = new URL(connectionString!);
     rebuildUrl.searchParams.set('options', `-c search_path=${schema}`);
     const rebuild = async (parents: string[]) => {
       await writeFile(join(personDir, 'ROOT-001.json'), JSON.stringify(createFamilySearchResponse({ id: 'ROOT-001', parents })));
-      await promisify(execFile)(fileURLToPath(new URL('node_modules/.bin/tsx', project)), [
+      await promisify(execFile)(process.execPath, [
         fileURLToPath(new URL('scripts/rebuild.ts', project)), 'ROOT-001',
       ], { cwd: dataDir, env: { ...process.env, DATABASE_URL: rebuildUrl.href } });
     };

@@ -2,8 +2,8 @@
 
 import { createHash } from 'node:crypto';
 import type { QueryResultRow } from 'pg';
-import { ulid } from '../utils/ulid.js';
-import { parseYear } from '../utils/parseYear.js';
+import { ulid } from '../utils/ulid.ts';
+import { parseYear } from '../utils/parseYear.ts';
 import type {
   CanonicalIds,
   PostgresTransaction,
@@ -11,7 +11,7 @@ import type {
   ProviderNote,
   WritableDatabase,
   WritablePerson,
-} from './postgres-writer.types.js';
+} from './postgres-writer.types.ts';
 
 const FAMILYSEARCH_SOURCE = 'familysearch';
 const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/i;
@@ -152,7 +152,8 @@ async function upsertPerson(
      ON CONFLICT (source, external_id) DO UPDATE SET
        person_id = EXCLUDED.person_id,
        url = EXCLUDED.url,
-       confidence = EXCLUDED.confidence,
+       confidence = CASE WHEN EXCLUDED.source = 'familysearch' AND external_identity.confidence < 1.0
+         THEN external_identity.confidence ELSE EXCLUDED.confidence END,
        last_seen_at = EXCLUDED.last_seen_at`,
     {
       personId,

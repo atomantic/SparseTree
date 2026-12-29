@@ -1,16 +1,16 @@
 import { readFile } from 'node:fs/promises';
-import express from 'express';
+import { createServerApp, jsonBody, type Request, type Response, type NextFunction } from '../../../server/src/lib/http.ts';
 import request from 'supertest';
 import { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuditProgress, ProviderCache } from '@fsf/shared';
-import { createPostgresService } from '../../../server/src/db/postgres.service.js';
-import { createAuditPersistence } from '../../../server/src/services/audit-persistence.js';
-import { createAuditorService } from '../../../server/src/services/auditor-agent.service.js';
-import { createAuditorRouter } from '../../../server/src/routes/auditor.routes.js';
-import { getCachedProviderData } from '../../../server/src/utils/providerCache.js';
+import { createPostgresService } from '../../../server/src/db/postgres.service.ts';
+import { createAuditPersistence } from '../../../server/src/services/audit-persistence.ts';
+import { createAuditorService } from '../../../server/src/services/auditor-agent.service.ts';
+import { createAuditorRouter } from '../../../server/src/routes/auditor.routes.ts';
+import { getCachedProviderData } from '../../../server/src/utils/providerCache.ts';
 
-vi.mock('../../../server/src/utils/providerCache.js', { spy: true });
+vi.mock('../../../server/src/utils/providerCache.ts', { spy: true });
 
 const readProviderCache = vi.mocked(getCachedProviderData);
 
@@ -502,10 +502,10 @@ describePostgres('PostgreSQL auditor persistence and lifecycle', () => {
   });
 
   it('serves resolved REST payloads and streams lifecycle events through the production router', async () => {
-    const app = express();
-    app.use(express.json());
+    const app = createServerApp();
+    app.use(jsonBody());
     app.use('/api/audit', createAuditorRouter(auditor));
-    app.use((error: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    app.use((error: Error, _req: Request, res: Response, _next: NextFunction) => {
       res.status(500).json({ success: false, error: error.message });
     });
     const path = await request(app).post('/api/audit/db/path-audit').send({ personIds: ['root', 'father'] });

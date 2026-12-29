@@ -1,13 +1,13 @@
-import { databaseService } from './database.service.js';
-import { favoritesService, PRESET_TAGS } from './favorites.service.js';
-import { idMappingService } from './id-mapping.service.js';
-import { postgresService } from '../db/postgres.service.js';
-import { aiProvidersService } from './ai-providers.service.js';
-import { aiRunner } from './ai-runner.service.js';
-import { DEFAULT_AI_TIMEOUT_MS, type AiProvider } from './ai-provider-transport.js';
-import { logger } from '../lib/logger.js';
-import { isPossiblyLiving } from '../utils/isPossiblyLiving.js';
-import { parseYear } from '../utils/parseYear.js';
+import { databaseService } from './database.service.ts';
+import { favoritesService, PRESET_TAGS } from './favorites.service.ts';
+import { idMappingService } from './id-mapping.service.ts';
+import { postgresService } from '../db/postgres.service.ts';
+import { aiProvidersService } from './ai-providers.service.ts';
+import { aiRunner } from './ai-runner.service.ts';
+import { DEFAULT_AI_TIMEOUT_MS, type AiProvider } from './ai-provider-transport.ts';
+import { logger } from '../lib/logger.ts';
+import { isPossiblyLiving } from '../utils/isPossiblyLiving.ts';
+import { parseYear } from '../utils/parseYear.ts';
 import type { Person } from '@fsf/shared';
 
 export function getBirthYear(person: Person): number | null {
@@ -229,7 +229,7 @@ export const aiDiscoveryService = {
       // Rank only eligible people so excluded records never take up sample slots.
       const birthYearFilter = minBirthYear !== undefined
         ? `AND EXISTS (
-             SELECT 1 FROM vital_event ve
+             SELECT 1 FROM vital_event_effective ve
              WHERE ve.person_id = p.person_id
              AND ve.event_type = 'birth'
              AND ve.date_year >= @minBirthYear
@@ -243,14 +243,14 @@ export const aiDiscoveryService = {
       const rows = await postgresService.queryAll<{ person_id: string }>(
         `SELECT p.person_id
          FROM database_membership dm
-         JOIN person p ON dm.person_id = p.person_id
+         JOIN person_effective p ON dm.person_id = p.person_id
          WHERE dm.db_id = @dbId
          AND p.person_id = ANY(@eligibleIds::text[])
          ${birthYearFilter}
          ${generationFilter}
          ORDER BY
            CASE WHEN p.bio IS NOT NULL AND p.bio != '' THEN 0 ELSE 1 END,
-           CASE WHEN EXISTS (SELECT 1 FROM claim c WHERE c.person_id = p.person_id
+           CASE WHEN EXISTS (SELECT 1 FROM claim_effective c WHERE c.person_id = p.person_id
              AND c.predicate = 'occupation' AND c.value_text IS NOT NULL) THEN 0 ELSE 1 END,
            p.person_id
          LIMIT @limit`,
@@ -380,7 +380,7 @@ export const aiDiscoveryService = {
     }>(
       `SELECT d.person_id, p.display_name AS name, d.ai_reason, d.ai_tags, d.dismissed_at
        FROM discovery_dismissed d
-       LEFT JOIN person p ON p.person_id = d.person_id
+       LEFT JOIN person_effective p ON p.person_id = d.person_id
        WHERE d.db_id = @dbId
        ORDER BY d.dismissed_at DESC, d.person_id`,
       { dbId: internalDbId }

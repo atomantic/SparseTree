@@ -1,8 +1,8 @@
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createPostgresService } from '../../../server/src/db/postgres.service.js';
-import { createAuditorService } from '../../../server/src/services/auditor-agent.service.js';
-import { createAuditPersistence } from '../../../server/src/services/audit-persistence.js';
+import { createPostgresService } from '../../../server/src/db/postgres.service.ts';
+import { createAuditorService } from '../../../server/src/services/auditor-agent.service.ts';
+import { createAuditPersistence } from '../../../server/src/services/audit-persistence.ts';
 
 const connectionString = process.env.SPARSETREE_TEST_DATABASE_URL;
 const describePostgres = connectionString ? describe : describe.skip;

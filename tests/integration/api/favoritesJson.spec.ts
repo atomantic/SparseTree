@@ -1,28 +1,28 @@
 import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import express from 'express';
+import { createServerApp, jsonBody } from '../../../server/src/lib/http.ts';
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { errorHandler } from '../../../server/src/middleware/errorHandler.js';
-import { createFavoritesRouter } from '../../../server/src/routes/favorites.routes.js';
-import { augmentationRouter } from '../../../server/src/routes/augmentation.routes.js';
-import { augmentationService } from '../../../server/src/services/augmentation.service.js';
-import { postgresService } from '../../../server/src/db/postgres.service.js';
-import { createDatabaseService, databaseService } from '../../../server/src/services/database.service.js';
-import { AUGMENT_DIR, DATA_DIR } from '../../../server/src/utils/paths.js';
+import { errorHandler } from '../../../server/src/middleware/errorHandler.ts';
+import { createFavoritesRouter } from '../../../server/src/routes/favorites.routes.ts';
+import { augmentationRouter } from '../../../server/src/routes/augmentation.routes.ts';
+import { augmentationService } from '../../../server/src/services/augmentation.service.ts';
+import { postgresService } from '../../../server/src/db/postgres.service.ts';
+import { createDatabaseService, databaseService } from '../../../server/src/services/database.service.ts';
+import { AUGMENT_DIR, DATA_DIR } from '../../../server/src/utils/paths.ts';
 
-vi.mock('../../../server/src/utils/paths.js', async (importOriginal) => {
+vi.mock('../../../server/src/utils/paths.ts', async (importOriginal) => {
   const { mkdtempSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
-  const actual = await importOriginal<typeof import('../../../server/src/utils/paths.js')>();
+  const actual = await importOriginal<typeof import('../../../server/src/utils/paths.ts')>();
   const DATA_DIR = mkdtempSync(join(tmpdir(), 'sparsetree-json-favorites-'));
   return { ...actual, DATA_DIR, AUGMENT_DIR: join(DATA_DIR, 'augment') };
 });
 
 describe('JSON favorites API', () => {
-  const app = express();
-  app.use(express.json());
+  const app = createServerApp();
+  app.use(jsonBody());
   app.use('/api/favorites', createFavoritesRouter());
   app.use('/api/augment', augmentationRouter);
   app.use(errorHandler);

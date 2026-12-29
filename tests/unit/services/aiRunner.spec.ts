@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createAiRunner } from '../../../server/src/services/ai-runner.service.js';
-import type { AiProvider } from '../../../server/src/services/ai-provider-transport.js';
+import { createAiRunner } from '../../../server/src/services/ai-runner.service.ts';
+import type { AiProvider } from '../../../server/src/services/ai-provider-transport.ts';
 
 const provider: AiProvider = {
   id: 'preferred', type: 'api', name: 'Preferred', enabled: true,

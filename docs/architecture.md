@@ -3,8 +3,8 @@
 SparseTree keeps raw provider JSON as its source of truth and read fallback. PostgreSQL
 stores normalized query data, local edits, relationships, enrichment, and audit state.
 The explicit read-only local-data importer is the only SQLite use in supported
-runtime tooling; it transfers user metadata from older installations. Tests use a
-separate in-memory SQLite adapter without a native driver.
+runtime tooling. It transfers user metadata from older installations. Integration
+tests exercise database services against PostgreSQL.
 See [PostgreSQL database](./development.md#postgresql-database) for setup, recovery,
 backup, and write behavior.
 
@@ -22,7 +22,7 @@ backup, and write behavior.
 ├─────────────────────────────────────────────────────────────────┤
 │                     Layer 1: Raw Provider Cache                 │
 │  Immutable API responses from FamilySearch, Ancestry, etc.      │
-│                    (data/person/*.json)                         │
+│          (data/provider-cache/familysearch/*.json)               │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
@@ -30,9 +30,10 @@ backup, and write behavior.
 
 ```
 data/
-├── db-{root}.json       # Rebuildable provider graph snapshots
-├── person/              # Raw FamilySearch API responses (source of truth)
-│   └── {fsId}.json
+├── db-{root}.json       # FamilySearch graph snapshots and GEDCOM imports
+├── provider-cache/
+│   └── familysearch/    # Raw FamilySearch API responses
+│       └── {fsId}.json
 ├── blobs/               # Content-addressed media storage
 │   └── {hash[:2]}/
 │       └── {hash}.{ext}
@@ -44,6 +45,9 @@ data/
 ├── provider-config.json # Provider enable/disable settings
 └── .data-version        # Migration tracking
 ```
+
+For older installations with raw files in `data/person`, run
+`node scripts/migrate-legacy-cache.ts` before rebuilding or pruning.
 
 ## Identity Model
 
@@ -129,7 +133,7 @@ Available computed fields:
 ### Download (Provider → SparseTree)
 
 1. Fetch person from FamilySearch API
-2. Store raw JSON in `data/person/{fsId}.json` (immutable cache)
+2. Store raw JSON in `data/provider-cache/familysearch/{fsId}.json`
 3. Rebuild normalized PostgreSQL rows when `DATABASE_URL` is configured
 4. Register external ID mapping
 5. Download photos to blob storage
@@ -140,6 +144,12 @@ Available computed fields:
 2. Edit stored in PostgreSQL's `local_override` table
 3. UI shows override value, original preserved
 4. Override survives re-download from provider
+
+Use PostgreSQL's `person_effective`, `vital_event_effective`, and `claim_effective`
+views for display, search, and calculations. For each vital event, the newest
+edit wins separately for date and place. Without an edit, each field comes
+from the highest-confidence nonempty source, with the lowest row ID breaking
+ties. Provider comparisons and writes still use the underlying tables.
 
 ### Upload (SparseTree → Provider)
 

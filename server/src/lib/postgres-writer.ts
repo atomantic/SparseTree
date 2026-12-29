@@ -8,12 +8,12 @@
  */
 
 import type { QueryResultRow } from 'pg';
-import { postgresService } from '../db/postgres.service.js';
+import { postgresService } from '../db/postgres.service.ts';
 import {
   resolvePersonIds,
   syncPeople,
   type ExistingIdentityRow,
-} from './postgres-person-sync.js';
+} from './postgres-person-sync.ts';
 import type {
   PostgresRebuildOptions,
   PostgresRebuildResult,
@@ -21,12 +21,12 @@ import type {
   PostgresWriterService,
   WritableDatabase,
   WritablePerson,
-} from './postgres-writer.types.js';
+} from './postgres-writer.types.ts';
 
 export type {
   PostgresRebuildOptions,
   PostgresRebuildResult,
-} from './postgres-writer.types.js';
+} from './postgres-writer.types.ts';
 
 const FAMILYSEARCH_SOURCE = 'familysearch';
 
@@ -70,6 +70,10 @@ interface ExistingSpouseEdgeRow extends QueryResultRow {
   person2_id: string;
 }
 
+interface RankedIdentityRow extends ExistingIdentityRow {
+  confidence: number | null;
+}
+
 function calculateGenerations(rootExternalId: string, database: WritableDatabase): Map<string, number> {
   const generations = new Map<string, number>();
   const queue: Array<{ externalId: string; generation: number }> = [
@@ -104,7 +108,7 @@ async function syncRelationships(
     const childId = personIds.get(externalId)!;
     for (const [index, parentExternalId] of person.parents.entries()) {
       const parentId = parentExternalId ? personIds.get(parentExternalId) : undefined;
-      if (!parentId) continue;
+      if (!parentId || parentId === childId) continue;
       const parentRole = index === 0 ? 'father' : index === 1 ? 'mother' : 'parent';
       parentEdges.set(`${childId}:${parentId}`, { childId, parentId, parentRole });
     }
@@ -196,7 +200,6 @@ async function syncRelationships(
 async function syncDatabaseMembership(
   tx: PostgresTransaction,
   databaseId: string,
-  rootExternalId: string,
   rootPersonId: string,
   rootPerson: WritablePerson,
   personIds: Map<string, string>,
@@ -204,8 +207,13 @@ async function syncDatabaseMembership(
   isSample: boolean,
   source: string,
 ): Promise<void> {
+  const personGenerations = new Map<string, number>();
+  for (const [externalId, generation] of generations) {
+    const personId = personIds.get(externalId)!;
+    personGenerations.set(personId, Math.min(personGenerations.get(personId) ?? Infinity, generation));
+  }
   let actualMaxGeneration = 0;
-  for (const generation of generations.values()) {
+  for (const generation of personGenerations.values()) {
     actualMaxGeneration = Math.max(actualMaxGeneration, generation);
   }
   await tx.run(
@@ -233,7 +241,7 @@ async function syncDatabaseMembership(
     }
   );
 
-  for (const [externalId, personId] of personIds) {
+  for (const personId of new Set(personIds.values())) {
     await tx.run(
       `INSERT INTO database_membership (db_id, person_id, is_root, generation)
        VALUES (@databaseId, @personId, @isRoot, @generation)
@@ -243,8 +251,8 @@ async function syncDatabaseMembership(
       {
         databaseId,
         personId,
-        isRoot: externalId === rootExternalId,
-        generation: generations.get(externalId) ?? 0,
+        isRoot: personId === rootPersonId,
+        generation: personGenerations.get(personId) ?? 0,
       }
     );
   }
@@ -332,10 +340,11 @@ export function createPostgresWriter(service: PostgresWriterService = postgresSe
       // uniqueness constraints. Serialize rebuilds so two processes cannot
       // both observe an empty key and mint different ULIDs for the same fact.
       await lockPostgresRebuild(tx);
-      const existingIdentities = await tx.queryAll<ExistingIdentityRow>(
-        `SELECT external_id, person_id
+      const existingIdentities = await tx.queryAll<RankedIdentityRow>(
+        `SELECT external_id, person_id, confidence
          FROM external_identity
-         WHERE source = @source AND external_id = ANY(@externalIds::text[])`,
+         WHERE source = @source AND external_id = ANY(@externalIds::text[])
+         ORDER BY confidence ASC NULLS FIRST, id`,
         { source, externalIds }
       );
       const personIds = resolvePersonIds(externalIds, existingIdentities, canonicalIds);
@@ -343,14 +352,17 @@ export function createPostgresWriter(service: PostgresWriterService = postgresSe
       const databaseId = requestedDatabaseId ?? rootPersonId;
       const generations = calculateGenerations(rootExternalId, database);
 
-      await syncPeople(tx, externalIds, database, personIds, source);
+      // When both aliases occur in the graph, the surviving profile supplies the person facts.
+      const preferred = new Map(existingIdentities.map(row => [row.person_id, row]));
+      const aliases = new Set(existingIdentities.filter(row => source === FAMILYSEARCH_SOURCE
+        && (row.confidence ?? 0) < (preferred.get(row.person_id)?.confidence ?? 0)).map(row => row.external_id));
+      await syncPeople(tx, externalIds.filter(id => !aliases.has(id)), database, personIds, source);
       const relationshipCounts = await syncRelationships(tx, database, personIds, source);
       await syncDatabaseMembership(
         tx,
         databaseId,
-        rootExternalId,
         rootPersonId,
-        rootPerson,
+        aliases.has(rootExternalId) ? database[preferred.get(rootPersonId)!.external_id] : rootPerson,
         personIds,
         generations,
         isSample,
@@ -361,7 +373,7 @@ export function createPostgresWriter(service: PostgresWriterService = postgresSe
         databaseId,
         rootPersonId,
         personIds,
-        personCount: externalIds.length,
+        personCount: new Set(personIds.values()).size,
         ...relationshipCounts,
       };
     });

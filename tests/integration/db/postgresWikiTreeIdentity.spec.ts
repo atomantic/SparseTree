@@ -1,24 +1,24 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import express from 'express';
+import { createServerApp, jsonBody } from '../../../server/src/lib/http.ts';
 import request from 'supertest';
 import { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createPostgresService } from '../../../server/src/db/postgres.service.js';
-import { databaseService } from '../../../server/src/services/database.service.js';
-import { augmentationService, createAugmentationService } from '../../../server/src/services/augmentation.service.js';
-import { createIdMappingService, idMappingService } from '../../../server/src/services/id-mapping.service.js';
+import { createPostgresService } from '../../../server/src/db/postgres.service.ts';
+import { databaseService } from '../../../server/src/services/database.service.ts';
+import { augmentationService, createAugmentationService } from '../../../server/src/services/augmentation.service.ts';
+import { createIdMappingService, idMappingService } from '../../../server/src/services/id-mapping.service.ts';
 
 const fetchHtmlMock = vi.hoisted(() => vi.fn(async () => '<title>Test Person | WikiTree FREE Family Tree</title>'));
-vi.mock('../../../server/src/utils/fetchHtml.js', () => ({ fetchHtml: fetchHtmlMock }));
-import { linkWikiTree } from '../../../server/src/services/platform-linking.service.js';
-import { augmentationRouter } from '../../../server/src/routes/augmentation.routes.js';
+vi.mock('../../../server/src/utils/fetchHtml.ts', () => ({ fetchHtml: fetchHtmlMock }));
+import { linkWikiTree } from '../../../server/src/services/platform-linking.service.ts';
+import { augmentationRouter } from '../../../server/src/routes/augmentation.routes.ts';
 
 const connectionString = process.env.SPARSETREE_TEST_DATABASE_URL;
 const describePostgres = connectionString ? describe : describe.skip;
 const PERSON = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
-const app = express().use(express.json()).use('/api/augment', augmentationRouter);
+const app = createServerApp().use(jsonBody()).use('/api/augment', augmentationRouter);
 
 describePostgres('PostgreSQL WikiTree identity links', () => {
   const schema = `sparsetree_wikitree_${process.pid}_${Date.now()}`;

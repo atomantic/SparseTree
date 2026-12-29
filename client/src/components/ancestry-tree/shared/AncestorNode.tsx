@@ -5,8 +5,8 @@
  * Supports multiple sizes and lineage-based coloring.
  */
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Link } from 'react-router-dom';
-import { ChevronRight, ChevronDown, ChevronUp } from 'lucide-react';
+import { Link } from '../../../lib/router';
+import { ChevronRight, ChevronDown, ChevronUp } from '../../../lib/icons';
 import type { AncestryPersonCard } from '@fsf/shared';
 import { AvatarPlaceholder } from '../../avatars/AvatarPlaceholder';
 import { getLineageColor, getLineageColorWithOpacity, GENDER_COLORS } from '../utils/lineageColors';

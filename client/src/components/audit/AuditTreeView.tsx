@@ -6,7 +6,7 @@
  * and severity indicators, so users can work top-down.
  */
 import { useEffect, useState, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../../lib/router';
 import {
   AlertCircle,
   AlertTriangle,
@@ -17,7 +17,7 @@ import {
   Search,
   Scan,
   Target,
-} from 'lucide-react';
+} from '../../lib/icons';
 import toast from 'react-hot-toast';
 import { api } from '../../services/api';
 import type {

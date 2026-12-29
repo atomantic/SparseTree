@@ -1,5 +1,5 @@
 import { useState, useEffect, useId, useRef } from 'react';
-import { X, Loader2, Link2 } from 'lucide-react';
+import { X, Loader2, Link2 } from '../../lib/icons';
 import { AccessibleDialog } from '../ui/AccessibleDialog';
 
 import type { EditablePlatform } from '@fsf/shared';

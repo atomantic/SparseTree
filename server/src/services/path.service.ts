@@ -1,7 +1,7 @@
 import type { PathResult, PersonWithId } from '@fsf/shared';
-import { postgresService } from '../db/postgres.service.js';
-import { idMappingService } from './id-mapping.service.js';
-import { batchFetchPersons } from '../utils/batchFetchPersons.js';
+import { postgresService } from '../db/postgres.service.ts';
+import { idMappingService } from './id-mapping.service.ts';
+import { batchFetchPersons } from '../utils/batchFetchPersons.ts';
 
 type AncestryMap = Map<string, { parent: string; depth: number }>;
 

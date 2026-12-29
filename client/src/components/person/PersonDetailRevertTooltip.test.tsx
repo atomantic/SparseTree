@@ -1,5 +1,5 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from '../../lib/router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { PersonFamily } from '@fsf/shared';
 import { api, type LocalOverride } from '../../services/api';

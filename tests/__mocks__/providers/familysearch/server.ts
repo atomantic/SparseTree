@@ -3,7 +3,7 @@
  * Serves realistic HTML pages with fixture data
  */
 
-import express, { Express, Request, Response } from 'express';
+import { createServerApp, jsonBody, formBody, staticFiles, type ServerApp, type Request, type Response } from '../../../../server/src/lib/http.ts';
 import { readFileSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
@@ -85,13 +85,13 @@ interface ServerState {
  * Create a mock FamilySearch server
  */
 export function createMockFamilySearchServer(port = 3333): {
-  app: Express;
+  app: ServerApp;
   state: ServerState;
   addPerson: (person: MockPerson) => void;
   start: () => Promise<void>;
   stop: () => void;
 } {
-  const app = express();
+  const app = createServerApp();
   let server: ReturnType<typeof app.listen> | null = null;
 
   const state: ServerState = {
@@ -99,11 +99,11 @@ export function createMockFamilySearchServer(port = 3333): {
     currentUser: null
   };
 
-  app.use(express.json());
-  app.use(express.urlencoded({ extended: true }));
+  app.use(jsonBody());
+  app.use(formBody());
 
   // Static assets
-  app.use('/assets', express.static(join(__dirname, 'assets')));
+  app.use('/assets', staticFiles(join(__dirname, 'assets')));
 
   // Login page
   app.get('/signin', (_req: Request, res: Response) => {
@@ -112,7 +112,7 @@ export function createMockFamilySearchServer(port = 3333): {
 
   // Login handler
   app.post('/signin', (req: Request, res: Response) => {
-    const { userName, password } = req.body;
+    const { userName, password } = req.body ?? {};
 
     // Accept test credentials
     if (userName === 'testuser' && password === 'testpass') {

@@ -4,12 +4,12 @@
  * API endpoints for processing free hints on Ancestry.com
  */
 
-import { Router, Request, Response } from 'express';
-import { ancestryHintsService } from '../services/ancestry-hints.service.js';
-import { logger } from '../lib/logger.js';
-import { asyncHandler } from '../utils/asyncHandler.js';
+import { createRouter, type Request, type Response } from '../lib/http.ts';
+import { ancestryHintsService } from '../services/ancestry-hints.service.ts';
+import { logger } from '../lib/logger.ts';
+import { asyncHandler } from '../utils/asyncHandler.ts';
 
-const router = Router();
+const router = createRouter();
 
 /**
  * POST /:dbId/:personId - Process free hints for a single person

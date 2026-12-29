@@ -1,23 +1,23 @@
-import express from 'express';
+import { createServerApp, jsonBody } from '../../../server/src/lib/http.ts';
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { errorHandler } from '../../../server/src/middleware/errorHandler.js';
-import { logger } from '../../../server/src/lib/logger.js';
-import { createDatabaseRoutes } from '../../../server/src/routes/database.routes.js';
-import { createPersonRoutes } from '../../../server/src/routes/person.routes.js';
-import { exportRoutes } from '../../../server/src/routes/export.routes.js';
-import { gedcomRouter } from '../../../server/src/routes/gedcom.routes.js';
-import { exportService } from '../../../server/src/services/export.service.js';
-import { gedcomService } from '../../../server/src/services/gedcom.service.js';
-import { createJsonDatabase } from '../../../server/src/services/json-database.js';
-import { createPostgresDatabase, DatabaseNotFoundError } from '../../../server/src/services/postgres-database.js';
+import { errorHandler } from '../../../server/src/middleware/errorHandler.ts';
+import { logger } from '../../../server/src/lib/logger.ts';
+import { createDatabaseRoutes } from '../../../server/src/routes/database.routes.ts';
+import { createPersonRoutes } from '../../../server/src/routes/person.routes.ts';
+import { exportRoutes } from '../../../server/src/routes/export.routes.ts';
+import { gedcomRouter } from '../../../server/src/routes/gedcom.routes.ts';
+import { exportService } from '../../../server/src/services/export.service.ts';
+import { gedcomService } from '../../../server/src/services/gedcom.service.ts';
+import { createJsonDatabase } from '../../../server/src/services/json-database.ts';
+import { createPostgresDatabase, DatabaseNotFoundError } from '../../../server/src/services/postgres-database.ts';
 
 afterEach(() => vi.restoreAllMocks());
 
 describe('API error status handling', () => {
   it('returns parser errors as 400 and 413 with the error envelope and warning logs', async () => {
-    const server = express();
-    server.use(express.json({ limit: '100b' }));
+    const server = createServerApp();
+    server.use(jsonBody({ limit: 100 }));
     server.post('/', (_req, res) => res.json({ success: true }));
     server.use(errorHandler);
     const warning = vi.spyOn(logger, 'warn').mockImplementation(() => {});
@@ -36,7 +36,7 @@ describe('API error status handling', () => {
     await expect(json.getDatabaseInfo('missing')).rejects.toBeInstanceOf(DatabaseNotFoundError);
     await expect(json.getDatabase('missing')).rejects.toBeInstanceOf(DatabaseNotFoundError);
 
-    const server = express();
+    const server = createServerApp();
     server.get('/', async (_req, res) => res.json(await json.getDatabaseInfo('missing')));
     server.use(errorHandler);
     const response = await request(server).get('/').expect(404);
@@ -52,7 +52,7 @@ describe('API error status handling', () => {
     const personService = { listPersons: missing, getPerson: missing };
     vi.spyOn(exportService, 'exportJson').mockImplementation(missing);
     vi.spyOn(gedcomService, 'exportToGedcom').mockImplementation(missing);
-    const server = express();
+    const server = createServerApp();
     server.use('/api/databases', createDatabaseRoutes(databaseService as never));
     server.use('/api/persons', createPersonRoutes({ personService: personService as never }));
     server.use('/api/export', exportRoutes);
@@ -76,8 +76,8 @@ describe('API error status handling', () => {
       }),
     };
     const databaseService = createPostgresDatabase(store as never);
-    const server = express();
-    server.use(express.json());
+    const server = createServerApp();
+    server.use(jsonBody());
     server.use('/api/databases', createDatabaseRoutes(databaseService as never));
     server.use(errorHandler);
 
@@ -91,7 +91,7 @@ describe('API error status handling', () => {
 
   it('keeps unexpected failures at 500 and logs their stack trace', async () => {
     const failure = new Error('database unavailable');
-    const server = express();
+    const server = createServerApp();
     server.get('/', (_req, _res, next) => next(failure));
     server.use(errorHandler);
     const error = vi.spyOn(logger, 'error').mockImplementation(() => {});

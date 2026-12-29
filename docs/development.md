@@ -5,7 +5,7 @@
 ```
 SparseTree/
 ├── client/          # React + Vite + Tailwind frontend
-├── server/          # Express API backend
+├── server/          # Node.js API backend
 ├── shared/          # TypeScript types shared between client/server
 ├── lib/             # Core library (API client, path finding, etc.)
 ├── scripts/         # Migration and utility scripts
@@ -34,7 +34,7 @@ npm run build
 
 ### Development Mode
 
-The app runs via PM2 with auto-restart on file changes:
+Start the app with PM2:
 
 ```bash
 pm2 start ecosystem.config.cjs
@@ -42,6 +42,11 @@ pm2 start ecosystem.config.cjs
 
 - **Frontend**: http://localhost:6373
 - **Backend**: http://localhost:6374
+
+The API and CLI commands run TypeScript directly with Node's built-in type stripping.
+For server-only development with file watching, run `npm run dev -w server`
+after building the shared package. The workspace build checks the server, shared
+package, and CLI scripts for TypeScript syntax that requires transformation.
 
 To restart after config changes:
 
@@ -53,10 +58,10 @@ pm2 restart ecosystem.config.cjs
 
 ### PostgreSQL database
 
-Raw provider JSON in `data/person/` remains the source of truth and the read-only
-fallback. PostgreSQL stores normalized query data, search indexes, local edits,
-favorites, relationships, enrichment, and audit state. There is no SQLite runtime
-or native SQLite addon. Existing `data/sparsetree.db` files are left untouched;
+Raw FamilySearch responses live in `data/provider-cache/familysearch/`. Saved
+`data/db-*.json` trees provide the read-only fallback. PostgreSQL stores
+normalized query data, search indexes, local edits, favorites, relationships,
+enrichment, and audit state. There is no SQLite runtime or native SQLite addon. Existing `data/sparsetree.db` files are left untouched;
 they can be read only by the explicit legacy metadata importer below.
 
 PostgreSQL is optional for read-only browsing. Without `DATABASE_URL`, or when a
@@ -81,12 +86,13 @@ export DATABASE_URL='postgresql://sparsetree:<password>@localhost:5432/sparsetre
 
 Do not put database credentials in `ecosystem.config.cjs` or commit them. Apply the
 baseline and pending forward-only migrations, then rebuild normalized rows from the
-provider cache:
+provider cache. If your installation still has raw files in `data/person`, run
+`node scripts/migrate-legacy-cache.ts` before rebuilding.
 
 ```bash
 npm run migrate:status
 npm run migrate
-npx tsx scripts/rebuild.ts FAMILYSEARCH_ROOT_ID
+node scripts/rebuild.ts FAMILYSEARCH_ROOT_ID
 ```
 
 The server also applies pending migrations before opening its listener when
@@ -103,20 +109,31 @@ the photo migration after the import to recover any photos held in blob storage.
 
 #### Transfer local data from an older installation
 
-Stop application writes, rebuild provider identities in PostgreSQL, and then run
-the explicit one-time importer against the old database file. It opens the source
-read-only using Python's standard `sqlite3` module; the server and supported tools
-do not load a SQLite driver.
+Stop application writes and put the old SQLite database at `data/sparsetree.db`
+before the first PostgreSQL rebuild. Both `scripts/rebuild.ts` and
+`scripts/index.ts` read its FamilySearch ID mappings using Python 3's standard
+`sqlite3` module. Reusing the original person IDs keeps bookmarked person URLs
+and saved photos and augmentation files linked to the same people.
+
+Apply the PostgreSQL migrations, rebuild FamilySearch data, then run the one-time
+importer. Both the rebuild and the importer open the SQLite database read-only.
 
 ```bash
-npx tsx scripts/migrate-local-data-to-postgres.ts --sqlite data/sparsetree.db --dry-run
-npx tsx scripts/migrate-local-data-to-postgres.ts --sqlite data/sparsetree.db
+node scripts/migrate-local-data-to-postgres.ts --sqlite data/sparsetree.db --dry-run
+node scripts/migrate-local-data-to-postgres.ts --sqlite data/sparsetree.db
 ```
 
-Keep the legacy file as a backup until the imported data has been checked. The
-import is transactional, maps old identities to rebuilt PostgreSQL identities,
-and leaves the source file and blob files in place. There is no automatic import,
-conversion, or deletion of legacy database files.
+The importer maps people to their rebuilt FamilySearch identities and restores
+other provider IDs, people without a FamilySearch ID, their tree memberships,
+and non-FamilySearch relationships. The dry run reports what the import would
+copy and what PostgreSQL already has. Keep the legacy file and blob files as backups.
+
+If PostgreSQL already assigned different IDs, rebuild against a separate empty
+PostgreSQL database using the original SQLite snapshot and the new database URL.
+The same recovery applies if an earlier import left some local data behind.
+Save any edits made in PostgreSQL since the original rebuild before switching
+databases. Reapply those edits manually after the rebuild and import, then verify
+the recovered data before retiring the previous database.
 
 #### Backups and recovery
 

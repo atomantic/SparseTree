@@ -1,10 +1,10 @@
 import fs from 'fs';
 import path from 'path';
 import type { FavoriteData, FavoriteWithPerson, FavoritesList, PersonAugmentation } from '@fsf/shared';
-import { augmentationService } from './augmentation.service.js';
-import { databaseService } from './database.service.js';
-import { PRESET_TAGS } from './favorites.constants.js';
-import { readLegacyFavoriteFiles } from './legacy-favorites.js';
+import { augmentationService } from './augmentation.service.ts';
+import { databaseService } from './database.service.ts';
+import { PRESET_TAGS } from './favorites.constants.ts';
+import { readLegacyFavoriteFiles } from './legacy-favorites.ts';
 import {
   getAllTagsPostgres,
   getDbFavoritePostgres,
@@ -14,8 +14,8 @@ import {
   listFavoritesPostgres,
   removeDbFavoritePostgres,
   setDbFavoritePostgres,
-} from './favorites-postgres.service.js';
-import { DATA_DIR, AUGMENT_DIR, PHOTOS_DIR, ensureDir, findLocalPhoto, localPhotoRoute, requireFileId, resolveInside } from '../utils/paths.js';
+} from './favorites-postgres.service.ts';
+import { DATA_DIR, AUGMENT_DIR, PHOTOS_DIR, ensureDir, findLocalPhoto, localPhotoRoute, requireFileId, resolveInside } from '../utils/paths.ts';
 
 export { PRESET_TAGS };
 

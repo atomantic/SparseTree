@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { ancestryUpdateService } from '../../../server/src/services/ancestry-update.service.js';
+import { ancestryUpdateService } from '../../../server/src/services/ancestry-update.service.ts';
 
 const mocks = vi.hoisted(() => ({
   getAugmentation: vi.fn(),
@@ -9,29 +9,29 @@ const mocks = vi.hoisted(() => ({
   refreshFromProvider: vi.fn(),
 }));
 
-vi.mock('../../../server/src/db/postgres.service.js', () => ({
+vi.mock('../../../server/src/db/postgres.service.ts', () => ({
   postgresService: {
     queryOne: async (_sql: string, { personId }: { personId: string }) => ({ display_name: personId }),
     queryAll: async (_sql: string, { personId }: { personId: string }) =>
       personId === 'root' ? [{ parent_id: 'parent' }, { parent_id: 'other-parent' }] : [],
   },
 }));
-vi.mock('../../../server/src/services/augmentation.service.js', () => ({
+vi.mock('../../../server/src/services/augmentation.service.ts', () => ({
   augmentationService: { getAugmentation: mocks.getAugmentation },
 }));
-vi.mock('../../../server/src/services/platform-linking.service.js', () => ({
+vi.mock('../../../server/src/services/platform-linking.service.ts', () => ({
   parseAncestryUrl: () => ({ treeId: 'tree', ancestryPersonId: 'person' }),
 }));
-vi.mock('../../../server/src/services/browser.service.js', () => ({
+vi.mock('../../../server/src/services/browser.service.ts', () => ({
   browserService: { verifyAndReconnect: async () => true },
 }));
-vi.mock('../../../server/src/services/provider.service.js', () => ({
+vi.mock('../../../server/src/services/provider.service.ts', () => ({
   providerService: { ensureAuthenticated: mocks.ensureAuthenticated },
 }));
-vi.mock('../../../server/src/services/ancestry-hints.service.js', () => ({
+vi.mock('../../../server/src/services/ancestry-hints.service.ts', () => ({
   ancestryHintsService: { processPersonHints: mocks.processPersonHints },
 }));
-vi.mock('../../../server/src/services/multi-platform-comparison.service.js', () => ({
+vi.mock('../../../server/src/services/multi-platform-comparison.service.ts', () => ({
   multiPlatformComparisonService: {
     getCachedProviderDataForPerson: mocks.getCachedProviderDataForPerson,
     refreshFromProvider: mocks.refreshFromProvider,
@@ -47,9 +47,9 @@ beforeEach(() => {
   mocks.refreshFromProvider.mockResolvedValue({});
 });
 
-async function runUpdate(testMode = false) {
+async function runUpdate(testMode = false, signal?: AbortSignal) {
   const events = [];
-  for await (const event of ancestryUpdateService.runAncestryUpdate('tree', 'root', 'full', testMode)) {
+  for await (const event of ancestryUpdateService.runAncestryUpdate('tree', 'root', 'full', testMode, signal)) {
     events.push(structuredClone(event));
   }
   return events;
@@ -118,4 +118,14 @@ it('skips session checks in test mode and provider work for unlinked people', as
   expect(mocks.processPersonHints).not.toHaveBeenCalled();
   expect(mocks.refreshFromProvider).not.toHaveBeenCalled();
   expect(dryRunEvents.at(-1)).toMatchObject({ type: 'completed', stats: { errors: 0 } });
+});
+
+it('passes the update cancellation signal to each Ancestry refresh', async () => {
+  const { signal } = new AbortController();
+
+  const events = await runUpdate(false, signal);
+
+  expect(mocks.refreshFromProvider).toHaveBeenNthCalledWith(1, 'tree', 'root', 'ancestry', signal);
+  expect(mocks.refreshFromProvider).toHaveBeenCalledTimes(3);
+  expect(events.at(-1)).toMatchObject({ type: 'completed', stats: { dataDownloaded: 3, errors: 0 } });
 });

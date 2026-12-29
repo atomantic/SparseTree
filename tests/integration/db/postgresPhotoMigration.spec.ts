@@ -3,22 +3,22 @@ import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import express from 'express';
+import { createServerApp } from '../../../server/src/lib/http.ts';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
-import { createPostgresService } from '../../../server/src/db/postgres.service.js';
-import { createIdMappingService } from '../../../server/src/services/id-mapping.service.js';
-import { createBlobService } from '../../../server/src/services/blob.service.js';
-import { personService } from '../../../server/src/services/person.service.js';
-import { databaseService } from '../../../server/src/services/database.service.js';
-import { createPersonRoutes } from '../../../server/src/routes/person.routes.js';
-import { browserRouter } from '../../../server/src/routes/browser.routes.js';
-import { createFamilySearchResponse } from '../../utils/fixtures.js';
+import { createPostgresService } from '../../../server/src/db/postgres.service.ts';
+import { createIdMappingService } from '../../../server/src/services/id-mapping.service.ts';
+import { createBlobService } from '../../../server/src/services/blob.service.ts';
+import { personService } from '../../../server/src/services/person.service.ts';
+import { databaseService } from '../../../server/src/services/database.service.ts';
+import { createPersonRoutes } from '../../../server/src/routes/person.routes.ts';
+import { browserRouter } from '../../../server/src/routes/browser.routes.ts';
+import { createFamilySearchResponse } from '../../utils/fixtures.ts';
 
 const photoDirectory = vi.hoisted(() => ({ current: '' }));
-vi.mock('../../../server/src/utils/paths.js', async importOriginal => {
-  const actual = await importOriginal<typeof import('../../../server/src/utils/paths.js')>();
+vi.mock('../../../server/src/utils/paths.ts', async importOriginal => {
+  const actual = await importOriginal<typeof import('../../../server/src/utils/paths.ts')>();
   return {
     ...actual,
     get PHOTOS_DIR() { return photoDirectory.current; },
@@ -33,7 +33,7 @@ const run = promisify(execFile);
 const projectDir = join(import.meta.dirname, '../../..');
 
 function getApi(personId: string) {
-  const app = express();
+  const app = createServerApp();
   app.use('/api/browser', browserRouter);
   app.use('/api/persons', createPersonRoutes({
     personService: {
@@ -56,7 +56,7 @@ describePostgres('photo migration after enabling PostgreSQL', () => {
     const url = new URL(connectionString!);
     url.searchParams.set('options', `-c search_path=${schema}`);
     const store = createPostgresService({ connectionString: url.href });
-    const runCli = (script: string, ...args: string[]) => run(join(projectDir, 'node_modules/.bin/tsx'),
+    const runCli = (script: string, ...args: string[]) => run(process.execPath,
       [join(projectDir, 'scripts', script), ...args], { cwd: directory, env: { ...process.env, DATABASE_URL: url.href } });
     const familyRoute = (id: string) => `/api/persons/TEST-123/${id}/family`;
     const photoRoute = (id: string) => `/api/browser/photos/${id}`;
@@ -66,8 +66,8 @@ describePostgres('photo migration after enabling PostgreSQL', () => {
       await admin.query(`CREATE SCHEMA "${schema}"`);
       await store.initDb();
       await mkdir(photosDir, { recursive: true });
-      await mkdir(join(dataDir, 'person'));
-      await writeFile(join(dataDir, 'person/TEST-123.json'), JSON.stringify(createFamilySearchResponse()));
+      await mkdir(join(dataDir, 'provider-cache', 'familysearch'), { recursive: true });
+      await writeFile(join(dataDir, 'provider-cache/familysearch/TEST-123.json'), JSON.stringify(createFamilySearchResponse()));
       await writeFile(join(photosDir, 'TEST-123.jpg'), portrait);
       await symlink('TEST-123.jpg', join(photosDir, 'TEST-123-familysearch.jpg'));
       const jsonApi = getApi('TEST-123');

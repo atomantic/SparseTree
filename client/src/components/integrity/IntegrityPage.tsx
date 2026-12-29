@@ -1,6 +1,6 @@
 import { getProviderDisplay } from '../../constants/providers';
 import { useEffect, useState, useRef, useCallback, useId } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate } from '../../lib/router';
 import {
   ShieldCheck,
   RefreshCw,
@@ -11,7 +11,7 @@ import {
   Clock,
   Play,
   Square,
-} from 'lucide-react';
+} from '../../lib/icons';
 import toast from 'react-hot-toast';
 import { api } from '../../services/api';
 import type {

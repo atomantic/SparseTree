@@ -5,19 +5,19 @@
  * Comparison uses cached API data (refreshed via familysearch-refresh.service).
  */
 
-import { Page } from 'playwright';
+import type { Page } from 'playwright';
 import { rmSync, symlinkSync, statSync } from 'fs';
 import { join, basename, extname, relative, dirname } from 'path';
-import { browserService, isFamilySearchAuthUrl } from './browser.service.js';
-import { personService } from './person.service.js';
-import { localOverrideService } from './local-override.service.js';
-import { idMappingService } from './id-mapping.service.js';
-import { familySearchRefreshService } from './familysearch-refresh.service.js';
-import { postgresService } from '../db/postgres.service.js';
-import { providerService } from './provider.service.js';
-import { logger, urlForLog } from '../lib/logger.js';
-import { DATA_DIR, PHOTOS_DIR, findLocalPhoto, hasLocalPhoto, localPhotoRoute, removeOtherPhotoExtension } from '../utils/paths.js';
-import type { PhotoExtension } from '../utils/photo-formats.js';
+import { browserService, isFamilySearchAuthUrl } from './browser.service.ts';
+import { personService } from './person.service.ts';
+import { localOverrideService } from './local-override.service.ts';
+import { idMappingService } from './id-mapping.service.ts';
+import { familySearchRefreshService } from './familysearch-refresh.service.ts';
+import { postgresService } from '../db/postgres.service.ts';
+import { providerService } from './provider.service.ts';
+import { logger, urlForLog } from '../lib/logger.ts';
+import { DATA_DIR, PHOTOS_DIR, findLocalPhoto, hasLocalPhoto, localPhotoRoute, removeOtherPhotoExtension } from '../utils/paths.ts';
+import type { PhotoExtension } from '../utils/photo-formats.ts';
 
 export function resolveFamilySearchPhoto(canonicalId: string, photosDir = PHOTOS_DIR) {
   // Preserve upload priority: ancestry > wikitree > wiki > generic.

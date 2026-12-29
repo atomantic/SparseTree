@@ -33,14 +33,14 @@ npm run migrate:status               # Check migration status
 ./update.sh                          # Pull, build, migrate, restart
 
 # Download ancestry
-FS_ACCESS_TOKEN=TOKEN npx tsx scripts/index.ts PERSON_ID --max=10
+FS_ACCESS_TOKEN=TOKEN node scripts/index.ts PERSON_ID --max=10
 ```
 
 ## Project Structure
 
 ```
 client/                         # React + Vite + Tailwind frontend
-server/                         # Express API backend
+server/                         # Node.js API backend
   src/
     lib/                        # Core library modules
       config.ts                 # API credentials, rate limits
@@ -66,13 +66,16 @@ docs/                           # Documentation
 ```
 Layer 3: Local Overrides    → User edits (PostgreSQL local_override)
 Layer 2: Normalized Data    → PostgreSQL (person, life_event, parent_edge, etc.)
-Layer 1: Raw Provider Cache → JSON files (data/person/*.json)
+Layer 1: Raw Provider Cache → JSON files (data/provider-cache/familysearch/*.json)
 ```
 
 - **Canonical IDs**: ULIDs (26-char, owned by SparseTree)
 - **External IDs**: Provider-specific (FamilySearch, Ancestry, etc.)
 - **PostgreSQL**: Normalized query data and local edits; JSON remains the provider-cache source and read fallback
 - **DATABASE_URL**: Optional; without it, read-only API views fall back to JSON and database writes are unavailable
+
+For older installations with raw files in `data/person`, run
+`node scripts/migrate-legacy-cache.ts` before rebuilding or pruning.
 
 ## Git Workflow
 

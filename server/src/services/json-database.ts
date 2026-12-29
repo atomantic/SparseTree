@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Database, DatabaseInfo, OnThisDayEvent, PersonWithId } from '@fsf/shared';
-import { DATA_DIR } from '../utils/paths.js';
-import { parseYear } from '../utils/parseYear.js';
-import { getJsonTreeStats, matchesAnniversary, sortAnniversaries } from './database-stats.js';
-import { DatabaseNotFoundError } from './postgres-database.js';
+import { DATA_DIR } from '../utils/paths.ts';
+import { parseYear } from '../utils/parseYear.ts';
+import { getJsonTreeStats, matchesAnniversary, sortAnniversaries } from './database-stats.ts';
+import { DatabaseNotFoundError } from './postgres-database.ts';
 
 export function createJsonDatabase(
   dataDir = DATA_DIR,

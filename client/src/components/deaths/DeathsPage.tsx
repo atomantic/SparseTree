@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
-import { Search, Loader2, Skull, Sparkles, X } from 'lucide-react';
+import { Link, useLocation, useNavigationType, useSearchParams } from '../../lib/router';
+import { Search, Loader2, Skull, Sparkles, X } from '../../lib/icons';
 import { api } from '../../services/api';
 import { deathsApi } from '../../services/deaths-api';
 import type { DeathListItem, DeathListResult } from '../../services/deaths-api';

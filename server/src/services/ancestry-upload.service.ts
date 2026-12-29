@@ -8,18 +8,18 @@
 import { copyFileSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join } from 'node:path';
-import { Page } from 'playwright';
-import { browserService } from './browser.service.js';
-import { augmentationService } from './augmentation.service.js';
-import { parseAncestryUrl } from './platform-linking.service.js';
-import { idMappingService } from './id-mapping.service.js';
-import { credentialsService } from './credentials.service.js';
-import { providerService } from './provider.service.js';
-import { personService } from './person.service.js';
-import { normalizeComparisonValue, parseComparisonDate } from './multi-platform-comparison.service.js';
-import { getScraper } from './scrapers/index.js';
-import { logger } from '../lib/logger.js';
-import type { FieldDifference, PhotoComparison, UploadResult } from './familysearch-upload.service.js';
+import type { Page } from 'playwright';
+import { browserService } from './browser.service.ts';
+import { augmentationService } from './augmentation.service.ts';
+import { parseAncestryUrl } from './platform-linking.service.ts';
+import { idMappingService } from './id-mapping.service.ts';
+import { credentialsService } from './credentials.service.ts';
+import { providerService } from './provider.service.ts';
+import { personService } from './person.service.ts';
+import { normalizeComparisonValue, parseComparisonDate } from './multi-platform-comparison.service.ts';
+import { getScraper } from './scrapers/index.ts';
+import { logger } from '../lib/logger.ts';
+import type { FieldDifference, PhotoComparison, UploadResult } from './familysearch-upload.service.ts';
 import {
   PHOTOS_DIR,
   findLocalPhoto,
@@ -27,9 +27,9 @@ import {
   removeOtherPhotoExtension,
   requireFileId,
   resolveInside,
-} from '../utils/paths.js';
-import type { PhotoExtension } from '../utils/photo-formats.js';
-import { getCachedProviderData, saveProviderCache } from '../utils/providerCache.js';
+} from '../utils/paths.ts';
+import type { PhotoExtension } from '../utils/photo-formats.ts';
+import { getCachedProviderData, saveProviderCache } from '../utils/providerCache.ts';
 
 type VitalData = Partial<Record<'name' | 'birthDate' | 'birthPlace' | 'deathDate' | 'deathPlace', string>>;
 

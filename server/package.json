@@ -4,20 +4,16 @@
   "type": "module",
   "main": "dist/index.js",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
+    "dev": "node --watch src/index.ts",
     "build": "tsc && cp src/db/*.sql dist/db/ && if [ -d src/db/postgres-migrations ]; then mkdir -p dist/db/postgres-migrations && cp -R src/db/postgres-migrations/. dist/db/postgres-migrations/; fi",
-    "start": "tsx src/index.ts"
+    "start": "node src/index.ts"
   },
   "dependencies": {
     "@fsf/shared": "*",
-    "express": "^5.3.0",
     "pg": "^8.23.1",
-    "playwright": "^1.65.2",
-    "tsx": "^4.23.16"
+    "playwright": "^1.65.2"
   },
   "devDependencies": {
-    "@types/express": "^5.0.0",
-    "@types/express-serve-static-core": "~5.1.5",
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "typescript": "^7.1.2"

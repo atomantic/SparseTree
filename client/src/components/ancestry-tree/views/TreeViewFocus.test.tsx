@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { AncestryPersonCard, AncestryTreeResult } from '@fsf/shared';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter } from '../../../lib/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HorizontalPedigreeView } from './HorizontalPedigreeView';
 import { VerticalFamilyView } from './VerticalFamilyView';

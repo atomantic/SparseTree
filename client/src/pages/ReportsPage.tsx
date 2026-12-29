@@ -9,7 +9,7 @@ import {
   FileCode2,
   Play,
   Square,
-} from 'lucide-react';
+} from '../lib/icons';
 import { api } from '../services/api';
 import { useSSE } from '../hooks/useSSE';
 

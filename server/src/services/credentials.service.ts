@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import type { BuiltInProvider, ProviderCredentials, CredentialsStatus, AutoLoginMethod } from '@fsf/shared';
-import { DATA_DIR } from '../utils/paths.js';
+import { DATA_DIR } from '../utils/paths.ts';
 
 const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 16;

@@ -1,7 +1,7 @@
-import { Router, Request, Response } from 'express';
-import { gedcomService } from '../services/gedcom.service';
+import { createRouter, type Request, type Response } from '../lib/http.ts';
+import { gedcomService } from '../services/gedcom.service.ts';
 
-const router = Router();
+const router = createRouter();
 
 const requireGedcomContent = (content: string | undefined, res: Response): boolean => {
   if (!content) {

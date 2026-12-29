@@ -3,7 +3,7 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { createMockFamilySearchServer, type MockPerson } from '../__mocks__/providers/familysearch/server';
+import { createMockFamilySearchServer, type MockPerson } from '../__mocks__/providers/familysearch/server.ts';
 
 // Every test shares one mock server on a fixed port and some mutate its login
 // state, so the file must run in a single worker. Under fullyParallel, each

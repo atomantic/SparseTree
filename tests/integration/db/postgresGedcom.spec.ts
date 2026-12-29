@@ -1,35 +1,35 @@
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { Pool } from 'pg';
-import express from 'express';
+import { createServerApp } from '../../../server/src/lib/http.ts';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Database } from '@fsf/shared';
-import { createApp } from '../../../server/src/app.js';
-import { createPostgresService, postgresService } from '../../../server/src/db/postgres.service.js';
-import { createPostgresWriter, postgresWriter } from '../../../server/src/lib/postgres-writer.js';
+import { createApp } from '../../../server/src/app.ts';
+import { createPostgresService, postgresService } from '../../../server/src/db/postgres.service.ts';
+import { createPostgresWriter, postgresWriter } from '../../../server/src/lib/postgres-writer.ts';
 import json2person from '../../../server/src/lib/familysearch/transformer.js';
-import { createDatabaseService, databaseService } from '../../../server/src/services/database.service.js';
-import { createJsonDatabase } from '../../../server/src/services/json-database.js';
-import { createPostgresDatabase } from '../../../server/src/services/postgres-database.js';
-import { gedcomService } from '../../../server/src/services/gedcom.service.js';
-import { createDeathsService, deathsService } from '../../../server/src/services/deaths.service.js';
-import { ancestryTreeRouter } from '../../../server/src/routes/ancestry-tree.routes.js';
-import { createPersonRoutes } from '../../../server/src/routes/person.routes.js';
-import { deathsRouter } from '../../../server/src/routes/deaths.routes.js';
-import { createFavoritesRouter } from '../../../server/src/routes/favorites.routes.js';
+import { createDatabaseService, databaseService } from '../../../server/src/services/database.service.ts';
+import { createJsonDatabase } from '../../../server/src/services/json-database.ts';
+import { createPostgresDatabase } from '../../../server/src/services/postgres-database.ts';
+import { gedcomService } from '../../../server/src/services/gedcom.service.ts';
+import { createDeathsService, deathsService } from '../../../server/src/services/deaths.service.ts';
+import { ancestryTreeRouter } from '../../../server/src/routes/ancestry-tree.routes.ts';
+import { createPersonRoutes } from '../../../server/src/routes/person.routes.ts';
+import { deathsRouter } from '../../../server/src/routes/deaths.routes.ts';
+import { createFavoritesRouter } from '../../../server/src/routes/favorites.routes.ts';
 
 const fixture = vi.hoisted(() => ({ directory: '' }));
 
-vi.mock('../../../server/src/utils/paths.js', async () => {
+vi.mock('../../../server/src/utils/paths.ts', async () => {
   const path = await import('node:path');
   const os = await import('node:os');
   const { randomUUID } = await import('node:crypto');
   fixture.directory = path.join(os.tmpdir(), `sparsetree-gedcom-${randomUUID()}`);
-  const actual = await vi.importActual<typeof import('../../../server/src/utils/paths.js')>('../../../server/src/utils/paths.js');
+  const actual = await vi.importActual<typeof import('../../../server/src/utils/paths.ts')>('../../../server/src/utils/paths.ts');
   return { ...actual, DATA_DIR: fixture.directory };
 });
-vi.mock('../../../server/src/services/scraper.service.js', () => ({ scraperService: { hasPhoto: () => false } }));
+vi.mock('../../../server/src/services/scraper.service.ts', () => ({ scraperService: { hasPhoto: () => false } }));
 
 const connectionString = process.env.SPARSETREE_TEST_DATABASE_URL;
 const describePostgres = connectionString ? describe : describe.skip;
@@ -157,7 +157,7 @@ describePostgres('GEDCOM import and export against PostgreSQL', () => {
 
     vi.spyOn(databaseService, 'getPerson').mockImplementation(service.getPerson);
     vi.spyOn(databaseService, 'getAncestorsLimited').mockImplementation(service.getAncestorsLimited);
-    const app = express();
+    const app = createServerApp();
     app.use('/api/persons', createPersonRoutes());
     app.use('/api/ancestry-tree', ancestryTreeRouter);
     const api = request(app);
@@ -366,7 +366,7 @@ describePostgres('GEDCOM import and export against PostgreSQL', () => {
     vi.spyOn(postgresService, 'queryAll').mockImplementation(store.queryAll);
     vi.spyOn(deathsService, 'listDeaths').mockImplementation(deaths.listDeaths);
 
-    const app = express().use('/api/deaths', deathsRouter).use('/api/favorites', createFavoritesRouter());
+    const app = createServerApp().use('/api/deaths', deathsRouter).use('/api/favorites', createFavoritesRouter());
     const listDeaths = (dbId: string) => request(app).get('/api/deaths').query({ dbId }).expect(200);
     const sparseTree = (dbId: string) => request(app)
       .get(`/api/favorites/db/${dbId}/sparse-tree`)

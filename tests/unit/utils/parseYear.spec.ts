@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseYear } from '../../../server/src/utils/parseYear.js';
+import { parseYear } from '../../../server/src/utils/parseYear.ts';
 
 describe('parseYear', () => {
   it.each([

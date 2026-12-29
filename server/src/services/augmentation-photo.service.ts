@@ -1,13 +1,13 @@
 import fs from 'fs';
 import type { PersonAugmentation, PlatformType } from '@fsf/shared';
-import { augmentationService } from './augmentation.service.js';
-import { scrapeWikipedia, scrapeAncestryPhoto, scrapeLinkedIn, scrapeWikiTree } from './platform-linking.service.js';
-import { logger } from '../lib/logger.js';
-import { sanitizePersonId } from '../utils/validation.js';
-import { PHOTOS_DIR, findPhoto, resolveInside } from '../utils/paths.js';
-import { getCachedProviderData } from '../utils/providerCache.js';
-import { downloadImage } from '../utils/downloadImage.js';
-import { normalizePhotoUrl } from '../utils/normalizePhotoUrl.js';
+import { augmentationService } from './augmentation.service.ts';
+import { scrapeWikipedia, scrapeAncestryPhoto, scrapeLinkedIn, scrapeWikiTree } from './platform-linking.service.ts';
+import { logger } from '../lib/logger.ts';
+import { sanitizePersonId } from '../utils/validation.ts';
+import { PHOTOS_DIR, findPhoto, resolveInside } from '../utils/paths.ts';
+import { getCachedProviderData } from '../utils/providerCache.ts';
+import { downloadImage } from '../utils/downloadImage.ts';
+import { normalizePhotoUrl } from '../utils/normalizePhotoUrl.ts';
 
 /** Map platform name to the photo filename suffix */
 function photoSuffixFor(platform: string): string {

@@ -1,9 +1,9 @@
-import { Router } from 'express';
-import { searchService as defaultSearchService } from '../services/search.service.js';
+import { createRouter } from '../lib/http.ts';
+import { searchService as defaultSearchService } from '../services/search.service.ts';
 import type { SearchParams } from '@fsf/shared';
 
 export const createSearchRoutes = (searchService = defaultSearchService) => {
-  const searchRoutes = Router();
+  const searchRoutes = createRouter();
 
   const parsePositiveQueryInteger = (value: unknown, fallback: number, maximum = Number.MAX_SAFE_INTEGER): number => {
     if (typeof value !== 'string' || !/^\d+$/.test(value)) return fallback;

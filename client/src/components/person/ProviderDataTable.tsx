@@ -1,6 +1,6 @@
 import { getProviderDisplay, PROVIDER_DISPLAY } from '../../constants/providers';
 import { useState, useEffect, useRef, type ReactNode } from 'react';
-import { ExternalLink, Download, Upload, Camera, Link2, Loader2, Check, AlertCircle, User, ArrowRight, ChevronDown, Zap } from 'lucide-react';
+import { ExternalLink, Download, Upload, Camera, Link2, Loader2, Check, AlertCircle, User, ArrowRight, ChevronDown, Zap } from '../../lib/icons';
 import toast from 'react-hot-toast';
 import type { PersonAugmentation, MultiPlatformComparison, BuiltInProvider, ComparisonStatus, PlatformType, EditablePlatform } from '@fsf/shared';
 import { api } from '../../services/api';

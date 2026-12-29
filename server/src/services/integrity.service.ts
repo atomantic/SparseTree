@@ -1,4 +1,4 @@
-import { databaseService } from './database.service.js';
+import { databaseService } from './database.service.ts';
 /**
  * Data Integrity Service
  *
@@ -15,10 +15,10 @@ import {
   type StaleRecord,
   type BuiltInProvider,
 } from '@fsf/shared';
-import { postgresService } from '../db/postgres.service.js';
-import { logger } from '../lib/logger.js';
-import { resolveProviderCacheFile } from '../utils/providerCache.js';
-import { InvalidPathError } from '../utils/paths.js';
+import { postgresService } from '../db/postgres.service.ts';
+import { logger } from '../lib/logger.ts';
+import { resolveProviderCacheFile } from '../utils/providerCache.ts';
+import { InvalidPathError } from '../utils/paths.ts';
 
 const COVERAGE_PROVIDERS: readonly BuiltInProvider[] = ['familysearch', 'ancestry', 'wikitree'];
 
@@ -129,7 +129,7 @@ async function getProviderCoverageGaps(dbId: string, providers?: string[]): Prom
        string_agg(DISTINCT ei.source, ',' ORDER BY ei.source) as linked_sources,
        dm.generation
      FROM database_membership dm
-     JOIN person p ON dm.person_id = p.person_id
+     JOIN person_effective p ON dm.person_id = p.person_id
      JOIN external_identity ei ON dm.person_id = ei.person_id
        AND ei.source = ANY(@coverageProviders::text[])
      WHERE dm.db_id = @dbId
@@ -183,8 +183,8 @@ async function getParentLinkageGaps(dbId: string, provider?: string): Promise<Pa
          pe.parent_role
        FROM parent_edge pe
        JOIN database_membership dm ON pe.child_id = dm.person_id AND dm.db_id = @dbId
-       JOIN person pc ON pe.child_id = pc.person_id
-       JOIN person pp ON pe.parent_id = pp.person_id
+       JOIN person_effective pc ON pe.child_id = pc.person_id
+       JOIN person_effective pp ON pe.parent_id = pp.person_id
        WHERE EXISTS (SELECT 1 FROM external_identity WHERE person_id = pe.child_id AND source = @provider)
          AND NOT EXISTS (SELECT 1 FROM external_identity WHERE person_id = pe.parent_id AND source = @provider)
        ORDER BY pc.display_name, pe.parent_role
@@ -219,8 +219,8 @@ async function getParentLinkageGaps(dbId: string, provider?: string): Promise<Pa
        pe.parent_role
      FROM parent_edge pe
      JOIN database_membership dm ON pe.child_id = dm.person_id AND dm.db_id = @dbId
-     JOIN person pc ON pe.child_id = pc.person_id
-     JOIN person pp ON pe.parent_id = pp.person_id
+     JOIN person_effective pc ON pe.child_id = pc.person_id
+     JOIN person_effective pp ON pe.parent_id = pp.person_id
      WHERE EXISTS (
        SELECT source FROM external_identity WHERE person_id = pe.child_id
        EXCEPT
@@ -294,7 +294,7 @@ async function getStaleProviderData(dbId: string, days = 30): Promise<StaleRecor
     `SELECT ei.person_id, p.display_name, ei.source, ei.external_id
      FROM external_identity ei
      JOIN database_membership dm ON ei.person_id = dm.person_id AND dm.db_id = @dbId
-     JOIN person p ON ei.person_id = p.person_id
+     JOIN person_effective p ON ei.person_id = p.person_id
      ORDER BY p.display_name
      LIMIT 2000`,
     { dbId: internalDbId }

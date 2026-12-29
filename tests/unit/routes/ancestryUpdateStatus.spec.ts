@@ -1,24 +1,24 @@
-import express from 'express';
+import { createServerApp } from '../../../server/src/lib/http.ts';
 import request from 'supertest';
 import { expect, it, vi } from 'vitest';
-import { ancestryUpdateRouter } from '../../../server/src/routes/ancestry-update.routes.js';
-import { ancestryUpdateService } from '../../../server/src/services/ancestry-update.service.js';
+import { ancestryUpdateRouter } from '../../../server/src/routes/ancestry-update.routes.ts';
+import { ancestryUpdateService } from '../../../server/src/services/ancestry-update.service.ts';
 
-vi.mock('../../../server/src/db/postgres.service.js', () => ({
+vi.mock('../../../server/src/db/postgres.service.ts', () => ({
   postgresService: {
     queryOne: vi.fn().mockResolvedValue({ display_name: 'Example Person' }),
     queryAll: vi.fn().mockResolvedValue([]),
   },
 }));
-vi.mock('../../../server/src/services/browser.service.js', () => ({
+vi.mock('../../../server/src/services/browser.service.ts', () => ({
   browserService: { verifyAndReconnect: vi.fn().mockResolvedValue(true) },
 }));
-vi.mock('../../../server/src/services/provider.service.js', () => ({
+vi.mock('../../../server/src/services/provider.service.ts', () => ({
   providerService: { ensureAuthenticated: vi.fn().mockResolvedValue({ authenticated: true }) },
 }));
 
 it('identifies the active tree and cancels its update through a separate request', async () => {
-  const app = express().use('/api/ancestry-update', ancestryUpdateRouter);
+  const app = createServerApp().use('/api/ancestry-update', ancestryUpdateRouter);
   const statusPath = '/api/ancestry-update/status';
   const update = ancestryUpdateService.runAncestryUpdate('tree-1', 'root', 1);
 

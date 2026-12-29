@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { Star, Network, Loader2 } from 'lucide-react';
+import { Link, useSearchParams } from '../../lib/router';
+import { Star, Network, Loader2 } from '../../lib/icons';
 import { api } from '../../services/api';
 import type { FavoriteWithPerson, DatabaseInfo } from '@fsf/shared';
 import { FavoriteCard, FavoritesEmptyState, FavoritesFilterBar, FavoritesPagination } from './FavoritesList';

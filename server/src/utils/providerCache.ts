@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import type { BuiltInProvider, ProviderCache } from '@fsf/shared';
-import { ensureDir, getLocalPhotoSuffix, PROVIDER_CACHE_DIR, requireFileId, resolveInside } from './paths.js';
+import { ensureDir, getLocalPhotoSuffix, PROVIDER_CACHE_DIR, requireFileId, resolveInside } from './paths.ts';
 
 /**
  * Get the photo filename suffix for a provider (e.g., '-ancestry', '-wikitree')

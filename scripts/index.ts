@@ -1,12 +1,12 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env node
 /**
  * FamilySearch ancestry indexer CLI
  *
  * Usage:
- *   FS_ACCESS_TOKEN=YOUR_TOKEN npx tsx scripts/index.ts PERSON_ID [options]
+ *   FS_ACCESS_TOKEN=YOUR_TOKEN node scripts/index.ts PERSON_ID [options]
  *
  * Options:
- *   --max=N          Limit to N generations
+ *   --max=N          Refresh up to N generations, keeping any saved full tree
  *   --ignore=ID1,ID2 Skip specific person IDs
  *   --cache=all|complete|none  Cache behavior (default: all)
  *   --oldest=YEAR    Only include people born after YEAR (supports BC notation)
@@ -15,15 +15,15 @@
 
 import fs from 'fs';
 import { setTimeout as delay } from 'node:timers/promises';
-import { parseCliArgs } from './utils/args.js';
+import { parseCliArgs } from './utils/args.ts';
 
-// Import from server lib (run via tsx so we can import .ts directly)
-import { fscget, type FetchError } from '../server/src/lib/familysearch/fetcher.js';
+import { fscget, type FetchError } from '../server/src/lib/familysearch/fetcher.ts';
 import { json2person } from '../server/src/lib/familysearch/transformer.js';
-import { config } from '../server/src/lib/config.js';
-import { randInt } from '../server/src/utils/randInt.js';
-import { postgresWriter } from '../server/src/lib/postgres-writer.js';
-import { logPerson } from './utils/logPerson.js';
+import { config } from '../server/src/lib/config.ts';
+import { randInt } from '../server/src/utils/randInt.ts';
+import { postgresWriter } from '../server/src/lib/postgres-writer.ts';
+import { loadLegacyCanonicalIds } from '../server/src/lib/postgres-local-data-import.ts';
+import { logPerson } from './utils/logPerson.ts';
 import type { Database, Person } from '@fsf/shared';
 
 // Ensure provider cache directory exists
@@ -35,7 +35,7 @@ if (!fs.existsSync(PROVIDER_CACHE_DIR)) {
 const argv = parseCliArgs(process.argv.slice(2), {
   max: { type: 'string' }, ignore: { type: 'string' }, cache: { type: 'string' },
   oldest: { type: 'string' }, tsv: { type: 'boolean' },
-}, 'Usage: npx tsx scripts/index.ts PERSON_ID [--max=N] [--ignore=ID1,ID2] [--cache=all|complete|none] [--oldest=YEAR] [--tsv=true]') as {
+}, 'Usage: node scripts/index.ts PERSON_ID [--max=N] [--ignore=ID1,ID2] [--cache=all|complete|none] [--oldest=YEAR] [--tsv=true]') as {
   _: (string | number)[];
   max?: string | number;
   ignore?: string;
@@ -57,7 +57,7 @@ const oldest = argv.oldest;
 const logToTSV = argv.tsv;
 
 if (!selfID) {
-  console.error('Usage: npx tsx scripts/index.ts PERSON_ID [options]');
+  console.error('Usage: node scripts/index.ts PERSON_ID [options]');
   process.exit(1);
 }
 
@@ -231,12 +231,14 @@ const getPerson = async (id: string, generation: number): Promise<void> => {
 };
 
 const saveDB = async (): Promise<void> => {
-  const fileName = `./data/db-${selfID}${
-    hasGenerationLimit ? `-${maxGenerations}` : ''
-  }.json`;
+  const fullTreeFile = `./data/db-${selfID}.json`;
+  const refreshFullTree = hasGenerationLimit && fs.existsSync(fullTreeFile);
+  const fileName = hasGenerationLimit && !refreshFullTree
+    ? `./data/db-${selfID}-${maxGenerations}.json`
+    : fullTreeFile;
   let database = db;
-  if (incomplete && fs.existsSync(fileName)) {
-    // The provider cache can be missing records that a previous tree still contains.
+  if (refreshFullTree || (incomplete && fs.existsSync(fileName))) {
+    // A capped refresh or incomplete traversal may not visit every saved person.
     const previous: Database = JSON.parse(fs.readFileSync(fileName, 'utf8'));
     database = { ...previous, ...db };
   }
@@ -255,6 +257,7 @@ const saveDB = async (): Promise<void> => {
     await postgresWriter.rebuildDatabase({
       rootExternalId: selfID,
       database,
+      canonicalIds: loadLegacyCanonicalIds(),
     });
   }
 

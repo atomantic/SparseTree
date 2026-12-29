@@ -8,11 +8,11 @@
 
 import { setTimeout as delayWithSignal } from 'node:timers/promises';
 import type { BuiltInProvider, BulkDiscoveryProgress } from '@fsf/shared';
-import { integrityService } from './integrity.service.js';
-import { parentDiscoveryService } from './parent-discovery.service.js';
-import { providerService } from './provider.service.js';
-import { logger } from '../lib/logger.js';
-import { createOperationTracker } from '../utils/operationTracker.js';
+import { integrityService } from './integrity.service.ts';
+import { parentDiscoveryService } from './parent-discovery.service.ts';
+import { providerService } from './provider.service.ts';
+import { logger } from '../lib/logger.ts';
+import { createOperationTracker } from '../utils/operationTracker.ts';
 
 const tracker = createOperationTracker('bulk-discover');
 

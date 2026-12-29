@@ -1,7 +1,7 @@
 import { getProviderDisplay, PROVIDER_DISPLAY } from '../constants/providers';
 import { useEffect, useId, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Trash2, Users, GitBranch, Search, Route, Loader2, Database, FlaskConical, Eye, EyeOff, RefreshCw, Calculator, Download, BarChart3 } from 'lucide-react';
+import { Link } from '../lib/router';
+import { Trash2, Users, GitBranch, Search, Route, Loader2, Database, FlaskConical, Eye, EyeOff, RefreshCw, Calculator, Download, BarChart3 } from '../lib/icons';
 import { AccessibleDialog } from './ui/AccessibleDialog';
 import { CopyButton } from './ui/CopyButton';
 import { OnThisDay } from './dashboard/OnThisDay';

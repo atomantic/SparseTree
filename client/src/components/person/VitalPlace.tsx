@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Loader2, RotateCcw } from 'lucide-react';
+import { Loader2, RotateCcw } from '../../lib/icons';
 import toast from 'react-hot-toast';
 
 export function VitalPlace({ label, value, onRevert }: {

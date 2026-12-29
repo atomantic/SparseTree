@@ -8,9 +8,9 @@
  * - Zoom/pan support
  */
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { ChevronUp, ChevronDown } from 'lucide-react';
+import { ChevronUp, ChevronDown } from '../../../lib/icons';
 import * as d3 from 'd3';
-import { Link } from 'react-router-dom';
+import { Link } from '../../../lib/router';
 import type { AncestryTreeResult, AncestryFamilyUnit, ExpandAncestryRequest, AncestryPersonCard } from '@fsf/shared';
 import { AvatarPlaceholder } from '../../avatars/AvatarPlaceholder';
 import { GENDER_COLORS } from '../utils/lineageColors';

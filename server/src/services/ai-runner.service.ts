@@ -4,8 +4,8 @@ import path from 'node:path';
 import {
   DEFAULT_AI_TIMEOUT_MS, providerHeaders, providerUrl, readChatStream, redactProviderKey, runAiCommand,
   type AiProvider,
-} from './ai-provider-transport.js';
-import { AI_DATA_DIR, createAiProvidersService } from './ai-providers.service.js';
+} from './ai-provider-transport.ts';
+import { AI_DATA_DIR, createAiProvidersService } from './ai-providers.service.ts';
 
 interface RunOptions {
   provider: AiProvider;

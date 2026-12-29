@@ -1,15 +1,23 @@
-import { spawn } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { execFile, spawn } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { Pool } from 'pg';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createFamilySearchResponse } from '../../utils/fixtures.js';
+import { createPostgresService } from '../../../server/src/db/postgres.service.ts';
+import { createAugmentationService } from '../../../server/src/services/augmentation.service.ts';
+import { createPostgresDatabase } from '../../../server/src/services/postgres-database.ts';
+import { hasLocalPhoto } from '../../../server/src/utils/paths.ts';
+import { createFamilySearchResponse } from '../../utils/fixtures.ts';
 
 const cli = fileURLToPath(new URL('../../../scripts/index.ts', import.meta.url));
+const rebuildCli = fileURLToPath(new URL('../../../scripts/rebuild.ts', import.meta.url));
+const migrateCli = fileURLToPath(new URL('../../../scripts/migrate.ts', import.meta.url));
+const importCli = fileURLToPath(new URL('../../../scripts/migrate-local-data-to-postgres.ts', import.meta.url));
+const exec = promisify(execFile);
 const fetchStub = new URL('../../__fixtures__/indexer-fetch.mjs', import.meta.url).href;
-const tsx = import.meta.resolve('tsx');
 
 const rootId = 'ROOT-001';
 const fatherId = 'FATH-001';
@@ -67,7 +75,7 @@ describe('FamilySearch indexer CLI', () => {
     { cacheMode = 'none', max, stopAt }: { cacheMode?: string; max?: number; stopAt?: string } = {},
   ) {
     await writeFile(join(directory, 'familysearch-responses.json'), JSON.stringify(responses));
-    const args = ['--import', fetchStub, '--import', tsx, cli, rootId, `--cache=${cacheMode}`];
+    const args = ['--import', fetchStub, cli, rootId, `--cache=${cacheMode}`];
     if (max !== undefined) args.push(`--max=${max}`);
     const child = spawn(process.execPath, args, {
       cwd: directory,
@@ -114,13 +122,127 @@ describe('FamilySearch indexer CLI', () => {
     return database;
   }
 
-  async function seedTree() {
+  async function seedCache() {
     await Promise.all(Object.entries(people).map(([id, fixture]) =>
       writeFile(join(cache, `${id}.json`), JSON.stringify(fixture))
     ));
-    expect(await run({}, { cacheMode: 'all' })).toMatchObject({ code: 0, requests: [] });
+  }
+
+  async function seedTree(max?: number) {
+    if (max !== undefined) tree = join(directory, 'data', `db-${rootId}-${max}.json`);
+    await seedCache();
+    expect(await run({}, { cacheMode: 'all', max })).toMatchObject({ code: 0, requests: [] });
     await expectTree(allIds);
   }
+
+  it.skipIf(!connectionString).each(['rebuild', 'index'])(
+    'preserves canonical IDs and attached local data when %s first populates PostgreSQL',
+    async (command) => {
+      const rootCanonicalId = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
+      const fatherCanonicalId = '01ARZ3NDEKTSV4RRFFQ69G5FAW';
+      const legacyFile = join(directory, 'data', 'sparsetree.db');
+      const augmentDir = join(directory, 'data', 'augment');
+      const photosDir = join(directory, 'data', 'photos');
+      const augmentation = {
+        id: fatherCanonicalId,
+        platforms: [{ platform: 'ancestry', url: 'https://example.test/legacy-profile' }],
+        photos: [],
+        descriptions: [{ source: 'ancestry', text: 'Saved description', language: 'en' }],
+        customBio: 'Saved custom biography',
+        updatedAt: '2000-01-01T00:00:00Z',
+      };
+      const legacySql = (sql: string) => exec('python3', [
+        '-c', 'import sqlite3, sys; db=sqlite3.connect(sys.argv[1]); db.executescript(sys.argv[2]); db.close()',
+        legacyFile, sql,
+      ]);
+      await legacySql(`
+        CREATE TABLE person (person_id TEXT PRIMARY KEY, display_name TEXT);
+        CREATE TABLE external_identity (person_id TEXT, source TEXT, external_id TEXT, UNIQUE (source, external_id));
+        CREATE TABLE description (person_id TEXT, text TEXT, source TEXT, language TEXT, created_at TEXT);
+        INSERT INTO person VALUES ('${rootCanonicalId}', 'Legacy root'), ('${fatherCanonicalId}', 'Legacy father');
+        INSERT INTO external_identity VALUES
+          ('${rootCanonicalId}', 'familysearch', '${rootId}'),
+          ('${fatherCanonicalId}', 'familysearch', '${fatherId}'),
+          ('${fatherCanonicalId}', 'ancestry', '${rootId}');
+        INSERT INTO description VALUES ('${fatherCanonicalId}', 'Imported description', 'custom', 'en', '2000-01-01');
+      `);
+      const originalSnapshot = await readFile(legacyFile);
+      await Promise.all([seedCache(), mkdir(augmentDir), mkdir(photosDir)]);
+      await Promise.all([
+        writeFile(join(augmentDir, `${fatherCanonicalId}.json`), JSON.stringify(augmentation)),
+        writeFile(join(photosDir, `${fatherCanonicalId}-ancestry.jpg`), 'fixture portrait'),
+      ]);
+
+      const runCli = (script: string, ...args: string[]) => exec(process.execPath, [script, ...args], {
+        cwd: directory, env: { ...process.env, DATABASE_URL: databaseUrl },
+      });
+      const populate = async () => {
+        if (command === 'index') {
+          expect(await run({}, { cacheMode: 'all' })).toMatchObject({ code: 0, requests: [] });
+        } else {
+          await runCli(rebuildCli, rootId);
+        }
+      };
+      await runCli(migrateCli);
+      await populate();
+      await runCli(importCli, '--sqlite', legacyFile);
+
+      const store = createPostgresService({ pool: new Pool({ connectionString: databaseUrl }) });
+      try {
+        const database = createPostgresDatabase(store);
+        const savedAugmentation = createAugmentationService(store, augmentDir, async () => true);
+        const father = await database.getPerson(rootCanonicalId, fatherCanonicalId);
+        expect(father?.id).toBe(fatherCanonicalId);
+        expect(hasLocalPhoto(father!.id, 'ancestry', photosDir)).toBe(true);
+        expect(await savedAugmentation.getAugmentation(father!.id)).toEqual(augmentation);
+        expect(await store.queryOne('SELECT person_id, text FROM description')).toEqual({
+          person_id: fatherCanonicalId, text: 'Imported description',
+        });
+        expect(await readFile(legacyFile)).toEqual(originalSnapshot);
+
+        await legacySql(`UPDATE external_identity SET person_id = '01ARZ3NDEKTSV4RRFFQ69G5FAX'
+          WHERE source = 'familysearch' AND external_id = '${fatherId}'`);
+        await populate();
+        expect((await database.getPerson(rootCanonicalId, fatherId))?.id).toBe(fatherCanonicalId);
+      } finally {
+        await store.closeDb();
+      }
+    },
+  );
+
+  it('rebuilds an indexed tree with missing cache records and skips a GEDCOM tree', async () => {
+    await seedTree(4);
+    const original = await expectTree(allIds);
+    const gedcom = join(directory, 'data', 'db-imported-family.json');
+    const gedcomContents = '{"1": {"name":"GEDCOM Root","living":false,"parents":[],"children":[]}}\n';
+    await writeFile(gedcom, gedcomContents);
+    const rebuild = () => exec(process.execPath, [rebuildCli, '--all'], {
+      cwd: directory, env: { ...process.env, DATABASE_URL: databaseUrl },
+    });
+
+    expect((await rebuild()).stdout).toContain('Processed: 4, Kept from saved tree: 0');
+    await expectTree(allIds);
+
+    await rm(join(cache, `${fatherId}.json`));
+    expect((await rebuild()).stdout).toContain('Processed: 3, Kept from saved tree: 1');
+    const rebuilt = await expectTree(allIds);
+    expect(rebuilt[fatherId]).toEqual(original[fatherId]);
+    expect(rebuilt[grandparentId].children).toEqual([fatherId]);
+    expect(await readFile(gedcom, 'utf8')).toBe(gedcomContents);
+  }, 15_000);
+
+  it.skipIf(!connectionString)('prunes only cache files absent from both PostgreSQL and local trees', async () => {
+    await seedTree();
+    await writeFile(join(directory, 'data', 'db-local.json'), '{"LOCAL-001": {}}');
+    await writeFile(join(cache, 'LOCAL-001.json'), '{}');
+    await writeFile(join(cache, 'ORPH-001.json'), '{}');
+    const pruneCli = fileURLToPath(new URL('../../../scripts/prune.ts', import.meta.url));
+    await exec(process.execPath, [pruneCli], {
+      cwd: directory, env: { ...process.env, DATABASE_URL: databaseUrl },
+    });
+    expect((await readdir(cache)).sort()).toEqual([...allIds, 'LOCAL-001'].sort().map(id => `${id}.json`));
+    expect(await readdir(join(directory, 'data', 'pruned'))).toEqual(['ORPH-001.json']);
+  });
 
   it.each([3, undefined])('indexes shared ancestors once with generation limit %s', async (max) => {
     const sharedId = 'SHRD-001';
@@ -153,6 +275,26 @@ describe('FamilySearch indexer CLI', () => {
     if (max !== undefined) tree = join(directory, 'data', `db-${rootId}-${max}.json`);
     await expectTree(expectedIds);
   }, 15_000);
+
+  it('updates the full tree within the cap and keeps saved people beyond it', async () => {
+    await seedTree();
+    const original = await expectTree(allIds);
+    await rm(join(cache, `${grandparentId}.json`));
+
+    const result = await run({
+      [rootId]: initialResponses[rootId],
+      [fatherId]: { body: createFamilySearchResponse({
+        id: fatherId, name: 'Updated Father', parents: [grandparentId],
+      }) },
+      [motherId]: initialResponses[motherId],
+    }, { max: 1 });
+    expect(result).toMatchObject({ code: 0, requests: [rootId, fatherId, motherId] });
+
+    const updated = await expectTree(allIds);
+    expect(updated[fatherId].name).toBe('Updated Father');
+    expect(updated[grandparentId]).toEqual(original[grandparentId]);
+    expect(await readdir(join(directory, 'data'))).not.toContain(`db-${rootId}-1.json`);
+  });
 
   it('finishes from the cache after a session expires during a refresh', async () => {
     await seedTree();

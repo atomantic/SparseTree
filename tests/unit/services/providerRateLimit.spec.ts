@@ -9,32 +9,32 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('node:timers/promises', { spy: true });
-vi.mock('../../../server/src/utils/paths.js', () => ({ DATA_DIR: mkdtempSync(join(tmpdir(), 'sparsetree-provider-rate-')) }));
-vi.mock('../../../server/src/services/browser.service.js', () => ({
+vi.mock('../../../server/src/utils/paths.ts', () => ({ DATA_DIR: mkdtempSync(join(tmpdir(), 'sparsetree-provider-rate-')) }));
+vi.mock('../../../server/src/services/browser.service.ts', () => ({
   browserService: {
     verifyAndReconnect: async () => true,
     getWorkerPage: mocks.getWorkerPage,
   },
 }));
-vi.mock('../../../server/src/services/credentials.service.js', () => ({ credentialsService: {} }));
-vi.mock('../../../server/src/services/augmentation.service.js', () => ({
+vi.mock('../../../server/src/services/credentials.service.ts', () => ({ credentialsService: {} }));
+vi.mock('../../../server/src/services/augmentation.service.ts', () => ({
   augmentationService: { getAugmentation: async () => ({ platforms: [{ platform: 'ancestry', url: 'url' }] }) },
 }));
-vi.mock('../../../server/src/services/platform-linking.service.js', () => ({
+vi.mock('../../../server/src/services/platform-linking.service.ts', () => ({
   parseAncestryUrl: () => ({ treeId: 'tree', ancestryPersonId: 'person' }),
 }));
-vi.mock('../../../server/src/services/integrity.service.js', () => ({
+vi.mock('../../../server/src/services/integrity.service.ts', () => ({
   integrityService: { getParentLinkageGaps: async () => [{ childId: 'first' }, { childId: 'second' }] },
 }));
-vi.mock('../../../server/src/services/parent-discovery.service.js', () => ({
+vi.mock('../../../server/src/services/parent-discovery.service.ts', () => ({
   parentDiscoveryService: { discoverParentIds: async () => ({ discovered: [], skipped: [] }) },
 }));
 
 const { setTimeout: wait } = await import('node:timers/promises');
-const { DATA_DIR } = await import('../../../server/src/utils/paths.js');
-const { providerService } = await import('../../../server/src/services/provider.service.js');
-const { bulkDiscoveryService } = await import('../../../server/src/services/bulk-discovery.service.js');
-const { ancestryHintsService } = await import('../../../server/src/services/ancestry-hints.service.js');
+const { DATA_DIR } = await import('../../../server/src/utils/paths.ts');
+const { providerService } = await import('../../../server/src/services/provider.service.ts');
+const { bulkDiscoveryService } = await import('../../../server/src/services/bulk-discovery.service.ts');
+const { ancestryHintsService } = await import('../../../server/src/services/ancestry-hints.service.ts');
 
 afterAll(() => {
   vi.restoreAllMocks();
@@ -126,5 +126,59 @@ describe('saved provider rate limits', () => {
       autoLoginEnabled: true,
       autoLoginMethod: 'credentials',
     });
+  });
+});
+
+describe('Ancestry hint cancellation', () => {
+  it.each(['save', 'reload'])('stops before the next %s when cancelled', async (boundary) => {
+    const controller = new AbortController();
+    const reason = new Error('Hints cancelled');
+    writeSavedConfig({ minDelayMs: 100, maxDelayMs: 100 });
+    vi.mocked(wait).mockReset().mockImplementation(async delay => {
+      if (boundary === 'reload' && delay === 100) controller.abort(reason);
+    });
+
+    const review = {
+      filter: vi.fn().mockReturnThis(),
+      first: vi.fn().mockReturnThis(),
+      isVisible: vi.fn().mockResolvedValue(true),
+      click: vi.fn().mockResolvedValue(undefined),
+    };
+    const save = {
+      filter: vi.fn().mockReturnThis(),
+      first: vi.fn().mockReturnThis(),
+      isVisible: vi.fn(async () => {
+        if (boundary === 'save') controller.abort(reason);
+        return true;
+      }),
+      click: vi.fn().mockResolvedValue(undefined),
+    };
+    const cards = {
+      filter: vi.fn().mockReturnThis(),
+      count: vi.fn().mockResolvedValue(2),
+      nth: vi.fn().mockReturnThis(),
+      locator: vi.fn().mockReturnValue(review),
+    };
+    const goto = vi.fn();
+    mocks.getWorkerPage.mockClear().mockResolvedValue({
+      $: vi.fn().mockResolvedValue(null),
+      $$: vi.fn().mockResolvedValue([]),
+      url: () => 'https://www.ancestry.com/hints',
+      goto,
+      locator: (selector: string) => {
+        if (selector.includes('hint-card')) return cards;
+        if (selector.includes('Save to tree')) return save;
+        return review;
+      },
+      waitForSelector: vi.fn().mockResolvedValue(null),
+    });
+
+    await expect(ancestryHintsService.processPersonHints('person', controller.signal, { sessionChecked: true }))
+      .rejects.toBe(reason);
+
+    expect(mocks.getWorkerPage).toHaveBeenCalledTimes(1);
+    expect(review.click).toHaveBeenCalledTimes(1);
+    expect(save.click).toHaveBeenCalledTimes(boundary === 'save' ? 0 : 1);
+    expect(goto).not.toHaveBeenCalled();
   });
 });

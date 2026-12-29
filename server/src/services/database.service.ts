@@ -1,10 +1,10 @@
-import { createPostgresSearch } from './postgres-search.js';
-import { createJsonSearch } from './json-search.js';
-import { postgresService } from '../db/postgres.service.js';
-import { logger } from '../lib/logger.js';
-import { createJsonDatabase } from './json-database.js';
-import { createPostgresDatabase, DatabaseNotFoundError, type PostgresStore } from './postgres-database.js';
-import { scraperService } from './scraper.service.js';
+import { createPostgresSearch } from './postgres-search.ts';
+import { createJsonSearch } from './json-search.ts';
+import { postgresService } from '../db/postgres.service.ts';
+import { logger } from '../lib/logger.ts';
+import { createJsonDatabase } from './json-database.ts';
+import { createPostgresDatabase, DatabaseNotFoundError, type PostgresStore } from './postgres-database.ts';
+import { scraperService } from './scraper.service.ts';
 
 /** Only availability failures may replay a read against JSON; SQL bugs surface. */
 export function isQueryStoreUnavailable(error: unknown): boolean {
@@ -44,7 +44,7 @@ export async function assertWritable(
 export function createDatabaseService(
   store: PostgresStore = postgresService,
   json = createJsonDatabase(),
-  postgres = createPostgresDatabase(store, undefined, id => scraperService.hasPhoto(id)),
+  postgres = createPostgresDatabase(store, id => scraperService.hasPhoto(id)),
 ) {
   let availability: Promise<boolean> | undefined;
   let retryAfter = 0;

@@ -1,6 +1,6 @@
-import { postgresService, type createPostgresService } from '../db/postgres.service.js';
-import { createIdMappingService } from './id-mapping.service.js';
-import { namesMatch } from '../utils/normalizeName.js';
+import { postgresService, type createPostgresService } from '../db/postgres.service.ts';
+import { createIdMappingService } from './id-mapping.service.ts';
+import { namesMatch } from '../utils/normalizeName.ts';
 
 interface ProviderParent {
   externalId: string;

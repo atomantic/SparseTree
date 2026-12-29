@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { scraperService } from '../../server/src/services/scraper.service';
+import { scraperService } from '../../server/src/services/scraper.service.ts';
 
 async function extractPhoto(page: Parameters<typeof scraperService.extractPersonData>[0]) {
   // These fixtures do not include vital records; avoid the production wait for them.

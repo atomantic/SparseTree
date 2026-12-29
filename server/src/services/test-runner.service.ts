@@ -1,9 +1,9 @@
-import { spawn, ChildProcess } from 'child_process';
-import { Response } from 'express';
+import { spawn, type ChildProcess } from 'child_process';
+import type { Response } from '../lib/http.ts';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { createSseManager } from '../utils/createSseManager.js';
+import { createSseManager } from '../utils/createSseManager.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

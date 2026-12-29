@@ -4,7 +4,7 @@ import os from 'node:os';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   findLocalPhoto, getLocalPhotoSuffix, hasLocalPhoto, InvalidPathError, localPhotoRoute, removeOtherPhotoExtension, resolveInside,
-} from '../../../server/src/utils/paths.js';
+} from '../../../server/src/utils/paths.ts';
 
 let photosDir: string;
 

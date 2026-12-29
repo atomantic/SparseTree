@@ -1,8 +1,8 @@
-import { Router } from 'express';
-import { ancestryTreeService } from '../services/ancestry-tree.service.js';
+import { createRouter } from '../lib/http.ts';
+import { ancestryTreeService } from '../services/ancestry-tree.service.ts';
 import type { ExpandAncestryRequest } from '@fsf/shared';
 
-export const ancestryTreeRouter = Router();
+export const ancestryTreeRouter = createRouter();
 
 // GET /api/ancestry-tree/:dbId/:personId - Get ancestry tree for a person
 // Query params: depth (default 4)
