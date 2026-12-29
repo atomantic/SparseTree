@@ -10,6 +10,7 @@ import type {
   IndexerStatus,
   IndexOptions,
   PersonAugmentation,
+  EditablePlatform,
   FavoriteData,
   FavoritesList,
   SparseTreeResult,
@@ -262,11 +263,14 @@ export const api = {
   getAugmentation: (personId: string) =>
     fetchJson<PersonAugmentation>(`/augment/${personId}`),
 
-  linkPlatform: (personId: string, platform: 'wikipedia' | 'ancestry' | 'wikitree' | 'linkedin', url: string) =>
+  linkPlatform: (personId: string, platform: EditablePlatform, url: string) =>
     fetchJson<PersonAugmentation>(`/augment/${personId}/${platform}`, {
       method: 'POST',
       body: JSON.stringify({ url })
     }),
+
+  removePlatformLink: (personId: string, platform: EditablePlatform) =>
+    fetchJson<PersonAugmentation>(`/augment/${personId}/platforms/${platform}`, { method: 'DELETE' }),
 
   getWikiPhotoUrl: (personId: string, cacheBuster?: string | number) =>
     `${BASE_URL}/augment/${personId}/wiki-photo${cacheBuster ? `?t=${cacheBuster}` : ''}`,

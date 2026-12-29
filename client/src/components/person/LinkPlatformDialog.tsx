@@ -2,16 +2,17 @@ import { useState, useEffect, useId, useRef } from 'react';
 import { X, Loader2, Link2 } from 'lucide-react';
 import { AccessibleDialog } from '../ui/AccessibleDialog';
 
-type Platform = 'wikipedia' | 'ancestry' | 'wikitree' | 'linkedin';
+import type { EditablePlatform } from '@fsf/shared';
 
 interface LinkPlatformDialogProps {
-  platform: Platform | null;
+  platform: EditablePlatform | null;
+  currentUrl?: string;
   onClose: () => void;
-  onLink: (platform: Platform, url: string) => Promise<void>;
+  onLink: (platform: EditablePlatform, url: string) => Promise<void>;
   loading?: boolean;
 }
 
-const PLATFORM_CONFIG: Record<Platform, {
+const PLATFORM_CONFIG: Record<EditablePlatform, {
   title: string;
   placeholder: string;
   hint: string;
@@ -48,7 +49,7 @@ const PLATFORM_CONFIG: Record<Platform, {
   },
 };
 
-export function LinkPlatformDialog({ platform, onClose, onLink, loading = false }: LinkPlatformDialogProps) {
+export function LinkPlatformDialog({ platform, currentUrl, onClose, onLink, loading = false }: LinkPlatformDialogProps) {
   const [url, setUrl] = useState('');
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -56,10 +57,10 @@ export function LinkPlatformDialog({ platform, onClose, onLink, loading = false 
 
   useEffect(() => {
     if (platform) {
-      setUrl('');
+      setUrl(currentUrl ?? '');
       setError(null);
     }
-  }, [platform]);
+  }, [platform, currentUrl]);
 
   if (!platform) return null;
 
@@ -93,7 +94,7 @@ export function LinkPlatformDialog({ platform, onClose, onLink, loading = false 
         <div className="flex items-center justify-between px-4 py-3 border-b border-app-border">
           <div className="flex items-center gap-2">
             <Link2 size={16} className={config.color} />
-            <h3 id={`${id}-title`} className="font-semibold text-app-text">{config.title}</h3>
+            <h3 id={`${id}-title`} className="font-semibold text-app-text">{currentUrl ? config.title.replace(/^Link (.*)$/, "Change $1 Link") : config.title}</h3>
           </div>
           <button
             type="button"
@@ -150,7 +151,7 @@ export function LinkPlatformDialog({ platform, onClose, onLink, loading = false 
               ) : (
                 <>
                   <Link2 size={14} />
-                  Link
+                  {currentUrl ? 'Change link' : 'Link'}
                 </>
               )}
             </button>

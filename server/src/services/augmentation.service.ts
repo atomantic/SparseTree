@@ -1,7 +1,7 @@
 import { assertWritable, databaseService } from './database.service.js';
 import fs from 'fs';
-import type { PersonAugmentation, PlatformType, PersonPhoto, PersonDescription, PlatformReference } from '@fsf/shared';
-import { idMappingService } from './id-mapping.service.js';
+import type { PersonAugmentation, PlatformType, PersonPhoto, PersonDescription, PlatformReference, EditablePlatform } from '@fsf/shared';
+import { idMappingService, type IdentityTransaction } from './id-mapping.service.js';
 import { sanitizePersonId } from '../utils/validation.js';
 import { AUGMENT_DIR, resolveInside } from '../utils/paths.js';
 import { postgresService, type createPostgresService } from '../db/postgres.service.js';
@@ -98,11 +98,9 @@ export async function registerExternalIdentityIfEnabled(
 /**
  * Core augmentation CRUD service.
  *
- * Platform linking, photo management, and provider mappings
- * have been extracted to their own service files:
+ * Provider scraping and photo management are handled by:
  * - platform-linking.service.ts
  * - augmentation-photo.service.ts
- * - provider-mapping.service.ts
  */
 export function createAugmentationService(
   store: ReturnType<typeof createPostgresService> = postgresService,
@@ -214,7 +212,11 @@ export function createAugmentationService(
     },
 
     /** Serialize read-modify-write updates across aliases, requests and processes. */
-    async updateAugmentation(personId: string, update: (data: PersonAugmentation) => void): Promise<PersonAugmentation> {
+    async updateAugmentation(
+      personId: string,
+      update: (data: PersonAugmentation) => void,
+      updateIdentities?: (tx: IdentityTransaction, canonical: string) => Promise<void>,
+    ): Promise<PersonAugmentation> {
       const enabled = await checkWritable();
       const canonical = enabled ? await resolvePostgresCanonical(personId) : null;
       if (!canonical) {
@@ -233,6 +235,7 @@ export function createAugmentationService(
           'SELECT data FROM person_augmentation WHERE person_id = @canonical', { canonical });
         const current = row?.data ?? legacy ?? empty(personId);
         update(current);
+        await updateIdentities?.(tx, canonical);
         current.updatedAt = new Date().toISOString();
         await tx.run(
           `INSERT INTO person_augmentation (person_id, data) VALUES (@canonical, @data::jsonb)
@@ -242,6 +245,58 @@ export function createAugmentationService(
       });
       saveFile(data);
       return data;
+    },
+
+    /** Replace the scraped profile metadata and its registered identity together. */
+    async setPlatformLink(
+      personId: string,
+      platform: EditablePlatform,
+      profile: Omit<PlatformReference, 'platform' | 'linkedAt'>,
+      description?: string,
+    ): Promise<PersonAugmentation> {
+      const { url, externalId } = profile;
+      return this.updateAugmentation(personId, data => {
+        const link = { ...profile, platform, linkedAt: new Date().toISOString() };
+        const index = data.platforms.findIndex(item => item.platform === platform);
+        const previous = data.platforms[index];
+        const sameLink = previous?.url === url && previous.externalId === externalId;
+
+        if (sameLink) {
+          link.verified = previous.verified;
+          link.photoUrl ??= previous.photoUrl;
+        }
+        if (previous) data.platforms[index] = link;
+        else data.platforms.push(link);
+
+        const descriptionIndex = data.descriptions.findIndex(item => item.source === platform);
+        if (description) {
+          const newDescription = { source: platform, text: description, language: 'en' };
+          if (descriptionIndex === -1) data.descriptions.push(newDescription);
+          else data.descriptions[descriptionIndex] = newDescription;
+        } else if (!sameLink) {
+          data.descriptions = data.descriptions.filter(item => item.source !== platform);
+        }
+      }, async (tx, canonical) => {
+        if ((platform !== 'ancestry' && platform !== 'wikitree') || !externalId) return;
+        await tx.run(
+          `DELETE FROM external_identity
+           WHERE person_id = @canonical AND source = @platform AND external_id <> @externalId`,
+          { canonical, platform, externalId },
+        );
+        await idMappingService.registerExternalId(canonical, platform, externalId, { url }, tx);
+      });
+    },
+
+    async removePlatformLink(personId: string, platform: EditablePlatform): Promise<PersonAugmentation> {
+      return this.updateAugmentation(personId, data => {
+        data.platforms = data.platforms.filter(item => item.platform !== platform);
+        data.descriptions = data.descriptions.filter(item => item.source !== platform);
+      }, async (tx, canonical) => {
+        await tx.run(
+          'DELETE FROM external_identity WHERE person_id = @canonical AND source = @platform',
+          { canonical, platform },
+        );
+      });
     },
 
     /**

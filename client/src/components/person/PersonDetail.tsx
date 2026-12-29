@@ -1104,6 +1104,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
             onShowUploadDialog={() => setShowUploadDialog(true)}
             onShowAncestryUploadDialog={() => setShowAncestryUploadDialog(true)}
             onShowLinkInput={(platform) => setLinkingPlatform(platform)}
+            onAugmentationChanged={setAugmentation}
             onPhotoChanged={refreshPhotoState}
             onFieldChanged={handleFieldApplied}
             onProcessAncestryHints={handleProcessAncestryHints}
@@ -1162,6 +1163,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
       {/* Link Platform Dialog */}
       <LinkPlatformDialog
         platform={linkingPlatform}
+        currentUrl={augmentation?.platforms.find(link => link.platform === linkingPlatform)?.url}
         onClose={() => setLinkingPlatform(null)}
         onLink={handleLinkPlatform}
         loading={linkingLoading}
