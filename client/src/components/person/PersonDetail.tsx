@@ -537,6 +537,10 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
   }
 
   const { person, relatives, photos: photoStatus } = family;
+  const nameOverride = getPersonOverride('display_name');
+  const birthDateOverride = buildVitalEventOverrides('birth').date;
+  const deathDateOverride = buildVitalEventOverrides('death').date;
+  const bioOverride = getPersonOverride('bio');
   const hasRelative = (id: string) => Object.hasOwn(relatives, id);
   const parents = person.parents.filter((id): id is string => id !== null && hasRelative(id));
   const spouses = (person.spouses ?? []).filter(id => id !== personId && id !== person.id && hasRelative(id));
@@ -597,9 +601,9 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
               <EditableField
                 label="Name"
                 heading
-                value={displayNameOverride ?? person.name}
-                originalValue={person.name}
-                isOverridden={!!getPersonOverride('display_name')}
+                value={nameOverride?.overrideValue ?? person.name}
+                originalValue={nameOverride ? nameOverride.originalValue : person.name}
+                isOverridden={!!nameOverride}
                 onSave={async (value) => { await handleSavePersonField('display_name', value, person.name); }}
                 onRevert={async () => { await handleRevertPersonField('display_name'); }}
                 displayClassName="text-xl sm:text-2xl font-bold"
@@ -732,9 +736,9 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
               <span className="text-app-text-muted">Birth:</span>
               <EditableDate
                 label="Birth date"
-                value={buildVitalEventOverrides('birth').date?.value ?? person.birth?.date}
-                originalValue={person.birth?.date}
-                isOverridden={buildVitalEventOverrides('birth').date?.isOverridden ?? false}
+                value={birthDateOverride?.value ?? person.birth?.date}
+                originalValue={birthDateOverride ? birthDateOverride.originalValue : person.birth?.date}
+                isOverridden={birthDateOverride?.isOverridden ?? false}
                 onSave={(value) => handleSaveVitalEventField('birth', 'date', value, person.birth?.date ?? null)}
                 onRevert={() => handleRevertVitalEventField('birth', 'date')}
                 emptyText="—"
@@ -753,9 +757,9 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
               <span className="text-app-text-muted">Death:</span>
               <EditableDate
                 label="Death date"
-                value={buildVitalEventOverrides('death').date?.value ?? person.death?.date}
-                originalValue={person.death?.date}
-                isOverridden={buildVitalEventOverrides('death').date?.isOverridden ?? false}
+                value={deathDateOverride?.value ?? person.death?.date}
+                originalValue={deathDateOverride ? deathDateOverride.originalValue : person.death?.date}
+                isOverridden={deathDateOverride?.isOverridden ?? false}
                 onSave={(value) => handleSaveVitalEventField('death', 'date', value, person.death?.date ?? null)}
                 onRevert={() => handleRevertVitalEventField('death', 'date')}
                 emptyText="Living"
@@ -1016,9 +1020,9 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
             ) : (
               <EditableField
                 label="Biography"
-                value={getPersonOverride('bio')?.overrideValue ?? person.bio}
-                originalValue={person.bio}
-                isOverridden={!!getPersonOverride('bio')}
+                value={bioOverride?.overrideValue ?? person.bio}
+                originalValue={bioOverride ? bioOverride.originalValue : person.bio}
+                isOverridden={!!bioOverride}
                 onSave={(value) => handleSavePersonField('bio', value, person.bio ?? null)}
                 onRevert={() => handleRevertPersonField('bio')}
                 placeholder="Add biography..."
