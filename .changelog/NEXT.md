@@ -1,5 +1,7 @@
 # Unreleased Changes
 
+- **[issue-371] Remember tree audit decisions** — Repeat tree and path audits skip open, rejected, and dismissed findings with the same description. Audit runs report how many new issues they added, and the database upgrade removes repeated open copies while keeping review history.
+
 - **[issue-382] Register WikiTree links for parent discovery** — Linking a WikiTree profile now records its external identity, and PostgreSQL backfills previously saved WikiTree links.
 
 - **[issue-397] Show causes of death for imported GEDCOM trees** — Death searches now resolve a tree's root person ID to its stored database ID, so GEDCOM tree membership is applied correctly.
