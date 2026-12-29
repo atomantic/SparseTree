@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import type { Page } from 'playwright';
 import { Pool } from 'pg';
 import express from 'express';
 import request from 'supertest';
@@ -5,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { Database } from '@fsf/shared';
 import { createPostgresService, postgresService } from '../../../server/src/db/postgres.service.js';
 import { createPostgresWriter } from '../../../server/src/lib/postgres-writer.js';
+import { createPostgresSearch } from '../../../server/src/services/postgres-search.js';
 import { createPostgresDatabase } from '../../../server/src/services/postgres-database.js';
 import { databaseService } from '../../../server/src/services/database.service.js';
 import { createIdMappingService } from '../../../server/src/services/id-mapping.service.js';
@@ -16,6 +19,11 @@ import { augmentationService } from '../../../server/src/services/augmentation.s
 import { ancestryUpdateService } from '../../../server/src/services/ancestry-update.service.js';
 import { personService } from '../../../server/src/services/person.service.js';
 import { addProviderMapping, removeProviderMapping } from '../../../server/src/services/provider-mapping.service.js';
+import { browserService } from '../../../server/src/services/browser.service.js';
+import { linkAncestry } from '../../../server/src/services/platform-linking.service.js';
+import { getScraper } from '../../../server/src/services/scrapers/index.js';
+import * as providerCache from '../../../server/src/utils/providerCache.js';
+import { exportRoutes } from '../../../server/src/routes/export.routes.js';
 import { personRoutes } from '../../../server/src/routes/person.routes.js';
 import { pathRoutes } from '../../../server/src/routes/path.routes.js';
 import { mapRouter } from '../../../server/src/routes/map.routes.js';
@@ -24,7 +32,7 @@ import { ancestryUpdateRouter } from '../../../server/src/routes/ancestry-update
 import { errorHandler } from '../../../server/src/middleware/errorHandler.js';
 
 vi.mock('../../../server/src/services/scraper.service.js', () => ({ scraperService: { hasPhoto: () => false } }));
-vi.mock('../../../server/src/services/browser.service.js', () => ({ browserService: { verifyAndReconnect: async () => true } }));
+vi.mock('../../../server/src/services/browser.service.js', () => ({ browserService: { verifyAndReconnect: async () => true, createPage: vi.fn() } }));
 vi.mock('../../../server/src/services/provider.service.js', () => ({ providerService: { ensureAuthenticated: async () => ({ authenticated: true }) } }));
 
 const connectionString = process.env.SPARSETREE_TEST_DATABASE_URL;
@@ -63,9 +71,10 @@ describePostgres('PostgreSQL relationship and identity services', () => {
       vi.spyOn(postgresService, key).mockImplementation(store[key] as never);
     }
     const reads = createPostgresDatabase(store);
-    for (const key of ['getDatabaseInfo', 'getAncestorsLimited', 'getDatabase', 'getPerson', 'resolveDbId'] as const) {
+    for (const key of ['getDatabaseInfo', 'getAncestorsLimited', 'getDatabase', 'getPerson', 'resolveDbId', 'listPersons'] as const) {
       vi.spyOn(databaseService, key).mockImplementation(reads[key] as never);
     }
+    vi.spyOn(databaseService, 'quickSearch').mockImplementation(createPostgresSearch(store, reads).quickSearch);
     vi.spyOn(databaseService, 'isPostgresEnabled').mockResolvedValue(true);
     vi.spyOn(augmentationService, 'getAugmentation').mockResolvedValue(null);
   });
@@ -85,6 +94,7 @@ describePostgres('PostgreSQL relationship and identity services', () => {
     const server = express();
     server.use(express.json());
     server.use('/api/persons', personRoutes);
+    server.use('/api/export', exportRoutes);
     server.use('/api/path', pathRoutes);
     server.use('/api/map', mapRouter);
     server.use('/api/integrity', integrityRouter);
@@ -192,6 +202,108 @@ describePostgres('PostgreSQL relationship and identity services', () => {
     await expect(relationships.linkProviderParents('missing-child', 'ancestry', [{ externalId: 'orphan-id', role: 'father' }])).rejects.toMatchObject({ code: '23503' });
     expect(await identities.getCanonicalId('ancestry', 'orphan-id')).toBeUndefined();
     expect(await store.queryOne("SELECT COUNT(*)::int AS count FROM person")).toEqual({ count: 5 });
+  });
+
+  it('includes a cached provider parent in all the child’s trees and allows adding another generation', async () => {
+    const sourceUrl = 'https://www.wikitree.com/wiki/Synthetic-346';
+    const scrapedAt = '2026-12-28T00:00:00Z';
+    const provider = 'wikitree';
+    const externalId = 'Synthetic-346';
+    await identities.registerExternalId(father, provider, externalId);
+    vi.spyOn(providerCache, 'getCachedProviderData').mockReturnValue({
+      personId: father, provider, externalId, scrapedAt,
+      scrapedData: {
+        externalId, provider, scrapedAt, sourceUrl, name: 'Father Person',
+        fatherExternalId: 'Synthetic-347', fatherName: 'Imported Grandfather',
+      },
+    });
+    await store.run(`INSERT INTO database_info (db_id, root_id, person_count)
+      VALUES ('second-tree', @father, 1), ('other-tree', NULL, 0)`, { father });
+    await store.run("INSERT INTO database_membership (db_id, person_id, generation) VALUES ('second-tree', @father, 0)", { father });
+
+    const server = app();
+    const endpoint = `/api/persons/${root}/${father}/use-parent`;
+    const applied = await request(server).post(endpoint).send({ parentType: 'father', provider }).expect(200);
+    const parentId = applied.body.data.parentId;
+    const retried = await request(server).post(endpoint).send({ parentType: 'father', provider }).expect(200);
+    expect(retried.body.data.parentId).toBe(parentId);
+    expect(await store.queryAll('SELECT db_id, generation FROM database_membership WHERE person_id = @parentId ORDER BY generation', { parentId }))
+      .toEqual([{ db_id: 'second-tree', generation: 1 }, { db_id: root, generation: 2 }]);
+    expect(await store.queryAll('SELECT person_count FROM database_info ORDER BY person_count'))
+      .toEqual([{ person_count: 0 }, { person_count: 2 }, { person_count: 4 }]);
+
+    const search = await request(server).get(`/api/persons/${root}/quick-search`).query({ q: 'Imported Grand' }).expect(200);
+    expect(search.body.data).toEqual([expect.objectContaining({ personId: parentId, displayName: 'Imported Grandfather' })]);
+    const list = await request(server).get(`/api/persons/${root}`).expect(200);
+    expect(list.body.data.results).toContainEqual(expect.objectContaining({ id: parentId, name: 'Imported Grandfather' }));
+    const exported = await request(server).get(`/api/export/${root}/json`).expect(200);
+    expect(exported.body[parentId]).toMatchObject({ name: 'Imported Grandfather' });
+    expect(exported.body[father].parents).toContain(parentId);
+
+    await request(server).post(`/api/persons/${root}/${parentId}/link-relationship`)
+      .send({ relationshipType: 'father', newPerson: { name: 'Next Generation' } }).expect(200);
+  });
+
+  it('adds parents to the tree when linking an Ancestry profile', async () => {
+    const url = 'https://www.ancestry.com/family-tree/person/tree/123/person/456/facts';
+    const page = {
+      url: () => url,
+      $eval: vi.fn().mockResolvedValue(null),
+      waitForTimeout: vi.fn().mockResolvedValue(undefined),
+      close: vi.fn().mockResolvedValue(undefined),
+    } as unknown as Page;
+    vi.mocked(browserService.createPage).mockResolvedValue(page);
+    vi.spyOn(getScraper('ancestry'), 'extractParentIds').mockResolvedValue({ fatherId: '789', fatherName: 'Ancestry Grandfather' });
+    const augmentation = { id: father, platforms: [], photos: [], descriptions: [], updatedAt: '2026-12-28T00:00:00Z' };
+    vi.spyOn(augmentationService, 'addPlatform').mockResolvedValue(augmentation);
+    vi.spyOn(augmentationService, 'updateAugmentation').mockImplementation(async (_id, update) => {
+      update(augmentation);
+      return augmentation;
+    });
+
+    await linkAncestry(father, url);
+
+    const parentId = await identities.getCanonicalId('ancestry', '789');
+    expect(await store.queryOne('SELECT generation FROM database_membership WHERE db_id = @root AND person_id = @parentId', { root, parentId }))
+      .toEqual({ generation: 2 });
+    expect(await store.queryOne('SELECT person_count FROM database_info WHERE db_id = @root', { root })).toEqual({ person_count: 4 });
+  });
+
+  it('rolls back the provider parent, identity and edge when membership insertion fails', async () => {
+    await store.run(`CREATE OR REPLACE FUNCTION reject_membership() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'fixture rejects membership'; END; $$;
+      CREATE TRIGGER reject_membership BEFORE INSERT ON database_membership FOR EACH ROW EXECUTE FUNCTION reject_membership()`);
+    await expect(createRelationshipService(store).linkProviderParents(father, 'ancestry', [
+      { externalId: 'rejected-parent', role: 'father', name: 'Rejected Parent' },
+    ])).rejects.toThrow('fixture rejects membership');
+    expect(await identities.getCanonicalId('ancestry', 'rejected-parent')).toBeUndefined();
+    expect(await store.queryOne("SELECT person_id FROM person WHERE display_name = 'Rejected Parent'")).toBeUndefined();
+    expect(await store.queryOne("SELECT id FROM parent_edge WHERE source = 'ancestry'")).toBeUndefined();
+    expect(await store.queryOne('SELECT person_count FROM database_info WHERE db_id = @root', { root })).toEqual({ person_count: 3 });
+  });
+
+  it('backfills provider-parent chains without importing duplicate roles or FamilySearch and manual edges', async () => {
+    await store.run(`INSERT INTO person (person_id, display_name) VALUES
+      ('legacy-parent', 'Legacy Parent'), ('legacy-grandparent', 'Legacy Grandparent'),
+      ('duplicate-father', 'Duplicate Father'), ('familysearch-only', 'FamilySearch Only'), ('manual-only', 'Manual Only')`);
+    await store.run(`INSERT INTO parent_edge (child_id, parent_id, parent_role, source) VALUES
+      (@father, 'legacy-parent', 'father', 'ancestry'),
+      ('legacy-parent', 'legacy-grandparent', 'mother', 'wikitree'),
+      ('legacy-grandparent', @father, 'father', '23andme'),
+      (@root, 'duplicate-father', 'father', 'ancestry'),
+      (@father, 'familysearch-only', 'mother', 'familysearch'),
+      (@mother, 'manual-only', 'mother', 'manual')`, { root, father, mother });
+
+    const migration = await readFile(new URL('../../../server/src/db/postgres-migrations/004_backfill_provider_parent_memberships.sql', import.meta.url), 'utf8');
+    await store.transaction(tx => tx.run(migration));
+    await store.transaction(tx => tx.run(migration));
+
+    expect(await store.queryAll(`SELECT person_id, generation FROM database_membership
+      WHERE db_id = @root AND person_id NOT IN (@root, @father, @mother) ORDER BY generation`, { root, father, mother })).toEqual([
+      { person_id: 'legacy-parent', generation: 2 },
+      { person_id: 'legacy-grandparent', generation: 3 },
+    ]);
+    expect(await store.queryOne('SELECT person_count FROM database_info WHERE db_id = @root', { root })).toEqual({ person_count: 5 });
   });
 
   it('returns native integrity counts and ordered provider gap rows', async () => {
