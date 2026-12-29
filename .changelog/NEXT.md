@@ -2,6 +2,8 @@
 
 - **[issue-364] Pan and zoom family trees without D3** — All four tree views share mouse and touch navigation. Sparse-tree cards open from the keyboard, and the vertical view gains a reset control.
 
+- **[issue-365] Draw the migration map without Leaflet** — Explore the same light and dark maps with shared pan and zoom controls, keyboard-accessible ancestor markers, and person details.
+
 - **[issue-367] Replace react-hot-toast with a local notifier** — Toasts keep their durations, IDs, hover pause, theme colors, and screen reader announcements without react-hot-toast or goober.
 
 - **[issue-431] Keep the full tree when refreshing fewer generations** — Max Gens limits the refresh and keeps previously saved people in JSON and PostgreSQL.
