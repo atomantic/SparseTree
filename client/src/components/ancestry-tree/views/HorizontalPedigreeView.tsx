@@ -28,6 +28,7 @@ interface PedigreeNodeProps {
   parentUnits?: AncestryFamilyUnit[];
   lineage: 'paternal' | 'maternal';
   generation: number;
+  generations: number;
   isFirst: boolean;
   isLast: boolean;
   onExpand?: (personId: string, isFather: boolean) => Promise<void>;
@@ -40,6 +41,7 @@ function PedigreeNode({
   parentUnits,
   lineage,
   generation,
+  generations,
   isFirst,
   isLast,
   onExpand,
@@ -102,7 +104,7 @@ function PedigreeNode({
         </div>
 
         {/* Connector to parents and Parent Branches */}
-        {hasParents && (
+        {hasParents && generation < generations && (
           <div className="flex items-center">
             {/* Horizontal line leaving card */}
             <div
@@ -122,6 +124,7 @@ function PedigreeNode({
                   expandingNodes={expandingNodes}
                   lineage="paternal"
                   generation={generation + 1}
+                  generations={generations}
                   isFirst={true}
                   isLast={!mother}
                 />
@@ -137,6 +140,7 @@ function PedigreeNode({
                   expandingNodes={expandingNodes}
                   lineage="maternal"
                   generation={generation + 1}
+                  generations={generations}
                   isFirst={!father}
                   isLast={true}
                 />
@@ -159,7 +163,11 @@ export function HorizontalPedigreeView({
   const contentRef = useRef<HTMLDivElement>(null);
   const zoomRef = useRef<d3.ZoomBehavior<HTMLDivElement, unknown> | null>(null);
   const [currentZoom, setCurrentZoom] = useState(0.7);
-  const [generations, setGenerations] = useState(4);
+  const [generations, setGenerations] = useState(data.maxGenerationLoaded);
+
+  useEffect(() => {
+    setGenerations(data.maxGenerationLoaded);
+  }, [data.maxGenerationLoaded]);
 
   // Calculate dynamic centering based on content size
   const centerTree = useCallback(() => {
@@ -260,7 +268,7 @@ export function HorizontalPedigreeView({
           generations={generations}
           onGenerationsChange={setGenerations}
           minGenerations={2}
-          maxGenerations={Math.min(8, data.maxGenerationLoaded)}
+          maxGenerations={data.maxGenerationLoaded}
           maxGenerationsLoaded={data.maxGenerationLoaded}
           currentZoom={currentZoom}
           onZoomIn={handleZoomIn}
@@ -298,6 +306,7 @@ export function HorizontalPedigreeView({
                         parentUnits={data.parentUnits![0].fatherParentUnits}
                         lineage="paternal"
                         generation={1}
+                        generations={generations}
                         dbId={dbId}
                         onExpand={onExpand ? handleExpand : undefined}
                         expandingNodes={expandingNodes}
@@ -311,6 +320,7 @@ export function HorizontalPedigreeView({
                         parentUnits={data.parentUnits![0].motherParentUnits}
                         lineage="maternal"
                         generation={1}
+                        generations={generations}
                         dbId={dbId}
                         onExpand={onExpand ? handleExpand : undefined}
                         expandingNodes={expandingNodes}
