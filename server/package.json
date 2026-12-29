@@ -11,7 +11,7 @@
   "dependencies": {
     "@fsf/shared": "*",
     "pg": "^8.23.1",
-    "playwright": "^1.65.2"
+    "playwright": "^1.66.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
