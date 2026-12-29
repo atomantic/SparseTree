@@ -104,8 +104,9 @@ isolationTest.beforeEach(async ({ context, page, savedBirthDates }) => {
   mock.method(providerService, 'getAutoLoginError', () => undefined);
   mock.method(idMappingService, 'resolveId', async (id: string) => id);
   mock.method(idMappingService, 'getExternalId', async (id: string) => id);
-  mock.method(postgresService, 'transaction', async callback => callback({}));
-  mock.method(idMappingService, 'registerExternalId', async () => undefined);
+  mock.method(postgresService, 'transaction', async callback => callback({ run: async () => null }));
+  mock.method(idMappingService, 'getCanonicalId', async () => null);
+  mock.method(idMappingService, 'registerExternalId', async () => true);
   mock.method(scraperService, 'saveScrapedData', () => undefined);
   mock.method(familySearchUploadService, 'compareForUpload', async () => ({
     differences: [{ field: 'birthDate', label: 'Birth Date', localValue: newBirthDate, fsValue: null, canUpload: true }],
