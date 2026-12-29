@@ -61,18 +61,20 @@ export function createAuditPersistence(store: AuditStore) {
       throw new AuditStartError('An audit is already running', 409);
     }
     // Session ownership outlives individual transactions and vanishes on process exit.
-    return () => client.query(`SELECT pg_advisory_unlock(${key})`).finally(() => client.release());
+    return Object.assign(async () => {
+      let failed = false;
+      try { await client.query(`SELECT pg_advisory_unlock(${key})`); }
+      catch { failed = true; }
+      finally { client.release(failed); }
+    }, { client });
   };
-
   const getRun = async (runId: string) => {
     const row = await store.queryOne<RunRow>('SELECT * FROM audit_run WHERE run_id = @runId', { runId });
     return row && rowToRun(row);
   };
-
   const getRunsByDb = async (dbId: string) => (await store.queryAll<RunRow>(
     'SELECT * FROM audit_run WHERE db_id = @dbId ORDER BY started_at DESC', { dbId: await dbKey(dbId) },
   )).map(rowToRun);
-
   // Call only while holding the schema's audit worker lock.
   const recoverInterruptedRuns = (query: Pick<AuditQuery, 'run'>) => query.run(
     `UPDATE audit_run SET status = COALESCE(control_request, 'paused'),
@@ -80,7 +82,6 @@ export function createAuditPersistence(store: AuditStore) {
       completed_at = CASE WHEN control_request = 'cancelled' THEN CURRENT_TIMESTAMP ELSE completed_at END,
       owner_token = NULL, control_request = NULL WHERE status = 'running'`,
   );
-
   const recoverAtStartup = async () => {
     const releaseWorker = await acquireWorker().catch(error => {
       if (error instanceof AuditStartError && error.status === 409) return undefined;
@@ -94,8 +95,7 @@ export function createAuditPersistence(store: AuditStore) {
       await releaseWorker();
     }
   };
-
-  const claimRun = async (dbId: string, config: Partial<AuditRunConfig> | undefined, owner: string, resumeRunId?: string) => {
+  const claimRun = async (dbId: string, config: Partial<AuditRunConfig> | undefined, owner: string, resumeRunId?: string, client?: Parameters<AuditStore['transaction']>[1]) => {
     const internalDbId = await dbKey(dbId);
     return store.transaction(async tx => {
       await recoverInterruptedRuns(tx);
@@ -123,7 +123,7 @@ export function createAuditPersistence(store: AuditStore) {
         { runId: ulid(), dbId: internalDbId, rootId: root.root_id, config: JSON.stringify(configureAudit(config)), cursor: JSON.stringify(cursor), owner },
       );
       return rowToRun(row!);
-    });
+    }, client);
   };
 
   // Tree and path audits both hold the worker lock while committing checkpoints.
@@ -144,7 +144,7 @@ export function createAuditPersistence(store: AuditStore) {
 
   const checkpoint = (runId: string, owner: string, progress?: {
     cursor: AuditCheckpoint; issues: AuditIssue[]; personsChecked: number; complete?: boolean;
-  }) => store.transaction(async tx => {
+  }, client?: Parameters<AuditStore['transaction']>[1]) => store.transaction(async tx => {
     const row = await tx.queryOne<RunRow>('SELECT * FROM audit_run WHERE run_id = @runId FOR UPDATE', { runId });
     if (!row || row.owner_token !== owner || row.status !== 'running') throw new Error('Audit ownership lost');
     // Finish a requested handoff using the last committed cursor. In-flight checks are retried on resume.
@@ -166,7 +166,7 @@ export function createAuditPersistence(store: AuditStore) {
         persons: !row.control_request && progress ? progress.personsChecked : 0, issues: inserted.length },
     );
     return { run: rowToRun(updated!), issues: inserted };
-  });
+  }, client);
 
   const pauseAudit = async (runId: string) => (await store.run(
     `UPDATE audit_run SET control_request = 'paused'

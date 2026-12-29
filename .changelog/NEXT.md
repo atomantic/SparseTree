@@ -1,6 +1,7 @@
 # Unreleased Changes
 
 - **[issue-424] Open the current tree in the sidebar** — Tree-scoped pages expand their matching sidebar section for current tree IDs.
+- **[issue-436] Survive PostgreSQL connection loss** — A dropped connection during a save or tree audit no longer exits the server.
 
 - **[issue-388] Report ignored search filters** — JSON-only searches now say when Has photo or Generations Away was not applied.
 
