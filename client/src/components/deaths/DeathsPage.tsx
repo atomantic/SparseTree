@@ -92,6 +92,7 @@ export function DeathsPage() {
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-app-text-subtle" />
             <input
               type="text"
+              aria-label="Search causes of death"
               placeholder="Search cause, circumstance, or name…"
               value={searchText}
               onChange={e => {
@@ -104,6 +105,7 @@ export function DeathsPage() {
 
           {databases.length > 1 && (
             <select
+              aria-label="Filter by database"
               value={dbId}
               onChange={e => updateParam('db', e.target.value)}
               className="px-3 py-2 min-h-[40px] bg-app-bg border border-app-border rounded text-app-text focus:border-app-accent focus:outline-none cursor-pointer"

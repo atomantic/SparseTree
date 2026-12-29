@@ -60,6 +60,7 @@ export function GedcomPage() {
   const fileInputId = useId();
   const nameInputId = useId();
   const replaceTitleId = useId();
+  const exportDatabaseId = useId();
 
   // Load databases for export
   const loadDatabases = async () => {
@@ -329,8 +330,9 @@ export function GedcomPage() {
 
           {/* Database selector */}
           <div className="mb-4">
-            <label className="block text-sm text-app-text-muted mb-2">Select Database</label>
+            <label htmlFor={exportDatabaseId} className="block text-sm text-app-text-muted mb-2">Select Database</label>
             <select
+              id={exportDatabaseId}
               value={selectedDbForExport}
               onChange={e => setSelectedDbForExport(e.target.value)}
               onFocus={loadDatabases}

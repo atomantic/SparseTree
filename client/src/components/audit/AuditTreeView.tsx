@@ -244,6 +244,7 @@ export function AuditTreeView({ dbId, onPersonIssuesClick }: AuditTreeViewProps)
           <span className="text-sm text-app-text font-medium">Path Audit</span>
           <input
             type="text"
+            aria-label="Person ID for path audit"
             value={pathTarget}
             onChange={(e) => setPathTarget(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handlePathAudit()}

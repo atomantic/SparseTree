@@ -1,5 +1,7 @@
 # Unreleased Changes
 
+- **[issue-335] Give app fields accessible names** — Form controls have accessible names that describe their purpose, and visible labels focus their fields.
+
 - **[issue-387] Show and retry places the map could not find** — Migration maps list failed place names and let users reset them for another geocoding attempt.
 
 - **[issue-378] Remove inaccurate UI promises** — Path Audit now asks for a person ID, and Ancestry Update no longer suggests it will create records.

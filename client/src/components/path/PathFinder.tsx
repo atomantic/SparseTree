@@ -48,6 +48,7 @@ export function PathFinder() {
         <div className="grid gap-3 sm:gap-4 sm:grid-cols-2 md:grid-cols-4">
           <input
             type="text"
+            aria-label="Source person ID"
             placeholder="Source ID (e.g., 9H8F-V2S)"
             value={source}
             onChange={e => setSource(e.target.value.toUpperCase())}
@@ -55,12 +56,14 @@ export function PathFinder() {
           />
           <input
             type="text"
+            aria-label="Target person ID"
             placeholder="Target ID (e.g., L163-DR5)"
             value={target}
             onChange={e => setTarget(e.target.value.toUpperCase())}
             className="px-3 py-2 min-h-[40px] border rounded-md bg-app-bg text-app-text border-app-border"
           />
           <select
+            aria-label="Path finding method"
             value={method}
             onChange={e => setMethod(e.target.value as 'shortest' | 'longest' | 'random')}
             className="px-3 py-2 min-h-[40px] border rounded-md bg-app-bg text-app-text border-app-border"

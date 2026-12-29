@@ -611,6 +611,7 @@ function IssuesTab({ issues, loading, filter, onFilterChange, selectedIds, onTog
       {/* Filters and bulk actions */}
       <div className="flex flex-wrap items-center gap-2 sm:gap-3">
         <select
+          aria-label="Filter audit issues by type"
           value={filter.type || ''}
           onChange={(e) => onFilterChange({ ...filter, type: (e.target.value || undefined) as AuditIssueType | undefined })}
           className="px-3 py-2 min-h-[40px] rounded-lg bg-app-bg border border-app-border text-app-text text-sm"
@@ -622,6 +623,7 @@ function IssuesTab({ issues, loading, filter, onFilterChange, selectedIds, onTog
         </select>
 
         <select
+          aria-label="Filter audit issues by severity"
           value={filter.severity || ''}
           onChange={(e) => onFilterChange({ ...filter, severity: (e.target.value || undefined) as AuditIssueSeverity | undefined })}
           className="px-3 py-2 min-h-[40px] rounded-lg bg-app-bg border border-app-border text-app-text text-sm"
@@ -634,6 +636,7 @@ function IssuesTab({ issues, loading, filter, onFilterChange, selectedIds, onTog
         </select>
 
         <select
+          aria-label="Filter audit issues by status"
           value={filter.status || ''}
           onChange={(e) => onFilterChange({ ...filter, status: e.target.value || undefined })}
           className="px-3 py-2 min-h-[40px] rounded-lg bg-app-bg border border-app-border text-app-text text-sm"
@@ -693,6 +696,7 @@ function IssuesTab({ issues, loading, filter, onFilterChange, selectedIds, onTog
                 <th className="py-2 px-3 w-8">
                   <input
                     type="checkbox"
+                    aria-label="Select all issues"
                     checked={selectedIds.size === issues.length && issues.length > 0}
                     onChange={onToggleSelectAll}
                     className="rounded"
@@ -714,6 +718,7 @@ function IssuesTab({ issues, loading, filter, onFilterChange, selectedIds, onTog
                     <td className="py-2 px-3">
                       <input
                         type="checkbox"
+                        aria-label={`Select issue: ${issue.description}`}
                         checked={selectedIds.has(issue.issueId)}
                         onChange={() => onToggleSelect(issue.issueId)}
                         className="rounded"
