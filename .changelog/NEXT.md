@@ -1,5 +1,6 @@
 # Unreleased Changes
 
+- **[issue-419] Load more ancestors in Focus view** — Focus navigation fetches a person's parents when reaching the loaded generation limit and shows a loading state until they arrive.
 - **[issue-360] Replace small dependencies with Node built-ins** — CLI parsing, terminal colors, ULID generation, CORS handling, SQLite test storage, and route input checks now use Node APIs or local validation, removing the six direct packages and their type packages.
 - **[issue-391] Show failed searches clearly** — Search errors announce the failure, clear earlier results, and offer a retry with the same filters.
 - **[issue-400] Keep FamilySearch photos on the selected person** — Portrait lookup now checks only the person's portrait control and header. Previously saved photos may be wrong; review identical `*-familysearch.*` files belonging to two people.
