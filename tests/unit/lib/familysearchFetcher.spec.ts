@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 const get = vi.hoisted(() => vi.fn());
-vi.mock('../../../server/src/lib/familysearch/client.js', () => ({ fsc: { get } }));
-vi.mock('../../../server/src/lib/logger.js', () => ({ logger: { error: vi.fn() } }));
-import { fscget } from '../../../server/src/lib/familysearch/fetcher.js';
+vi.mock('../../../server/src/lib/familysearch/client.ts', () => ({ fsc: { get } }));
+vi.mock('../../../server/src/lib/logger.ts', () => ({ logger: { error: vi.fn() } }));
+import { fscget } from '../../../server/src/lib/familysearch/fetcher.ts';
 
 beforeEach(() => { get.mockReset(); });
 describe('FamilySearch error classification', () => {

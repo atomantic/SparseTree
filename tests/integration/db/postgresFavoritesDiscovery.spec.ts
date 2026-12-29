@@ -2,22 +2,22 @@ import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createPostgresService, postgresService } from '../../../server/src/db/postgres.service.js';
-import { createPostgresDatabase } from '../../../server/src/services/postgres-database.js';
-import { databaseService } from '../../../server/src/services/database.service.js';
-import { augmentationService, createAugmentationService } from '../../../server/src/services/augmentation.service.js';
-import { favoritesService } from '../../../server/src/services/favorites.service.js';
-import { aiDiscoveryService } from '../../../server/src/services/ai-discovery.service.js';
+import { createPostgresService, postgresService } from '../../../server/src/db/postgres.service.ts';
+import { createPostgresDatabase } from '../../../server/src/services/postgres-database.ts';
+import { databaseService } from '../../../server/src/services/database.service.ts';
+import { augmentationService, createAugmentationService } from '../../../server/src/services/augmentation.service.ts';
+import { favoritesService } from '../../../server/src/services/favorites.service.ts';
+import { aiDiscoveryService } from '../../../server/src/services/ai-discovery.service.ts';
 
 const fixture = vi.hoisted(() => ({ directory: '', active: false }));
 
-vi.mock('../../../server/src/utils/paths.js', async () => {
+vi.mock('../../../server/src/utils/paths.ts', async () => {
   const fs = await import('node:fs');
   const path = await import('node:path');
   const os = await import('node:os');
   const { randomUUID } = await import('node:crypto');
   fixture.directory = path.join(os.tmpdir(), `sparsetree-favorites-discovery-${randomUUID()}`);
-  const actual = await vi.importActual<typeof import('../../../server/src/utils/paths.js')>('../../../server/src/utils/paths.js');
+  const actual = await vi.importActual<typeof import('../../../server/src/utils/paths.ts')>('../../../server/src/utils/paths.ts');
   return {
     ...actual,
     DATA_DIR: fixture.directory,
@@ -28,11 +28,12 @@ vi.mock('../../../server/src/utils/paths.js', async () => {
     localPhotoRoute: () => undefined,
   };
 });
-vi.mock('../../../server/src/services/scraper.service.js', () => ({ scraperService: { hasPhoto: () => false } }));
-vi.mock('../../../server/src/services/ai-toolkit.service.js', () => ({ getAIToolkit: () => {
-  throw new Error('Persistence tests must not invoke an AI provider');
-} }));
-vi.mock('../../../server/src/lib/logger.js', () => ({ logger: {
+vi.mock('../../../server/src/services/scraper.service.ts', () => ({ scraperService: { hasPhoto: () => false } }));
+vi.mock('../../../server/src/services/ai-providers.service.ts', async importOriginal => ({
+  ...await importOriginal<typeof import('../../../server/src/services/ai-providers.service.ts')>(),
+  aiProvidersService: { getActive: () => { throw new Error('Persistence tests must not invoke an AI provider'); } },
+}));
+vi.mock('../../../server/src/lib/logger.ts', () => ({ logger: {
   start: vi.fn(), done: vi.fn(), error: vi.fn(), warn: vi.fn(), data: vi.fn(),
   skip: vi.fn(), api: vi.fn(), ok: vi.fn(),
 } }));
@@ -44,6 +45,16 @@ const PERSON_B = '00000000000000000000000002';
 const PERSON_C = '00000000000000000000000003';
 const DB_A = 'family-one';
 const DB_B = 'family-two';
+const LEGACY_BACKFILL_MARKER = 'postgres_003_favorites_backfill';
+const legacyFavorite = {
+  isFavorite: true, whyInteresting: 'Saved in JSON', tags: ['ancestor'], addedAt: '2026-09-27T05:00:00.000Z',
+};
+
+async function writeFavoriteBackup(folder: string, personId: string) {
+  const directory = path.join(fixture.directory, 'favorites', folder);
+  await mkdir(directory, { recursive: true });
+  await writeFile(path.join(directory, `${personId}.json`), JSON.stringify(legacyFavorite));
+}
 
 describePostgres('PostgreSQL favorites and discovery parity', () => {
   const schema = `sparsetree_favorites_discovery_${process.pid}_${Date.now()}`;
@@ -58,14 +69,15 @@ describePostgres('PostgreSQL favorites and discovery parity', () => {
     pool.on('error', () => {});
     store = createPostgresService({ pool });
     await store.initDb();
-    await store.run('INSERT INTO migration (name) VALUES (@name) ON CONFLICT (name) DO NOTHING', {
-      name: 'postgres_003_favorites_backfill',
-    });
     fixture.active = true;
   });
 
   beforeEach(async () => {
     await store.run('TRUNCATE person, database_info CASCADE');
+    await store.run('DELETE FROM migration WHERE name = @name OR name LIKE @prefix', {
+      name: LEGACY_BACKFILL_MARKER,
+      prefix: `${LEGACY_BACKFILL_MARKER}:%`,
+    });
     await rm(fixture.directory, { recursive: true, force: true });
     await mkdir(fixture.directory, { recursive: true });
     for (const [id, externalId, name] of [
@@ -90,6 +102,7 @@ describePostgres('PostgreSQL favorites and discovery parity', () => {
       vi.spyOn(databaseService, key).mockImplementation(reads[key] as never);
     }
     vi.spyOn(databaseService, 'isPostgresEnabled').mockResolvedValue(true);
+    vi.spyOn(databaseService, 'assertWritable').mockResolvedValue(true);
     augment = createAugmentationService(store, path.join(fixture.directory, 'augment'), async () => true);
     for (const key of ['getAugmentation', 'saveAugmentation', 'updateAugmentation'] as const) {
       vi.spyOn(augmentationService, key).mockImplementation(augment[key].bind(augment) as never);
@@ -105,6 +118,83 @@ describePostgres('PostgreSQL favorites and discovery parity', () => {
       await admin.end();
     }
     await rm(fixture.directory, { recursive: true, force: true });
+  });
+
+  it('imports favorites as their trees arrive in PostgreSQL between reads', async () => {
+    await store.run('DELETE FROM database_info WHERE db_id = @dbId', { dbId: DB_B });
+    await writeFavoriteBackup('FS-A', 'FS-C');
+    await writeFavoriteBackup(DB_A, PERSON_A);
+    await writeFavoriteBackup('FS-B', 'FS-C');
+
+    const first = await favoritesService.listDbFavorites(DB_A);
+    expect(first.favorites).toEqual(expect.arrayContaining([
+      expect.objectContaining({ personId: PERSON_A, favorite: legacyFavorite }),
+      expect.objectContaining({ personId: PERSON_C, favorite: legacyFavorite }),
+    ]));
+    expect(first.total).toBe(2);
+    expect(await store.queryOne('SELECT name FROM migration WHERE name = @name', {
+      name: `${LEGACY_BACKFILL_MARKER}:${DB_B}`,
+    })).toBeFalsy();
+
+    await store.run('INSERT INTO database_info (db_id, root_id) VALUES (@dbId, @root)', { dbId: DB_B, root: PERSON_B });
+    await expect(favoritesService.listDbFavorites(DB_B)).resolves.toMatchObject({
+      total: 1,
+      favorites: [{ personId: PERSON_C, favorite: legacyFavorite }],
+    });
+
+    await expect(favoritesService.removeDbFavorite(DB_A, PERSON_C)).resolves.toBe(true);
+    // Keep a copy under another alias to exercise SQL marker lookup on an uncached folder.
+    await writeFavoriteBackup(PERSON_A, PERSON_C);
+    await expect(favoritesService.getDbFavorite(DB_A, PERSON_C)).resolves.toBeNull();
+  });
+
+  it('only imports trees created after the legacy global marker', async () => {
+    await store.run(`INSERT INTO migration (name, applied_at) VALUES (@name, '2026-09-27T05:00:00Z')`, {
+      name: LEGACY_BACKFILL_MARKER,
+    });
+    await store.run(`UPDATE database_info SET created_at = '2026-09-27T05:00:00Z' WHERE db_id = @dbId`, { dbId: DB_A });
+    await store.run(`UPDATE database_info SET created_at = '2026-09-27T05:00:00.000001Z' WHERE db_id = @dbId`, { dbId: DB_B });
+    await store.run(
+      "INSERT INTO external_identity (person_id, source, external_id) VALUES (@personId, 'familysearch', 'FS-A-LEGACY')",
+      { personId: PERSON_A },
+    );
+    await writeFavoriteBackup('FS-A-LEGACY', PERSON_A);
+    await writeFavoriteBackup('FS-A-LEGACY', PERSON_C);
+    await writeFavoriteBackup(DB_B, PERSON_B);
+    await store.run(
+      'INSERT INTO favorite (db_id, person_id, why_interesting) VALUES (@dbId, @personId, @why)',
+      { dbId: DB_A, personId: PERSON_C, why: 'Edited in PostgreSQL' },
+    );
+
+    await expect(favoritesService.listDbFavorites(DB_A)).resolves.toMatchObject({
+      total: 1,
+      favorites: [{ personId: PERSON_C, favorite: { whyInteresting: 'Edited in PostgreSQL' } }],
+    });
+    await expect(favoritesService.getDbFavorite(DB_B, PERSON_B)).resolves.toEqual(legacyFavorite);
+  });
+
+  it('lists, reads, and removes scoped favorites with explicit or default tags', async () => {
+    expect(await favoritesService.listFavorites()).toMatchObject({ total: 0, favorites: [] });
+    const tagged = await favoritesService.setDbFavorite(DB_A, PERSON_A, 'Tagged ancestor', ['ancestor']);
+    const untagged = await favoritesService.setDbFavorite(DB_A, PERSON_B, 'Untagged ancestor');
+    expect(tagged).toMatchObject({ isFavorite: true, whyInteresting: 'Tagged ancestor', tags: ['ancestor'] });
+    expect(untagged).toMatchObject({ isFavorite: true, whyInteresting: 'Untagged ancestor', tags: [] });
+    expect(await favoritesService.getDbFavorite(DB_A, PERSON_A)).toEqual(tagged);
+    expect(await favoritesService.listFavorites()).toMatchObject({
+      total: 2,
+      favorites: expect.arrayContaining([
+        expect.objectContaining({ personId: PERSON_A, favorite: tagged }),
+        expect.objectContaining({ personId: PERSON_B, favorite: untagged }),
+      ]),
+    });
+
+    expect(await favoritesService.removeDbFavorite(DB_A, PERSON_A)).toBe(true);
+    expect(await favoritesService.removeDbFavorite(DB_A, PERSON_A)).toBe(false);
+    expect(await favoritesService.removeDbFavorite(DB_A, 'NONEXISTENT')).toBe(false);
+    expect(await favoritesService.getDbFavorite(DB_A, PERSON_A)).toBeNull();
+    expect(await favoritesService.listFavorites()).toMatchObject({
+      total: 1, favorites: [expect.objectContaining({ personId: PERSON_B, favorite: untagged })],
+    });
   });
 
   it('upserts concurrent scoped favorites across aliases with native JSONB and empty/null parity', async () => {

@@ -1,26 +1,35 @@
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { Pool } from 'pg';
+import { createServerApp } from '../../../server/src/lib/http.ts';
+import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Database } from '@fsf/shared';
-import { createPostgresService } from '../../../server/src/db/postgres.service.js';
-import { createPostgresWriter, postgresWriter } from '../../../server/src/lib/postgres-writer.js';
-import { createDatabaseService, databaseService } from '../../../server/src/services/database.service.js';
-import { createJsonDatabase } from '../../../server/src/services/json-database.js';
-import { createPostgresDatabase } from '../../../server/src/services/postgres-database.js';
-import { gedcomService } from '../../../server/src/services/gedcom.service.js';
+import { createApp } from '../../../server/src/app.ts';
+import { createPostgresService, postgresService } from '../../../server/src/db/postgres.service.ts';
+import { createPostgresWriter, postgresWriter } from '../../../server/src/lib/postgres-writer.ts';
+import json2person from '../../../server/src/lib/familysearch/transformer.js';
+import { createDatabaseService, databaseService } from '../../../server/src/services/database.service.ts';
+import { createJsonDatabase } from '../../../server/src/services/json-database.ts';
+import { createPostgresDatabase } from '../../../server/src/services/postgres-database.ts';
+import { gedcomService } from '../../../server/src/services/gedcom.service.ts';
+import { createDeathsService, deathsService } from '../../../server/src/services/deaths.service.ts';
+import { ancestryTreeRouter } from '../../../server/src/routes/ancestry-tree.routes.ts';
+import { createPersonRoutes } from '../../../server/src/routes/person.routes.ts';
+import { deathsRouter } from '../../../server/src/routes/deaths.routes.ts';
+import { createFavoritesRouter } from '../../../server/src/routes/favorites.routes.ts';
 
 const fixture = vi.hoisted(() => ({ directory: '' }));
 
-vi.mock('../../../server/src/utils/paths.js', async () => {
+vi.mock('../../../server/src/utils/paths.ts', async () => {
   const path = await import('node:path');
   const os = await import('node:os');
   const { randomUUID } = await import('node:crypto');
   fixture.directory = path.join(os.tmpdir(), `sparsetree-gedcom-${randomUUID()}`);
-  const actual = await vi.importActual<typeof import('../../../server/src/utils/paths.js')>('../../../server/src/utils/paths.js');
+  const actual = await vi.importActual<typeof import('../../../server/src/utils/paths.ts')>('../../../server/src/utils/paths.ts');
   return { ...actual, DATA_DIR: fixture.directory };
 });
-vi.mock('../../../server/src/services/scraper.service.js', () => ({ scraperService: { hasPhoto: () => false } }));
+vi.mock('../../../server/src/services/scraper.service.ts', () => ({ scraperService: { hasPhoto: () => false } }));
 
 const connectionString = process.env.SPARSETREE_TEST_DATABASE_URL;
 const describePostgres = connectionString ? describe : describe.skip;
@@ -89,6 +98,7 @@ describePostgres('GEDCOM import and export against PostgreSQL', () => {
     await store.run('TRUNCATE person, database_info, local_override CASCADE');
     vi.spyOn(databaseService, 'getDatabase').mockImplementation(id => service.getDatabase(id));
     vi.spyOn(postgresWriter, 'isConfigured').mockReturnValue(true);
+    vi.spyOn(postgresWriter, 'databaseExists').mockImplementation(id => writer.databaseExists(id));
     vi.spyOn(postgresWriter, 'rebuildDatabase').mockImplementation(options => writer.rebuildDatabase(options));
   });
 
@@ -124,6 +134,91 @@ describePostgres('GEDCOM import and export against PostgreSQL', () => {
     expect(await readFile(path.join(fixture.directory, `db-${rebuilt.rootPersonId}.json`), 'utf8').catch(() => '')).toBe('');
   });
 
+  it('keeps a lone FamilySearch mother in the mother slot in the API, tree, and GEDCOM', async () => {
+    const child = json2person({ persons: [{
+      id: 'ROOT-001',
+      display: {
+        name: 'Zoe Example',
+        familiesAsChild: [{ parent2: { resourceId: 'MOTHER-001' } }],
+      },
+    }] });
+    if (!child) throw new Error('FamilySearch fixture did not yield a person');
+    const { rootPersonId, personIds } = await writer.rebuildDatabase({
+      rootExternalId: 'ROOT-001',
+      database: {
+        'ROOT-001': child,
+        'MOTHER-001': { ...graph['FATHER-001'], name: 'Beth Example', gender: 'female' },
+      },
+    });
+    const motherId = personIds.get('MOTHER-001');
+    expect(await store.queryAll('SELECT child_id, parent_id, parent_role, source FROM parent_edge')).toEqual([
+      { child_id: rootPersonId, parent_id: motherId, parent_role: 'mother', source: 'familysearch' },
+    ]);
+
+    vi.spyOn(databaseService, 'getPerson').mockImplementation(service.getPerson);
+    vi.spyOn(databaseService, 'getAncestorsLimited').mockImplementation(service.getAncestorsLimited);
+    const app = createServerApp();
+    app.use('/api/persons', createPersonRoutes());
+    app.use('/api/ancestry-tree', ancestryTreeRouter);
+    const api = request(app);
+    const person = await api.get(`/api/persons/${rootPersonId}/${rootPersonId}`).expect(200);
+    expect(person.body.data.parents).toEqual([null, motherId]);
+    const tree = await api.get(`/api/ancestry-tree/${rootPersonId}/${rootPersonId}`).expect(200);
+    expect(tree.body.data.parentUnits).toEqual([expect.objectContaining({ mother: expect.objectContaining({ id: motherId }) })]);
+    expect(tree.body.data.parentUnits[0]).not.toHaveProperty('father');
+
+    const gedcom = await gedcomService.exportToGedcom(rootPersonId);
+    expect(gedcom).toContain(`1 WIFE @I${motherId}@`);
+    expect(gedcom).toContain(`1 CHIL @I${rootPersonId}@`);
+    expect(gedcom).not.toContain('1 HUSB @');
+  });
+
+  it('protects PostgreSQL trees with and without a JSON snapshot', async () => {
+    const app = createApp({ env: { HOST: 'localhost' } });
+    const importTree = (body: object) => request(app).post('/api/gedcom/import').send(body);
+    const jsonPath = path.join(fixture.directory, 'db-indexed-tree.json');
+
+    const initial = await importTree({ dbName: 'Indexed Tree', content: aliceGedcom }).expect(200);
+    const { rootId } = initial.body.data;
+    const originalTree = await service.getDatabase(rootId);
+    const originalJson = await readFile(jsonPath, 'utf8');
+    const replacement = { dbName: 'indexed-tree', content: carolGedcom };
+
+    await importTree(replacement).expect(409);
+    expect(await readFile(jsonPath, 'utf8')).toBe(originalJson);
+    expect(await service.getDatabase(rootId)).toEqual(originalTree);
+
+    await rm(jsonPath);
+    await importTree(replacement).expect(409, {
+      success: false, error: 'A tree named "indexed-tree" already exists.',
+    });
+    await expect(readFile(jsonPath, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await service.getDatabase(rootId)).toEqual(originalTree);
+
+    const replaced = await importTree({ ...replacement, replace: true }).expect(200);
+    expect(replaced.body.data).toMatchObject({ dbId: 'indexed-tree', rootId, personCount: 1 });
+    expect(JSON.parse(await readFile(jsonPath, 'utf8'))['1'].name).toContain('Carol');
+    expect(Object.values(await service.getDatabase(rootId)).map(person => person.name))
+      .toEqual([expect.stringContaining('Carol')]);
+  });
+
+  it('stores only one tree when simultaneous imports resolve to the same ID', async () => {
+    const app = createApp({ env: { HOST: 'localhost' } });
+    const api = request(app);
+    const responses = await Promise.all([
+      api.post('/api/gedcom/import').send({ dbName: 'Concurrent Tree', content: aliceGedcom }),
+      api.post('/api/gedcom/import').send({ dbName: 'concurrent-tree', content: carolGedcom }),
+    ]);
+
+    expect(responses.map(response => response.status).sort()).toEqual([200, 409]);
+    const winner = responses.findIndex(response => response.status === 200);
+    const { rootId } = responses[winner].body.data;
+    const name = winner === 0 ? 'Alice' : 'Carol';
+    const saved = JSON.parse(await readFile(path.join(fixture.directory, 'db-concurrent-tree.json'), 'utf8'));
+    expect(saved['1'].name).toContain(name);
+    expect((await service.getDatabase(rootId))[rootId].name).toContain(name);
+  });
+
   it('lists and opens an import, and keeps reused xrefs in separate trees', async () => {
     const first = await gedcomService.importGedcom(aliceGedcom, 'Tree One');
     const second = await gedcomService.importGedcom(carolGedcom, 'Tree Two');
@@ -149,5 +244,150 @@ describePostgres('GEDCOM import and export against PostgreSQL', () => {
       { person_id: second.rootId, external_id: 'tree-two:1', source: 'gedcom' },
     ]);
     expect(new Set(identities.map(row => row.person_id)).size).toBe(2);
+  });
+
+  it('preserves GEDCOM fact identities and overrides across the source migration and reimport', async () => {
+    const gedcom = aliceGedcom.replace('1 SEX F', '1 SEX F\n1 BIRT\n2 DATE 1900');
+    const importTree = () => gedcomService.importGedcom(gedcom, 'Fact Source Tree', true);
+    // Exercise every fact writer, including fact types the GEDCOM parser does not emit yet.
+    vi.mocked(postgresWriter.rebuildDatabase).mockImplementation(options => {
+      Object.assign(options.database[options.rootExternalId], {
+        occupation: 'Carpenter',
+        allLifeEvents: [{ eventType: 'residence', sourceId: 'residence-1' }],
+        notes: [{ content: 'Family history', sourceId: 'note-1' }],
+      });
+      return writer.rebuildDatabase(options);
+    });
+
+    const { rootId } = await importTree();
+    const familySearch = await writer.rebuildDatabase({ rootExternalId: 'ROOT-001', database: graph });
+    await store.run(
+      `INSERT INTO external_identity (person_id, source, external_id)
+       VALUES (@personId, 'gedcom', 'linked:1')`, { personId: familySearch.rootPersonId },
+    );
+
+    const facts = `SELECT 'vital_event' AS type, id::text AS id, source FROM vital_event WHERE person_id = @personId
+      UNION ALL SELECT 'claim', claim_id, source FROM claim WHERE person_id = @personId
+      UNION ALL SELECT 'life_event', event_id, source FROM life_event WHERE person_id = @personId
+      UNION ALL SELECT 'note', note_id, source FROM note WHERE person_id = @personId
+      ORDER BY type, id`;
+    const readFacts = (personId: string) =>
+      store.queryAll<{ type: string; id: string; source: string }>(facts, { personId });
+    const importedFacts = await readFacts(rootId);
+    expect(importedFacts.map(({ type, source }) => [type, source])).toEqual([
+      ['claim', 'gedcom'], ['life_event', 'gedcom'], ['note', 'gedcom'], ['vital_event', 'gedcom'],
+    ]);
+    const familySearchFacts = await readFacts(familySearch.rootPersonId);
+    expect(familySearchFacts.map(({ source }) => source)).toEqual(['familysearch', 'familysearch']);
+    await store.run(
+      `INSERT INTO local_override (override_id, entity_type, entity_id, field_name, override_value)
+       VALUES ('gedcom-birth-override', 'vital_event', @id, 'date_original', '1901')`,
+      { id: importedFacts.find(fact => fact.type === 'vital_event')!.id },
+    );
+    const readOverrides = () => store.queryAll(
+      "SELECT * FROM local_override WHERE override_id = 'gedcom-birth-override'",
+    );
+    const overrides = await readOverrides();
+    expect(overrides).toHaveLength(1);
+
+    for (const { type } of importedFacts) {
+      await store.run(`UPDATE ${type} SET source = 'familysearch' WHERE person_id = @rootId`, { rootId });
+    }
+
+    const migration = await readFile(new URL(
+      '../../../server/src/db/postgres-migrations/007_correct_gedcom_fact_sources.sql', import.meta.url,
+    ), 'utf8');
+    await store.run(migration);
+    expect(await readFacts(rootId)).toEqual(importedFacts);
+    expect(await readFacts(familySearch.rootPersonId)).toEqual(familySearchFacts);
+    expect(await readOverrides()).toEqual(overrides);
+
+    expect((await importTree()).rootId).toBe(rootId);
+    expect(await readFacts(rootId)).toEqual(importedFacts);
+    expect(await readOverrides()).toEqual(overrides);
+  });
+
+  it('lists GEDCOM deaths by either the root person id or stored database id', async () => {
+    const imported = await gedcomService.importGedcom(`0 HEAD
+1 GEDC
+2 VERS 5.5.1
+2 FORM LINEAGE-LINKED
+1 CHAR UTF-8
+0 @I1@ INDI
+1 NAME Alice /One/
+1 DEAT
+2 DATE 1 JAN 1900
+2 CAUS Accident
+0 TRLR
+`, 'Death Tree');
+    await store.run(
+      `INSERT INTO claim (claim_id, person_id, predicate, value_text)
+       VALUES ('gedcom-death-cause', @personId, 'causeOfDeath', 'Accident')`,
+      { personId: imported.rootId },
+    );
+
+    const deaths = createDeathsService(store);
+    const byRoot = await deaths.listDeaths({ dbId: imported.rootId });
+    const byStoredId = await deaths.listDeaths({ dbId: imported.dbId });
+
+    expect(imported.dbId).toBe('death-tree');
+    expect(byRoot).toEqual(byStoredId);
+    expect(byRoot.items).toEqual([expect.objectContaining({
+      personId: imported.rootId,
+      displayName: 'Alice /One/',
+      cause: 'Accident',
+    })]);
+
+    const familySearch = await writer.rebuildDatabase({ rootExternalId: 'FS-ROOT', database: {
+      'FS-ROOT': { name: 'FamilySearch Example', gender: 'female', living: false, parents: [], children: [], spouses: [], death: { date: '1901' } },
+    } });
+    const familySearchDbId = (await store.queryOne<{ db_id: string }>(
+      'SELECT db_id FROM database_info WHERE root_id = @rootId', { rootId: familySearch.rootPersonId },
+    ))!.db_id;
+    await store.run(
+      `INSERT INTO claim (claim_id, person_id, predicate, value_text)
+       VALUES ('fs-death-cause', @personId, 'causeOfDeath', 'Illness')`,
+      { personId: familySearch.rootPersonId },
+    );
+    const familySearchByRoot = await deaths.listDeaths({ dbId: familySearch.rootPersonId });
+    const familySearchByStoredId = await deaths.listDeaths({ dbId: familySearchDbId });
+    expect(familySearch.rootPersonId).toBe(familySearchDbId);
+    expect(familySearchByRoot).toEqual(familySearchByStoredId);
+
+    const unfiltered = await deaths.listDeaths();
+    expect(unfiltered.items.map(item => item.personId)).toEqual(expect.arrayContaining([
+      imported.rootId,
+      familySearch.rootPersonId,
+    ]));
+    await deaths.addKeyword('accident');
+
+    vi.spyOn(databaseService, 'getDatabaseInfo').mockImplementation(service.getDatabaseInfo);
+    vi.spyOn(postgresService, 'queryOne').mockImplementation(store.queryOne);
+    vi.spyOn(postgresService, 'queryAll').mockImplementation(store.queryAll);
+    vi.spyOn(deathsService, 'listDeaths').mockImplementation(deaths.listDeaths);
+
+    const app = createServerApp().use('/api/deaths', deathsRouter).use('/api/favorites', createFavoritesRouter());
+    const listDeaths = (dbId: string) => request(app).get('/api/deaths').query({ dbId }).expect(200);
+    const sparseTree = (dbId: string) => request(app)
+      .get(`/api/favorites/db/${dbId}/sparse-tree`)
+      .query({ source: 'unusual-deaths' })
+      .expect(200);
+    const [deathsByRoot, deathsById, sparseByRoot, sparseById] = await Promise.all([
+      listDeaths(imported.rootId),
+      listDeaths(imported.dbId),
+      sparseTree(imported.rootId),
+      sparseTree(imported.dbId),
+    ]);
+
+    expect(deathsByRoot.body.data).toEqual(deathsById.body.data);
+    expect(deathsByRoot.body.data.items).toEqual([expect.objectContaining({
+      personId: imported.rootId,
+      cause: 'Accident',
+    })]);
+    expect(sparseByRoot.body.data).toEqual(sparseById.body.data);
+    expect(sparseByRoot.body.data).toMatchObject({
+      totalFavorites: 1,
+      root: { id: imported.rootId, whyInteresting: 'Accident' },
+    });
   });
 });

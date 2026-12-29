@@ -2,8 +2,8 @@
  * FamilySearch API fetcher with retry logic
  */
 
-import { fsc } from './client.js';
-import { logger } from '../logger.js';
+import { fsc } from './client.ts';
+import { logger } from '../logger.ts';
 
 // Transient network error codes that should trigger retry
 const TRANSIENT_ERROR_CODES = [
@@ -28,8 +28,8 @@ export interface FetchError {
   originalError?: Error;
 }
 
-export const fscget = async <T = unknown>(path: string): Promise<T> => {
-  const response = await fsc.get<T>(path).catch((error: Error & { code?: string; cause?: { code?: string } }) => {
+export const fscget = async <T = unknown>(path: string, signal?: AbortSignal): Promise<T> => {
+  const response = await fsc.get<T>(path, signal).catch((error: Error & { code?: string; cause?: { code?: string } }) => {
     const code = error.name === 'TimeoutError' ? 'ETIMEDOUT' : error.cause?.code || (typeof error.code === 'string' ? error.code : undefined);
     throw {
       isNetworkError: error instanceof TypeError || !!code,

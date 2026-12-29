@@ -1,9 +1,9 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env node
 /** Rename augmentation JSON files from FamilySearch IDs to PostgreSQL canonical ULIDs. */
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { postgresService } from '../server/src/db/postgres.service.js';
+import { postgresService } from '../server/src/db/postgres.service.ts';
 
 const AUGMENT_DIR = path.resolve(import.meta.dirname, '../data/augment');
 

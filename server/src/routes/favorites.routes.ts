@@ -1,9 +1,9 @@
-import { Router, Request, Response } from 'express';
+import { createRouter, type Request, type Response } from '../lib/http.ts';
 import type { SparseTreeSource } from '@fsf/shared';
-import { favoritesService as defaultFavoritesService, PRESET_TAGS } from '../services/favorites.service.js';
-import { sparseTreeService as defaultSparseTreeService } from '../services/sparse-tree.service.js';
-import { InvalidPathError } from '../utils/paths.js';
-import { asyncHandler } from '../utils/asyncHandler.js';
+import { favoritesService as defaultFavoritesService, PRESET_TAGS } from '../services/favorites.service.ts';
+import { sparseTreeService as defaultSparseTreeService } from '../services/sparse-tree.service.ts';
+import { InvalidPathError } from '../utils/paths.ts';
+import { asyncHandler } from '../utils/asyncHandler.ts';
 
 function resolveSparseSource(req: Request): SparseTreeSource {
   return req.query.source === 'unusual-deaths' ? 'unusual-deaths' : 'favorites';
@@ -22,7 +22,7 @@ export interface FavoritesRouterServices {
 
 export const createFavoritesRouter = (services: FavoritesRouterServices = {}) => {
   const { favoritesService = defaultFavoritesService, sparseTreeService = defaultSparseTreeService } = services;
-  const router = Router();
+  const router = createRouter();
 
   const requireWhyInteresting = (req: Request, res: Response): string | null => {
     const { whyInteresting } = req.body;

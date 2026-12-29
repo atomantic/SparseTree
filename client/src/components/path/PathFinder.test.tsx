@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from '../../lib/router';
 import { afterEach, expect, it, vi } from 'vitest';
 import { api } from '../../services/api';
 import { PathFinder } from './PathFinder';

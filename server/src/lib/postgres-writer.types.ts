@@ -1,6 +1,6 @@
 import type { Database, Person } from '@fsf/shared';
 import type { QueryResult, QueryResultRow } from 'pg';
-import type { QueryParams } from '../db/postgres.service.js';
+import type { QueryParams } from '../db/postgres.service.ts';
 
 export type CanonicalIds = ReadonlyMap<string, string> | Readonly<Record<string, string>>;
 
@@ -55,6 +55,7 @@ export interface PostgresWriterService {
   isConfigured(): boolean;
   initDb(): Promise<{ applied: string[]; skipped: string[] }>;
   closeDb(): Promise<void>;
+  queryOne<Row extends QueryResultRow>(sql: string, params?: QueryParams): Promise<Row | undefined>;
   transaction<T>(work: (tx: PostgresTransaction) => Promise<T>): Promise<T>;
 }
 

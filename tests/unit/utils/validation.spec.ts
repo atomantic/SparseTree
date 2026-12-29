@@ -12,7 +12,7 @@ import {
   isAllowedNavigationUrl,
   ALLOWED_NAVIGATION_DOMAINS,
   isCanonicalId,
-} from '../../../server/src/utils/validation.js';
+} from '../../../server/src/utils/validation.ts';
 
 describe('isValidUrl', () => {
   it('accepts http and https URLs', () => {

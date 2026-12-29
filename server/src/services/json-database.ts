@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Database, DatabaseInfo, OnThisDayEvent, PersonWithId } from '@fsf/shared';
-import { DATA_DIR } from '../utils/paths.js';
-import { parseYear } from '../utils/parseYear.js';
-import { getJsonTreeStats, matchesAnniversary, sortAnniversaries } from './database-stats.js';
+import { DATA_DIR } from '../utils/paths.ts';
+import { parseYear } from '../utils/parseYear.ts';
+import { getJsonTreeStats, matchesAnniversary, sortAnniversaries } from './database-stats.ts';
+import { DatabaseNotFoundError } from './postgres-database.ts';
 
 export function createJsonDatabase(
   dataDir = DATA_DIR,
@@ -37,12 +38,12 @@ export function createJsonDatabase(
   };
   const getDatabase = async (id: string): Promise<Database> => {
     const file = find(id);
-    if (!file) throw new Error(`Database ${id} not found`);
+    if (!file) throw new DatabaseNotFoundError(`Database ${id} not found`);
     return load(file.filePath);
   };
   const getDatabaseInfo = async (id: string): Promise<DatabaseInfo> => {
     const file = find(id);
-    if (!file) throw new Error(`Database ${id} not found`);
+    if (!file) throw new DatabaseNotFoundError(`Database ${id} not found`);
     return info(file);
   };
   const getPerson = async (dbId: string, personId: string): Promise<PersonWithId | null> => {

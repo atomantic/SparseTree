@@ -2,9 +2,9 @@
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { ulid } from 'ulid';
-import { postgresService } from '../db/postgres.service.js';
-import { DATA_DIR, PHOTOS_DIR, ensureDir } from '../utils/paths.js';
+import { ulid } from '../utils/ulid.ts';
+import { postgresService } from '../db/postgres.service.ts';
+import { DATA_DIR, PHOTOS_DIR, ensureDir } from '../utils/paths.ts';
 
 type Store = typeof postgresService;
 type Transaction = Parameters<Parameters<Store['transaction']>[0]>[0];

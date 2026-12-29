@@ -10,6 +10,7 @@ import type {
   IndexerStatus,
   IndexOptions,
   PersonAugmentation,
+  EditablePlatform,
   FavoriteData,
   FavoritesList,
   SparseTreeResult,
@@ -34,6 +35,7 @@ import type {
   AuditRunConfig,
   AuditIssue,
   AuditChange,
+  AuditCounts,
   AuditSummary,
   OnThisDayEvent,
   SparseTreeSource,
@@ -187,24 +189,6 @@ export const api = {
       method: 'DELETE'
     }),
 
-  // Relationships - Add parent/spouse/child edge
-  addRelationship: (dbId: string, personId: string, data: {
-    type: 'parent' | 'spouse' | 'child';
-    role?: 'father' | 'mother';
-    targetId?: string;
-    create?: { name: string; gender?: string };
-  }) =>
-    fetchJson<{
-      personId: string;
-      targetId: string;
-      type: string;
-      role?: string;
-      created?: { id: string; name: string };
-    }>(`/persons/${dbId}/${personId}/relationship`, {
-      method: 'POST',
-      body: JSON.stringify(data)
-    }),
-
   // Search
   search: (dbId: string, params: SearchParams) => {
     const searchParams = new URLSearchParams();
@@ -270,7 +254,7 @@ export const api = {
     }),
 
   scrapePerson: (personId: string) =>
-    fetchJson<LegacyScrapedPersonData>(`/browser/scrape/${personId}`, { method: 'POST' }),
+    fetchJson<{ photoPath?: string }>(`/browser/scrape/${personId}`, { method: 'POST' }),
 
   getPhotoUrl: (personId: string, cacheBuster?: string | number) =>
     `${BASE_URL}/browser/photos/${personId}${cacheBuster ? `?t=${cacheBuster}` : ''}`,
@@ -279,11 +263,14 @@ export const api = {
   getAugmentation: (personId: string) =>
     fetchJson<PersonAugmentation>(`/augment/${personId}`),
 
-  linkPlatform: (personId: string, platform: 'wikipedia' | 'ancestry' | 'wikitree' | 'linkedin', url: string) =>
+  linkPlatform: (personId: string, platform: EditablePlatform, url: string) =>
     fetchJson<PersonAugmentation>(`/augment/${personId}/${platform}`, {
       method: 'POST',
       body: JSON.stringify({ url })
     }),
+
+  removePlatformLink: (personId: string, platform: EditablePlatform) =>
+    fetchJson<PersonAugmentation>(`/augment/${personId}/platforms/${platform}`, { method: 'DELETE' }),
 
   getWikiPhotoUrl: (personId: string, cacheBuster?: string | number) =>
     `${BASE_URL}/augment/${personId}/wiki-photo${cacheBuster ? `?t=${cacheBuster}` : ''}`,
@@ -368,12 +355,6 @@ export const api = {
       browserConnected: boolean;
     }>('/scrape-providers'),
 
-  toggleProvider: (provider: BuiltInProvider, enabled: boolean) =>
-    fetchJson<UserProviderConfig>(`/scrape-providers/${provider}/toggle`, {
-      method: 'POST',
-      body: JSON.stringify({ enabled })
-    }),
-
   checkProviderSession: (provider: BuiltInProvider) =>
     fetchJson<ProviderSessionStatus>(`/scrape-providers/${provider}/check-session`, {
       method: 'POST'
@@ -411,12 +392,13 @@ export const api = {
     }),
 
   // GEDCOM Import/Export
-  getGedcomExportUrl: (dbId: string) => `${BASE_URL}/gedcom/export/${dbId}`,
+  getGedcomExportUrl: (dbId: string, includeLiving = false) =>
+    `${BASE_URL}/gedcom/export/${dbId}${includeLiving ? '?includeLiving=true' : ''}`,
 
-  importGedcom: (content: string, dbName: string) =>
+  importGedcom: (content: string, dbName: string, replace?: true) =>
     fetchJson<{ dbId: string; personCount: number }>('/gedcom/import', {
       method: 'POST',
-      body: JSON.stringify({ content, dbName })
+      body: JSON.stringify({ content, dbName, replace })
     }),
 
   validateGedcom: (content: string) =>
@@ -504,17 +486,20 @@ export const api = {
       }
     ),
 
+  unlinkRelationship: (dbId: string, personId: string, relationshipType: RelationshipType, targetId: string) =>
+    fetchJson<{ personId: string; targetId: string; relationshipType: RelationshipType }>(
+      `/persons/${encodeURIComponent(dbId)}/${encodeURIComponent(personId)}/unlink-relationship`,
+      {
+        method: 'DELETE',
+        body: JSON.stringify({ relationshipType, targetId }),
+      }
+    ),
+
   // AI Discovery
   quickDiscovery: (dbId: string, sampleSize = 100, options?: { model?: string; excludeBiblical?: boolean; minBirthYear?: number; maxGenerations?: number; customPrompt?: string }) =>
     fetchJson<DiscoveryResult>(`/ai-discovery/${dbId}/quick`, {
       method: 'POST',
       body: JSON.stringify({ sampleSize, ...options })
-    }),
-
-  startDiscovery: (dbId: string, options?: { batchSize?: number; maxPersons?: number; model?: string }) =>
-    fetchJson<{ runId: string; message: string }>(`/ai-discovery/${dbId}/start`, {
-      method: 'POST',
-      body: JSON.stringify(options || {})
     }),
 
   applyDiscoveryBatch: async (dbId: string, candidates: DiscoveryCandidate[]): Promise<{ applied: number }> => {
@@ -554,14 +539,20 @@ export const api = {
   getDismissedCandidates: (dbId: string) =>
     fetchJson<{ dismissed: DismissedCandidate[]; count: number }>(`/ai-discovery/${dbId}/dismissed`),
 
+  restoreDismissed: (dbId: string, personId: string) =>
+    fetchJson<{ success: boolean }>(`/ai-discovery/${dbId}/dismissed/${encodeURIComponent(personId)}`, { method: 'DELETE' }),
+
+  clearDismissed: (dbId: string) =>
+    fetchJson<{ cleared: number }>(`/ai-discovery/${dbId}/dismissed`, { method: 'DELETE' }),
+
   // Test Runner
   getTestRunnerStatus: () =>
     fetchJson<TestRun | null>('/test-runner/status'),
 
   getTestReportStatus: () =>
-    fetchJson<{ e2e: boolean; featureCoverage: boolean; codeCoverage: boolean }>('/test-runner/reports'),
+    fetchJson<{ codeCoverage: boolean }>('/test-runner/reports'),
 
-  runTests: (type: 'unit' | 'e2e' | 'feature-coverage' | 'code-coverage') =>
+  runTests: (type: 'unit' | 'code-coverage') =>
     fetchJson<{ message: string; status: TestRun | null }>(`/test-runner/run/${type}`, {
       method: 'POST'
     }),
@@ -610,6 +601,9 @@ export const api = {
 
   getAuditRuns: (dbId: string) =>
     fetchJson<AuditRun[]>(`/audit/${dbId}/runs`),
+
+  getAuditCounts: (dbId: string) =>
+    fetchJson<AuditCounts>(`/audit/${dbId}/counts`),
 
   getAuditRunSummary: (dbId: string, runId: string) =>
     fetchJson<AuditSummary>(`/audit/${dbId}/${runId}`),
@@ -768,6 +762,7 @@ export interface DiscoveryResult {
 
 export interface DismissedCandidate {
   personId: string;
+  name: string;
   aiReason: string | null;
   aiTags: string[];
   dismissedAt: string;
@@ -832,10 +827,6 @@ export interface UploadComparisonResult {
   };
 }
 
-export interface UploadToFamilySearchRequest {
-  fields: string[];  // Selected fields to upload
-}
-
 export interface UploadToFamilySearchResult {
   success: boolean;
   uploaded: string[];
@@ -861,19 +852,6 @@ export interface AncestryUploadComparisonResult {
     deathDate?: string;
     deathPlace?: string;
   };
-}
-
-// Legacy scraped data format (from browser scraper.service.ts)
-export interface LegacyScrapedPersonData {
-  id: string;
-  photoUrl?: string;
-  photoPath?: string;
-  fullName?: string;
-  birthDate?: string;
-  birthPlace?: string;
-  deathDate?: string;
-  deathPlace?: string;
-  scrapedAt: string;
 }
 
 // Local Override types
@@ -928,10 +906,7 @@ export type {
   PersonPhoto,
   PersonDescription,
   PlatformType,
-  GenealogyProviderConfig,
-  GenealogyProviderRegistry,
   ProviderPersonMapping,
-  GenealogyAuthType,
   FavoriteData,
   FavoritesList,
   FavoriteWithPerson,
@@ -960,7 +935,6 @@ export type {
   StaleRecord,
   BulkDiscoveryProgress,
   AncestryHintResult,
-  AncestryHintProgress,
   AncestryUpdateProgress,
   AncestryUpdateStatus,
   MapData,

@@ -1,8 +1,8 @@
-import { Router } from 'express';
-import { indexerService } from '../services/indexer.service.js';
-import { sseManager } from '../utils/sseManager.js';
+import { createRouter } from '../lib/http.ts';
+import { indexerService } from '../services/indexer.service.ts';
+import { sseManager } from '../utils/sseManager.ts';
 
-export const indexerRoutes = Router();
+export const indexerRoutes = createRouter();
 
 // GET /api/indexer/status - Get current indexer status
 indexerRoutes.get('/status', (_req, res) => {
