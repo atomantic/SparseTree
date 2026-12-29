@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter } from '../../lib/router';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { IndexerStatus } from '@fsf/shared';
 import { SidebarProvider } from '../../context/SidebarContext';

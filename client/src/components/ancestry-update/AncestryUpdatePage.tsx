@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, useCallback, useId } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams } from '../../lib/router';
 import {
   RefreshCw,
   Loader2,

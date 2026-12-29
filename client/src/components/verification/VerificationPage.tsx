@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams } from '../../lib/router';
 import type {
   PersonWithId, VerificationDecision, VerificationGeneration, VerificationItem, VerificationSavedDecision,
 } from '@fsf/shared';

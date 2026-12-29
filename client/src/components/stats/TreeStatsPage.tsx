@@ -1,6 +1,6 @@
 import { getProviderDisplay } from '../../constants/providers';
 import { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link } from '../../lib/router';
 import {
   BarChart3,
   Users,
