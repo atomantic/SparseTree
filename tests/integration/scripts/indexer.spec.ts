@@ -64,10 +64,12 @@ describe('FamilySearch indexer CLI', () => {
 
   async function run(
     responses: Record<string, { body?: Record<string, unknown>; status?: number; waitForStop?: boolean }>,
-    { cacheMode = 'none', stopAt }: { cacheMode?: string; stopAt?: string } = {},
+    { cacheMode = 'none', max, stopAt }: { cacheMode?: string; max?: number; stopAt?: string } = {},
   ) {
     await writeFile(join(directory, 'familysearch-responses.json'), JSON.stringify(responses));
-    const child = spawn(process.execPath, ['--import', fetchStub, '--import', tsx, cli, rootId, `--cache=${cacheMode}`], {
+    const args = ['--import', fetchStub, '--import', tsx, cli, rootId, `--cache=${cacheMode}`];
+    if (max !== undefined) args.push(`--max=${max}`);
+    const child = spawn(process.execPath, args, {
       cwd: directory,
       env: { ...process.env, DATABASE_URL: databaseUrl, FS_ACCESS_TOKEN: 'test-token' },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -91,7 +93,7 @@ describe('FamilySearch indexer CLI', () => {
       expect(signal, stderr).toBeNull();
       const requests = stdout.split('\n').filter(line => line.startsWith('Requested '))
         .map(line => line.slice('Requested '.length));
-      return { code, requests, stderr };
+      return { code, requests, stderr, stdout };
     } finally {
       clearTimeout(timer);
     }
@@ -119,6 +121,38 @@ describe('FamilySearch indexer CLI', () => {
     expect(await run({}, { cacheMode: 'all' })).toMatchObject({ code: 0, requests: [] });
     await expectTree(allIds);
   }
+
+  it.each([3, undefined])('indexes shared ancestors once with generation limit %s', async (max) => {
+    const sharedId = 'SHRD-001';
+    const sharedFatherId = 'SHRF-001';
+    const sharedMotherId = 'SHRM-001';
+    const beyondLimitId = 'DEEP-001';
+    const branches: [string, string[]][] = [
+      [rootId, [fatherId, motherId]],
+      [fatherId, [grandparentId, 'SIDE-001']],
+      [grandparentId, [sharedId, 'SIDE-002']],
+      [motherId, [sharedId, 'SIDE-003']],
+      [sharedId, [sharedFatherId, sharedMotherId]],
+      [sharedFatherId, [beyondLimitId]],
+      [sharedMotherId, []],
+      ['SIDE-001', []],
+      ['SIDE-002', []],
+      ['SIDE-003', []],
+      [beyondLimitId, []],
+    ];
+    const responses = Object.fromEntries(branches.map(([id, parents]) => [
+      id, { body: createFamilySearchResponse({ id, parents }) },
+    ]));
+    const expectedIds = Object.keys(responses)
+      .filter(id => max === undefined || id !== beyondLimitId).sort();
+
+    const result = await run(responses, { max });
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.requests.sort()).toEqual(expectedIds);
+    expect(result.stdout.match(/SHRD-001 \(/g)).toHaveLength(1);
+    if (max !== undefined) tree = join(directory, 'data', `db-${rootId}-${max}.json`);
+    await expectTree(expectedIds);
+  }, 15_000);
 
   it('finishes from the cache after a session expires during a refresh', async () => {
     await seedTree();
