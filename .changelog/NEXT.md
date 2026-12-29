@@ -34,6 +34,7 @@
 - **[issue-430] Include shared ancestors within the generation limit** — A shorter route to an ancestor can uncover more of their parents without fetching the ancestor again.
 - **[issue-432] Recover from page rendering errors** — A page drawing failure keeps the sidebar available and offers reload or dashboard navigation; switching pages clears the error.
 - **[issue-433] Isolate FamilySearch downloads and uploads** — Each operation uses and closes its own browser tab, so concurrent operations keep the right person open and leave your existing tabs alone.
+- **[issue-458] Match places before uploading to FamilySearch** — Birth and death uploads use the first suggestion that contains every requested place part. If suggestions are available and none match, the place is left unsaved.
 - **[issue-444] Continue legacy import past orphaned edits** — PostgreSQL imports preserve the remaining local data and report edits whose old event or claim row is missing, including during dry runs.
 
 - **[issue-376] Filter audit findings by person** — Tree Auditor badges and person pages show the person's findings even when the tree has more than 500 issues.
