@@ -3,6 +3,8 @@ import { postgresService } from '../db/postgres.service.js';
 import { idMappingService } from './id-mapping.service.js';
 import { batchFetchPersons } from '../utils/batchFetchPersons.js';
 
+type AncestryMap = Map<string, { parent: string; depth: number }>;
+
 /**
  * Build ancestry map for a person using iterative BFS
  * Returns map of ancestor_id -> { parent: who_led_here, depth }
@@ -10,8 +12,8 @@ import { batchFetchPersons } from '../utils/batchFetchPersons.js';
 async function buildAncestryMap(
   startId: string,
   maxDepth = 100
-): Promise<Map<string, { parent: string; depth: number }>> {
-  const ancestors = new Map<string, { parent: string; depth: number }>();
+): Promise<AncestryMap> {
+  const ancestors: AncestryMap = new Map();
   ancestors.set(startId, { parent: '', depth: 0 });
 
   const queue: Array<{ id: string; depth: number }> = [{ id: startId, depth: 0 }];
@@ -37,9 +39,29 @@ async function buildAncestryMap(
   return ancestors;
 }
 
+function buildSimplePath(
+  ancestorId: string,
+  sourceAncestors: AncestryMap,
+  targetAncestors: AncestryMap,
+): string[] | null {
+  // The BFS links always lead toward the start and cannot cycle.
+  const sourceLine = new Set<string>();
+  for (let id: string | undefined = ancestorId; id; id = sourceAncestors.get(id)?.parent) {
+    sourceLine.add(id);
+  }
+
+  const targetLine: string[] = [];
+  for (let id = targetAncestors.get(ancestorId)?.parent; id; id = targetAncestors.get(id)?.parent) {
+    if (sourceLine.has(id)) return null;
+    targetLine.push(id);
+  }
+
+  return [...sourceLine].reverse().concat(targetLine);
+}
+
 /**
  * Find path between two people by finding common ancestors
- * Returns the shortest path through their genealogical connection
+ * Returns the shortest or longest path without repeated people
  */
 async function findPathViaCommonAncestor(
   sourceId: string,
@@ -62,38 +84,17 @@ async function findPathViaCommonAncestor(
     }
   }
 
-  if (commonAncestors.length === 0) return null;
-
   // Sort by total path length
   commonAncestors.sort((a, b) =>
     preferLongest ? b.totalDepth - a.totalDepth : a.totalDepth - b.totalDepth
   );
 
-  const chosenAncestor = commonAncestors[0].id;
-
-  // Build path from source to common ancestor
-  const pathToAncestor: string[] = [];
-  let current = chosenAncestor;
-  while (current !== sourceId) {
-    pathToAncestor.unshift(current);
-    const info = sourceAncestors.get(current);
-    if (!info || !info.parent) break;
-    current = info.parent;
-  }
-  pathToAncestor.unshift(sourceId);
-
-  // Build path from common ancestor to target
-  const pathFromAncestor: string[] = [];
-  current = chosenAncestor;
-  while (current !== targetId) {
-    const info = targetAncestors.get(current);
-    if (!info || !info.parent) break;
-    current = info.parent;
-    pathFromAncestor.push(current);
+  for (const { id } of commonAncestors) {
+    const path = buildSimplePath(id, sourceAncestors, targetAncestors);
+    if (path) return path;
   }
 
-  // Combine paths (common ancestor appears once)
-  return [...pathToAncestor, ...pathFromAncestor];
+  return null;
 }
 
 /**
@@ -103,56 +104,14 @@ async function findRandomPath(sourceId: string, targetId: string): Promise<strin
   const sourceAncestors = await buildAncestryMap(sourceId);
   const targetAncestors = await buildAncestryMap(targetId);
 
-  // Find all common ancestors
-  const commonAncestors: string[] = [];
-  for (const ancestorId of sourceAncestors.keys()) {
-    if (targetAncestors.has(ancestorId)) {
-      commonAncestors.push(ancestorId);
-    }
-  }
+  const eligibleAncestors = [...sourceAncestors.keys()].filter(id =>
+    targetAncestors.has(id) && buildSimplePath(id, sourceAncestors, targetAncestors) !== null
+  );
+  if (eligibleAncestors.length === 0) return null;
 
-  if (commonAncestors.length === 0) return null;
-
-  // Pick a random common ancestor
-  const chosenAncestor = commonAncestors[Math.floor(Math.random() * commonAncestors.length)];
-
-  const MAX_ITERATIONS = 10000;
-
-  // Build path from source to common ancestor
-  const pathToAncestor: string[] = [];
-  let current = chosenAncestor;
-  const visitedUp = new Set<string>();
-  let iterations = 0;
-  while (current !== sourceId && iterations < MAX_ITERATIONS) {
-    if (visitedUp.has(current)) break;
-    visitedUp.add(current);
-    pathToAncestor.unshift(current);
-    const info = sourceAncestors.get(current);
-    if (!info || !info.parent) break;
-    current = info.parent;
-    iterations++;
-  }
-  pathToAncestor.unshift(sourceId);
-
-  // Build path from common ancestor to target
-  const pathFromAncestor: string[] = [];
-  current = chosenAncestor;
-  const visitedDown = new Set<string>();
-  iterations = 0;
-  visitedDown.add(current);
-  while (current !== targetId && iterations < MAX_ITERATIONS) {
-    const info = targetAncestors.get(current);
-    if (!info || !info.parent) break;
-    if (visitedDown.has(info.parent)) break;
-    visitedDown.add(info.parent);
-    current = info.parent;
-    pathFromAncestor.push(current);
-    iterations++;
-  }
-
-  return [...pathToAncestor, ...pathFromAncestor];
+  const chosenAncestor = eligibleAncestors[Math.floor(Math.random() * eligibleAncestors.length)];
+  return buildSimplePath(chosenAncestor, sourceAncestors, targetAncestors);
 }
-
 
 /**
  * Convert path of canonical IDs to PersonWithId array

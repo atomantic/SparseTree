@@ -165,6 +165,53 @@ describePostgres('PostgreSQL relationship and identity services', () => {
     await request(app()).get(`/api/ancestry-update/${root}/validate/ROOT-152`).expect(200);
   });
 
+  it('finds paths without repeated people for direct ancestors and cousins', async () => {
+    const parents = {
+      Root: ['Root Parent', 'Root Other Parent'],
+      Cousin: ['Cousin Parent', 'Cousin Other Parent'],
+      'Root Parent': ['Near Grandparent'],
+      'Cousin Parent': ['Near Grandparent'],
+      'Root Other Parent': ['Root Grandparent'],
+      'Cousin Other Parent': ['Cousin Grandparent'],
+      'Root Grandparent': ['Far Grandfather', 'Far Grandmother'],
+      'Cousin Grandparent': ['Far Grandfather', 'Far Grandmother'],
+      'Near Grandparent': [],
+      'Far Grandfather': ['Earlier Ancestor'],
+      'Far Grandmother': [],
+      'Earlier Ancestor': [],
+    };
+    const database: Database = Object.fromEntries(Object.entries(parents).map(([name, personParents]) => [
+      name, { name, parents: personParents, children: [], living: false, lifespan: '' },
+    ]));
+    const { databaseId, personIds } = await createPostgresWriter(store).rebuildDatabase({ rootExternalId: 'Root', database });
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.999);
+    for (const method of ['shortest', 'longest', 'random'] as const) {
+      const result = await pathService.findPath(databaseId, personIds.get('Root')!, personIds.get('Far Grandfather')!, method);
+      expect(result.path.map(person => person.name)).toEqual(['Root', 'Root Other Parent', 'Root Grandparent', 'Far Grandfather']);
+      expect(result.length).toBe(3);
+    }
+
+    const findCousinPath = async (method: 'shortest' | 'longest' | 'random') => {
+      const result = await pathService.findPath(databaseId, personIds.get('Root')!, personIds.get('Cousin')!, method);
+      const names = result.path.map(person => person.name);
+      expect(new Set(names).size).toBe(names.length);
+      expect(result.length).toBe(names.length - 1);
+      return names;
+    };
+    const nearPath = ['Root', 'Root Parent', 'Near Grandparent', 'Cousin Parent', 'Cousin'];
+    const farPaths = ['Far Grandfather', 'Far Grandmother'].map(ancestor => [
+      'Root', 'Root Other Parent', 'Root Grandparent', ancestor, 'Cousin Grandparent', 'Cousin Other Parent', 'Cousin',
+    ]);
+    expect(await findCousinPath('shortest')).toEqual(nearPath);
+    expect(farPaths).toContainEqual(await findCousinPath('longest'));
+    const randomPaths = [];
+    for (const sample of [0, 0.5, 0.999]) {
+      random.mockReturnValue(sample);
+      randomPaths.push(await findCousinPath('random'));
+    }
+    expect(randomPaths).toEqual(expect.arrayContaining([nearPath, ...farPaths]));
+  });
+
   it('creates, rejects duplicates, and removes relationships using production routes', async () => {
     const server = app();
     const linked = await request(server).post(`/api/persons/ROOT-152/ROOT-152/link-relationship`)
