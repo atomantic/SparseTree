@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Copy, Check } from 'lucide-react';
+import { Copy, Check } from '../../lib/icons';
 import toast from 'react-hot-toast';
 
 interface CopyButtonProps {

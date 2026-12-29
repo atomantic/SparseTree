@@ -1,5 +1,5 @@
 import { useState, useEffect, useId, useRef, useCallback } from 'react';
-import { X, Loader2, Search, UserPlus, Users, Heart, User } from 'lucide-react';
+import { X, Loader2, Search, UserPlus, Users, Heart, User } from '../../lib/icons';
 import { api } from '../../services/api';
 import type { RelationshipType } from '../../types/relationship';
 import { AccessibleDialog } from '../ui/AccessibleDialog';

@@ -1,5 +1,5 @@
 import { useState, useEffect, useId, useRef } from 'react';
-import { X, Sparkles, Check, Loader2, ChevronDown, ChevronUp, ThumbsDown } from 'lucide-react';
+import { X, Sparkles, Check, Loader2, ChevronDown, ChevronUp, ThumbsDown } from '../../lib/icons';
 import { Link } from 'react-router-dom';
 import { api } from '../../services/api';
 import type { DiscoveryResult, DiscoveryCandidate, DismissedCandidate } from '../../services/api';

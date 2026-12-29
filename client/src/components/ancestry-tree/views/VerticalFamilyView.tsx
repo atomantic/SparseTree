@@ -8,7 +8,7 @@
  * - Zoom/pan support
  */
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { ChevronUp, ChevronDown } from 'lucide-react';
+import { ChevronUp, ChevronDown } from '../../../lib/icons';
 import * as d3 from 'd3';
 import { Link } from 'react-router-dom';
 import type { AncestryTreeResult, AncestryFamilyUnit, ExpandAncestryRequest, AncestryPersonCard } from '@fsf/shared';
