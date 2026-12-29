@@ -1,5 +1,6 @@
 # Unreleased Changes
 
+- **[issue-376] Filter audit findings by person** — Tree Auditor badges and person pages show the person's findings even when the tree has more than 500 issues.
 - **[issue-424] Open the current tree in the sidebar** — Tree-scoped pages expand their matching sidebar section for current tree IDs.
 - **[issue-436] Survive PostgreSQL connection loss** — A dropped connection during a save or tree audit no longer exits the server.
 - **[issue-445] Recover backups into a fresh database** — Restore instructions now avoid mixing schemas and apply pending migrations before checking recovered data.
@@ -287,5 +288,3 @@
 - Removed unused person relationship endpoints and their unused client dialog. Adding relatives continues through the checked `link-relationship` route; `unlink-relationship` remains available.
 - Removed unused ancestry hint progress, status, and cancel endpoints. Single-person hint processing remains available.
 - Removed the legacy genealogy provider registry API and service. Existing `data/genealogy-providers.json` files are no longer read or modified; the provider screen continues to use `/api/scrape-providers`.
-
-- Filter audit issues by person in the tree and person page, including in large trees. (#376)
