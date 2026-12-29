@@ -36,6 +36,8 @@
 
 ## Data storage resilience
 
+- **[issue-353] Confirm before replacing a tree with a GEDCOM import** — Importing under a name that resolves to an existing tree now asks before replacing it. Change the name to import a separate tree, or confirm replacement when importing a newer export of the same file.
+
 - **[issue-455] Preserve original photos during FamilySearch downloads** — A completed download replaces the FamilySearch cache entry without overwriting the uploaded source photo. Failed downloads preserve existing photos, and uploads replace broken cache links.
 - **[issue-438] Resume interrupted tree audits after a server restart** — Interrupted audits return to their last saved checkpoint, and pending cancellations are finalized when the server starts.
 

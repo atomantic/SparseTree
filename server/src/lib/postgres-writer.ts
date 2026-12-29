@@ -245,6 +245,12 @@ async function syncDatabaseMembership(
 export function createPostgresWriter(service: PostgresWriterService = postgresService) {
   const isConfigured = (): boolean => service.isConfigured();
 
+  const databaseExists = async (dbId: string): Promise<boolean> => {
+    await service.initDb();
+    const row = await service.queryOne('SELECT 1 FROM database_info WHERE db_id = @dbId', { dbId });
+    return row !== undefined;
+  };
+
   const rebuildDatabase = async ({
     rootExternalId: requestedRootExternalId,
     database: inputDatabase,
@@ -316,6 +322,7 @@ export function createPostgresWriter(service: PostgresWriterService = postgresSe
 
   return {
     isConfigured,
+    databaseExists,
     init: service.initDb,
     close: service.closeDb,
     rebuildDatabase,

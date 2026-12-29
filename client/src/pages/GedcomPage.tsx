@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useId, useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
   FileText,
@@ -12,6 +12,7 @@ import {
   Home
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { AccessibleDialog } from '../components/ui/AccessibleDialog';
 import { api } from '../services/api';
 import type { DatabaseInfo } from '@fsf/shared';
 
@@ -47,6 +48,7 @@ export function GedcomPage() {
   const [importName, setImportName] = useState('');
   const [importing, setImporting] = useState(false);
   const [validating, setValidating] = useState(false);
+  const [importConflict, setImportConflict] = useState<{ content: string; name: string; message: string } | null>(null);
 
   // Export state
   const [selectedDbForExport, setSelectedDbForExport] = useState<string>('');
@@ -54,6 +56,10 @@ export function GedcomPage() {
   const [includeLiving, setIncludeLiving] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const changeNameRef = useRef<HTMLButtonElement>(null);
+  const fileInputId = useId();
+  const nameInputId = useId();
+  const replaceTitleId = useId();
 
   // Load databases for export
   const loadDatabases = async () => {
@@ -108,9 +114,32 @@ export function GedcomPage() {
     setValidating(false);
   };
 
-  // Import GEDCOM
-  const handleImport = async () => {
-    if (!importContent || !importName.trim()) {
+  const importTree = async (content: string, name: string, replace?: true) => {
+    setImporting(true);
+    try {
+      const result = await api.importGedcom(content, name, replace);
+      toast.success(`Imported ${result.personCount} people into database ${result.dbId}`);
+
+      setImportContent('');
+      setValidation(null);
+      setPreview(null);
+      setImportName('');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Request failed';
+      if (!replace && error instanceof Error && 'status' in error && error.status === 409) {
+        setImportConflict({ content, name, message });
+      } else {
+        toast.error(`Import failed: ${message}`);
+      }
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleImport = () => {
+    const name = importName.trim();
+    if (!importContent || !name) {
       toast.error('Please select a file and enter a database name');
       return;
     }
@@ -120,28 +149,13 @@ export function GedcomPage() {
       return;
     }
 
-    setImporting(true);
+    void importTree(importContent, name);
+  };
 
-    const result = await api.importGedcom(importContent, importName.trim())
-      .catch(err => ({ error: err.message }));
-
-    setImporting(false);
-
-    if ('error' in result) {
-      toast.error(`Import failed: ${result.error}`);
-      return;
-    }
-
-    toast.success(`Imported ${result.personCount} people into database ${result.dbId}`);
-
-    // Reset form
-    setImportContent('');
-    setValidation(null);
-    setPreview(null);
-    setImportName('');
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
+  const confirmReplacement = () => {
+    if (!importConflict) return;
+    setImportConflict(null);
+    void importTree(importConflict.content, importConflict.name, true);
   };
 
   // Export GEDCOM
@@ -187,10 +201,12 @@ export function GedcomPage() {
 
           {/* File upload */}
           <div className="mb-4">
-            <label className="block text-sm text-app-text-muted mb-2">Select GEDCOM File</label>
+            <label htmlFor={fileInputId} className="block text-sm text-app-text-muted mb-2">Select GEDCOM File</label>
             <input
               ref={fileInputRef}
+              id={fileInputId}
               type="file"
+              disabled={importing}
               accept=".ged,.gedcom"
               onChange={handleFileSelect}
               className="w-full text-sm text-app-text-muted file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:text-sm file:font-semibold file:bg-app-accent file:text-white hover:file:bg-app-accent-hover cursor-pointer"
@@ -268,9 +284,11 @@ export function GedcomPage() {
           {/* Database name */}
           {validation?.valid && (
             <div className="mb-4">
-              <label className="block text-sm text-app-text-muted mb-2">Database Name</label>
+              <label htmlFor={nameInputId} className="block text-sm text-app-text-muted mb-2">Database Name</label>
               <input
+                id={nameInputId}
                 type="text"
+                disabled={importing}
                 value={importName}
                 onChange={e => setImportName(e.target.value)}
                 placeholder="my-family-tree"
@@ -382,6 +400,39 @@ export function GedcomPage() {
           </button>
         </div>
       </div>
+
+      <AccessibleDialog
+        open={importConflict !== null}
+        labelledBy={replaceTitleId}
+        initialFocusRef={changeNameRef}
+        onClose={() => setImportConflict(null)}
+      >
+        <div className="w-full max-w-md rounded-lg border border-app-border bg-app-card p-5">
+          <h2 id={replaceTitleId} className="text-lg font-semibold text-app-text">Replace existing tree?</h2>
+          <p className="mt-2 break-words text-sm text-app-text">{importConflict?.message}</p>
+          <p className="mt-2 text-sm text-app-text-muted">
+            Only replace a tree with a newer export of the same file. Local edits stay attached to
+            GEDCOM record numbers and can end up on the wrong people if those numbers change.
+          </p>
+          <div className="mt-4 flex flex-wrap justify-end gap-2">
+            <button
+              ref={changeNameRef}
+              type="button"
+              onClick={() => setImportConflict(null)}
+              className="min-h-[44px] rounded border border-app-border px-3 text-app-text"
+            >
+              Change name
+            </button>
+            <button
+              type="button"
+              onClick={confirmReplacement}
+              className="min-h-[44px] rounded bg-app-error px-3 font-medium text-white"
+            >
+              Replace tree
+            </button>
+          </div>
+        </div>
+      </AccessibleDialog>
 
       {/* Link back */}
       <div className="mt-6">
