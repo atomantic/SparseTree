@@ -1,5 +1,5 @@
 import { cleanup, render } from '@testing-library/react';
-import { createElement } from 'react';
+import { createElement, createRef } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as icons from './icons';
 import { X } from './icons';
@@ -20,6 +20,12 @@ describe('local icons', () => {
     expect(Object.keys(icons).length).toBeGreaterThan(0);
     expect(rendered).toHaveLength(Object.keys(icons).length);
     expect(rendered.every((svg) => svg.children.length > 0)).toBe(true);
+  });
+
+  it('forwards the ref to the SVG element', () => {
+    const ref = createRef<SVGSVGElement>();
+    const { container } = render(createElement(X, { ref }));
+    expect(ref.current).toBe(container.querySelector('svg'));
   });
 
   it('hides decorative icons from assistive technology and exposes labeled icons', () => {

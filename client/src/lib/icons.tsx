@@ -20,6 +20,7 @@ function icon(name: string, nodes: IconNode) {
       className: ['lucide', `lucide-${name}`, className].filter(Boolean).join(' '),
       'aria-hidden': hasA11yProp ? undefined : true,
       ...props,
+      ref,
     }, ...nodes.map(([tag, attributes], index) => createElement(tag, { ...attributes, key: index })));
   });
 }
