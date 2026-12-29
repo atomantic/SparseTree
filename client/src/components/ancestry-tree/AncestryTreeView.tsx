@@ -58,6 +58,7 @@ export function AncestryTreeView() {
     personId?: string;
     viewMode?: ViewMode;
   }>();
+  // Give each tree and person its own loading and expansion state.
   return (
     <AncestryTreeRoute
       key={JSON.stringify([dbId, personId])}
@@ -76,7 +77,8 @@ function AncestryTreeRoute({ dbId, personId, urlViewMode }: {
   const navigate = useNavigate();
 
   const [treeData, setTreeData] = useState<AncestryTreeResult | null>(null);
-  const [rootId, setRootId] = useState<string | null>(personId || null);
+  const [databaseRootId, setDatabaseRootId] = useState<string | null>(null);
+  const rootId = personId ?? databaseRootId;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [expandingNodes, setExpandingNodes] = useState<Set<string>>(new Set());
@@ -84,6 +86,7 @@ function AncestryTreeRoute({ dbId, personId, urlViewMode }: {
   const viewMenuButtonRef = useRef<HTMLButtonElement>(null);
   const [mapData, setMapData] = useState<MapData | null>(null);
   const [mapLoading, setMapLoading] = useState(false);
+  const [mapReloadCount, setMapReloadCount] = useState(0);
 
   // Validate and normalize view mode
   const viewMode: ViewMode = urlViewMode && VIEW_MODES.find(m => m.id === urlViewMode)
@@ -92,14 +95,20 @@ function AncestryTreeRoute({ dbId, personId, urlViewMode }: {
 
   // Get database info to find root if no personId provided
   useEffect(() => {
-    if (!personId && dbId) {
-      api.getDatabase(dbId)
-        .then(db => setRootId(db.rootId))
-        .catch(err => {
-          setError(err.message);
-          setLoading(false);
-        });
-    }
+    if (personId || !dbId) return;
+
+    let cancelled = false;
+    api.getDatabase(dbId)
+      .then(db => {
+        if (!cancelled) setDatabaseRootId(db.rootId);
+      })
+      .catch(err => {
+        if (cancelled) return;
+        setError(err.message);
+        setLoading(false);
+      });
+
+    return () => { cancelled = true; };
   }, [dbId, personId]);
 
   // Load ancestry tree data (skip for map view which loads its own data)
@@ -118,28 +127,41 @@ function AncestryTreeRoute({ dbId, personId, urlViewMode }: {
       viewMode === 'horizontal' ? 5 :
       viewMode === 'fan' ? 10 : 8;
 
+    let cancelled = false;
     api.getAncestryTree(dbId, rootId, generations)
-      .then(data => setTreeData(data))
-      .catch(err => setError(err.message))
-      .finally(() => setLoading(false));
+      .then(data => {
+        if (!cancelled) setTreeData(data);
+      })
+      .catch(err => {
+        if (!cancelled) setError(err.message);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => { cancelled = true; };
   }, [dbId, rootId, urlViewMode, viewMode]);
 
   // Load map data when map view is active
-  const loadMapData = useCallback(() => {
+  useEffect(() => {
     if (!dbId || !rootId || viewMode !== 'map') return;
+
+    let cancelled = false;
     setMapLoading(true);
     setError(null);
     api.getAncestryMapData(dbId, rootId, 8)
-      .then(data => setMapData(data))
-      .catch(err => setError(err.message))
-      .finally(() => setMapLoading(false));
-  }, [dbId, rootId, viewMode]);
+      .then(data => {
+        if (!cancelled) setMapData(data);
+      })
+      .catch(err => {
+        if (!cancelled) setError(err.message);
+      })
+      .finally(() => {
+        if (!cancelled) setMapLoading(false);
+      });
 
-  useEffect(() => {
-    if (viewMode === 'map') {
-      loadMapData();
-    }
-  }, [viewMode, loadMapData]);
+    return () => { cancelled = true; };
+  }, [dbId, rootId, viewMode, mapReloadCount]);
 
   // Handle expanding a node
   const handleExpand = useCallback(async (request: ExpandAncestryRequest, nodeId: string) => {
@@ -371,7 +393,7 @@ function AncestryTreeRoute({ dbId, personId, urlViewMode }: {
             mapData={mapData}
             dbId={dbId!}
             loading={mapLoading || mapData === null}
-            onReload={loadMapData}
+            onReload={() => setMapReloadCount(count => count + 1)}
           />
         )}
       </div>
