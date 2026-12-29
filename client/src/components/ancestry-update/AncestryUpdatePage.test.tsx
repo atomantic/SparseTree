@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
+import toast from 'react-hot-toast';
 import { api } from '../../services/api';
 import { AncestryUpdatePage } from './AncestryUpdatePage';
 
@@ -27,9 +28,14 @@ vi.mock('../../services/api', () => ({
   },
 }));
 
+vi.mock('react-hot-toast', () => ({
+  default: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
+}));
+
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
 });
 
 function openTree(dbId: string) {
@@ -55,4 +61,41 @@ it('keeps Cancel disabled for a different tree', async () => {
   const cancel = await screen.findByRole<HTMLButtonElement>('button', { name: 'Cancel' });
   expect(cancel.disabled).toBe(true);
   expect(screen.queryByRole('heading', { name: 'Progress' })).toBeNull();
+});
+
+it.each([0, 2])('shows the run with %i errors and uses the matching completion toast', async errors => {
+  let stream: UpdateStream | undefined;
+  class UpdateStream {
+    onmessage?: (event: MessageEvent) => void;
+    close = vi.fn();
+
+    constructor() {
+      stream = this;
+    }
+  }
+  vi.stubGlobal('EventSource', UpdateStream);
+  openTree('tree-2');
+  await screen.findByText('Example Person');
+  fireEvent.click(screen.getByRole('button', { name: 'Start Update' }));
+
+  const message = `Completed: 1 persons, 0 hints processed, ${errors} errors`;
+  act(() => stream?.onmessage?.(new MessageEvent('message', {
+    data: JSON.stringify({
+      type: 'completed',
+      queueSize: 1,
+      processedCount: 1,
+      stats: { hintsProcessed: 0, errors },
+      message,
+    }),
+  })));
+
+  expect(screen.getByText('Errors').previousElementSibling?.textContent).toBe(String(errors));
+  expect(stream?.close).toHaveBeenCalled();
+  if (errors > 0) {
+    expect(toast.error).toHaveBeenCalledWith(message);
+    expect(toast.success).not.toHaveBeenCalled();
+  } else {
+    expect(toast.success).toHaveBeenCalledWith('Update complete: 0 hints processed');
+    expect(toast.error).not.toHaveBeenCalled();
+  }
 });

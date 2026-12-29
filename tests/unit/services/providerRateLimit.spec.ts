@@ -98,6 +98,25 @@ describe('saved provider rate limits', () => {
     expect(mocks.wait.mock.calls.map(([delay]) => delay)).toEqual([2000, 1000, expectedDelay, 2000, 1000]);
   });
 
+  it('does not retry login when bulk update has checked the session', async () => {
+    const auth = vi.spyOn(providerService, 'ensureAuthenticated')
+      .mockReset()
+      .mockResolvedValue({ authenticated: false, error: 'Login failed' });
+    mocks.getWorkerPage.mockResolvedValue({
+      $: vi.fn().mockResolvedValue(null),
+      url: () => 'https://www.ancestry.com/account/signin',
+      waitForTimeout: mocks.wait,
+    });
+
+    const result = await ancestryHintsService.processPersonHints('person', undefined, { sessionChecked: true });
+    expect(result.errors).toEqual(['Authentication required - please log in to Ancestry']);
+    expect(auth).not.toHaveBeenCalled();
+
+    const standalone = await ancestryHintsService.processPersonHints('person');
+    expect(standalone.errors).toEqual(['Login failed']);
+    expect(auth).toHaveBeenCalledExactlyOnceWith('ancestry');
+  });
+
   it('ignores legacy flags and keeps auto-login preferences', () => {
     writeSavedConfig({ minDelayMs: 0, maxDelayMs: 0 });
 
