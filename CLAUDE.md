@@ -40,7 +40,7 @@ FS_ACCESS_TOKEN=TOKEN node scripts/index.ts PERSON_ID --max=10
 
 ```
 client/                         # React + Vite + Tailwind frontend
-server/                         # Express API backend
+server/                         # Node.js API backend
   src/
     lib/                        # Core library modules
       config.ts                 # API credentials, rate limits

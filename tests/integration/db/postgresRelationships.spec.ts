@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Page } from 'playwright';
 import { Pool } from 'pg';
-import express from 'express';
+import { createServerApp, jsonBody } from '../../../server/src/lib/http.ts';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Database } from '@fsf/shared';
@@ -94,8 +94,8 @@ describePostgres('PostgreSQL relationship and identity services', () => {
   });
 
   const app = () => {
-    const server = express();
-    server.use(express.json());
+    const server = createServerApp();
+    server.use(jsonBody());
     server.use('/api/persons', personRoutes);
     server.use('/api/augment', augmentationRouter);
     server.use('/api/export', exportRoutes);

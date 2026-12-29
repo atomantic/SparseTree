@@ -1,6 +1,6 @@
 import { searchService as defaultSearchService } from '../services/search.service.ts';
 import { databaseService as defaultDatabaseService } from '../services/database.service.ts';
-import { Router, type Response } from 'express';
+import { createRouter, type Response } from '../lib/http.ts';
 import fs from 'fs';
 import { ulid } from '../utils/ulid.ts';
 import { relationshipService as defaultRelationshipService } from '../services/relationship.service.ts';
@@ -54,7 +54,7 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
     augmentationService = defaultAugmentationService,
     postgresService = defaultPostgresService,
   } = services;
-  const personRoutes = Router();
+  const personRoutes = createRouter();
   const resolveCanonicalOrFail = (personId: string, res: Response) =>
     resolveCanonicalWithService(personId, res, idMappingService);
 
@@ -89,7 +89,7 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
    * Verify a claim exists and belongs to the given person. Sends 404 if not.
    * Returns the claim if valid, null otherwise.
    */
-  async function verifyClaimOwnership(claimId: string, canonical: string, res: import('express').Response) {
+  async function verifyClaimOwnership(claimId: string, canonical: string, res: Response) {
     const existingClaim = await localOverrideService.getClaim(claimId);
     if (!existingClaim || existingClaim.personId !== canonical) {
       res.status(404).json({

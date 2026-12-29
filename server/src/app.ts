@@ -1,4 +1,4 @@
-import express, { type Express, type Router } from 'express';
+import { createServerApp, jsonBody, staticFiles, type ServerApp, type Router } from './lib/http.ts';
 import { existsSync } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -54,16 +54,15 @@ export const createApp = ({
   env = process.env,
   clientDist = findClientDist(),
   routers = {},
-}: CreateAppOptions = {}): Express => {
+}: CreateAppOptions = {}): ServerApp => {
   const access = resolveAccessConfig(env);
-  const app = express();
-  app.disable('x-powered-by');
+  const app = createServerApp();
 
   app.use(createRequestOriginCheck(access));
   app.use(createCorsBoundary(access.origins));
   // Gate every API handler before parsing bodies or starting work.
   app.use(createAccessBoundary(access.token));
-  app.use(express.json());
+  app.use(jsonBody());
   app.use((req, res, next) => {
     requestTimeout(resolveRouterTimeout(req.path))(req, res, next);
   });
@@ -102,9 +101,9 @@ export const createApp = ({
   app.use('/api', apiNotFound);
 
   if (existsSync(clientDist)) {
-    app.use(express.static(clientDist));
+    app.use(staticFiles(clientDist));
     app.get('/{*splat}', (_req, res) => {
-      res.sendFile(path.join(clientDist, 'index.html'));
+      return res.sendFile(path.join(clientDist, 'index.html'));
     });
     logger.ok('server', 'Serving built UI from client/dist');
   }

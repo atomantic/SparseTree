@@ -5,7 +5,7 @@
 ```
 SparseTree/
 ├── client/          # React + Vite + Tailwind frontend
-├── server/          # Express API backend
+├── server/          # Node.js API backend
 ├── shared/          # TypeScript types shared between client/server
 ├── lib/             # Core library (API client, path finding, etc.)
 ├── scripts/         # Migration and utility scripts

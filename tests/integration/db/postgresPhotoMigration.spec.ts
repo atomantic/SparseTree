@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import express from 'express';
+import { createServerApp } from '../../../server/src/lib/http.ts';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
@@ -33,7 +33,7 @@ const run = promisify(execFile);
 const projectDir = join(import.meta.dirname, '../../..');
 
 function getApi(personId: string) {
-  const app = express();
+  const app = createServerApp();
   app.use('/api/browser', browserRouter);
   app.use('/api/persons', createPersonRoutes({
     personService: {

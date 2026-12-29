@@ -1,4 +1,4 @@
-import express from 'express';
+import { createServerApp } from '../../../server/src/lib/http.ts';
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Database, Person } from '@fsf/shared';
@@ -55,7 +55,7 @@ describe('GEDCOM export of living people', () => {
 
   const exportTree = async (query = '') => {
     vi.spyOn(databaseService, 'getDatabase').mockResolvedValue(tree);
-    const app = express().use('/gedcom', gedcomRouter);
+    const app = createServerApp().use('/gedcom', gedcomRouter);
     const response = await request(app).get(`/gedcom/export/test${query}`).expect(200);
     return response.text;
   };

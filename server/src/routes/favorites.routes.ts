@@ -1,4 +1,4 @@
-import { Router, type Request, type Response } from 'express';
+import { createRouter, type Request, type Response } from '../lib/http.ts';
 import type { SparseTreeSource } from '@fsf/shared';
 import { favoritesService as defaultFavoritesService, PRESET_TAGS } from '../services/favorites.service.ts';
 import { sparseTreeService as defaultSparseTreeService } from '../services/sparse-tree.service.ts';
@@ -22,7 +22,7 @@ export interface FavoritesRouterServices {
 
 export const createFavoritesRouter = (services: FavoritesRouterServices = {}) => {
   const { favoritesService = defaultFavoritesService, sparseTreeService = defaultSparseTreeService } = services;
-  const router = Router();
+  const router = createRouter();
 
   const requireWhyInteresting = (req: Request, res: Response): string | null => {
     const { whyInteresting } = req.body;

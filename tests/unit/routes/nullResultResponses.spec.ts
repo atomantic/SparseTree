@@ -1,4 +1,4 @@
-import express from 'express';
+import { createServerApp, jsonBody } from '../../../server/src/lib/http.ts';
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createPersonRoutes } from '../../../server/src/routes/person.routes.ts';
@@ -14,6 +14,8 @@ import { ancestryTreeService } from '../../../server/src/services/ancestry-tree.
 import { pathService } from '../../../server/src/services/path.service.ts';
 import { errorHandler } from '../../../server/src/middleware/errorHandler.ts';
 import { logger } from '../../../server/src/lib/logger.ts';
+import { sseManager } from '../../../server/src/utils/sseManager.ts';
+import { openSse } from '../../utils/openSse.ts';
 
 const personService = {
   listPersons: vi.fn(),
@@ -28,8 +30,8 @@ const databaseService = {
 };
 const searchService = { search: vi.fn() };
 
-const app = express();
-app.use(express.json());
+const app = createServerApp();
+app.use(jsonBody());
 app.use('/api/persons', createPersonRoutes({
   personService: personService as never,
   searchService: personSearch as never,
@@ -106,6 +108,23 @@ describe('route results that used to hang or double-send', () => {
     expect(response.body).toEqual({ success: false, error: 'No indexing job is running' });
     expect(response.body).not.toEqual({ success: true });
     expect(logged).toHaveBeenCalledTimes(1);
+  });
+
+  it('delivers indexer progress over HTTP and detaches a disconnected observer', async () => {
+    const stop = vi.spyOn(indexerService, 'stopIndexing');
+    const stream = await openSse(app, '/api/indexer/events');
+    try {
+      await vi.waitFor(() => expect(stream.text).toContain('"type":"connected"'));
+      expect(stream.status).toBe(200);
+      expect(sseManager.getClientCount()).toBe(1);
+      sseManager.broadcast('progress', { processed: 4 });
+      await vi.waitFor(() => expect(stream.text).toContain('event: progress\ndata: {"processed":4}'));
+      stream.disconnect();
+      await vi.waitFor(() => expect(sseManager.getClientCount()).toBe(0));
+      expect(stop).not.toHaveBeenCalled();
+    } finally {
+      await stream.close();
+    }
   });
 
   it('still reports a successful indexer stop', async () => {

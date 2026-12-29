@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import express from 'express';
+import { createServerApp, jsonBody } from '../../../server/src/lib/http.ts';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -18,7 +18,7 @@ const person = (personId: string) => ({ subjectType: 'person', personId });
 const edge = (personId: string, parentId: string) => ({ subjectType: 'parent_edge', personId, parentId });
 
 function createApp(store: ReturnType<typeof createPostgresService>) {
-  return express().use(express.json()).use('/api/verify', createVerificationRouter(store));
+  return createServerApp().use(jsonBody()).use('/api/verify', createVerificationRouter(store));
 }
 
 it('explains that verification requires PostgreSQL when it is unconfigured', async () => {

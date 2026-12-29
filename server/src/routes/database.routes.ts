@@ -1,8 +1,8 @@
-import { Router } from 'express';
+import { createRouter } from '../lib/http.ts';
 import { databaseService as defaultDatabaseService } from '../services/database.service.ts';
 
 export const createDatabaseRoutes = (databaseService = defaultDatabaseService) => {
-  const databaseRoutes = Router();
+  const databaseRoutes = createRouter();
 
   // GET /api/databases - List all databases (roots)
   databaseRoutes.get('/', async (_req, res) => {

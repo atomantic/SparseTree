@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import express from 'express';
+import { createServerApp, jsonBody } from '../../../server/src/lib/http.ts';
 import request from 'supertest';
 import { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,7 +18,7 @@ import { augmentationRouter } from '../../../server/src/routes/augmentation.rout
 const connectionString = process.env.SPARSETREE_TEST_DATABASE_URL;
 const describePostgres = connectionString ? describe : describe.skip;
 const PERSON = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
-const app = express().use(express.json()).use('/api/augment', augmentationRouter);
+const app = createServerApp().use(jsonBody()).use('/api/augment', augmentationRouter);
 
 describePostgres('PostgreSQL WikiTree identity links', () => {
   const schema = `sparsetree_wikitree_${process.pid}_${Date.now()}`;

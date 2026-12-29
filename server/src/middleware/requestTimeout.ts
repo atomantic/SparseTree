@@ -6,7 +6,7 @@
  * ERR_HTTP_HEADERS_SENT. SSE and WebSocket requests are not timed out.
  */
 
-import type { NextFunction, Request, RequestHandler, Response } from 'express';
+import type { NextFunction, Request, RequestHandler, Response } from '../lib/http.ts';
 import { logger } from '../lib/logger.ts';
 
 export const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
