@@ -113,14 +113,14 @@ describe('PostgreSQL discovery persistence', () => {
 
   it('maps native JSONB arrays and timestamp values without changing null and empty fields', async () => {
     mocks.queryAll.mockResolvedValue([
-      { person_id: 'person-one', ai_reason: '', ai_tags: ['artist', 1, null], dismissed_at: new Date('2026-09-27T12:00:00Z') },
-      { person_id: 'person-two', ai_reason: null, ai_tags: null, dismissed_at: '2026-09-27T11:00:00Z' },
+      { person_id: 'person-one', name: 'Person One', ai_reason: '', ai_tags: ['artist', 1, null], dismissed_at: new Date('2026-09-27T12:00:00Z') },
+      { person_id: 'person-two', name: null, ai_reason: null, ai_tags: null, dismissed_at: '2026-09-27T11:00:00Z' },
     ]);
     await expect(aiDiscoveryService.getDismissedCandidates('db-alias')).resolves.toEqual([
-      { personId: 'person-one', aiReason: '', aiTags: ['artist'], dismissedAt: '2026-09-27T12:00:00.000Z' },
-      { personId: 'person-two', aiReason: null, aiTags: [], dismissedAt: '2026-09-27T11:00:00Z' },
+      { personId: 'person-one', name: 'Person One', aiReason: '', aiTags: ['artist'], dismissedAt: '2026-09-27T12:00:00.000Z' },
+      { personId: 'person-two', name: 'person-two', aiReason: null, aiTags: [], dismissedAt: '2026-09-27T11:00:00Z' },
     ]);
-    expect(mocks.queryAll).toHaveBeenCalledWith(expect.stringContaining('FROM discovery_dismissed'), { dbId: 'db-canonical' });
+    expect(mocks.queryAll).toHaveBeenCalledWith(expect.stringContaining('LEFT JOIN person'), { dbId: 'db-canonical' });
   });
 
   it('returns the committed delete count and keeps undo idempotent', async () => {
@@ -227,7 +227,7 @@ describe('PostgreSQL discovery persistence', () => {
     app.use(express.json());
     app.use('/api/ai-discovery', createAiDiscoveryRouter());
     mocks.queryAll.mockResolvedValue([
-      { person_id: 'person-canonical', ai_reason: null, ai_tags: [], dismissed_at: new Date('2026-09-27T12:00:00Z') },
+      { person_id: 'person-canonical', name: 'Canonical Person', ai_reason: null, ai_tags: [], dismissed_at: new Date('2026-09-27T12:00:00Z') },
     ]);
     mocks.queryOne.mockImplementation(async (sql: string) => sql.includes('SELECT person_id') ? { person_id: 'person-canonical' } : { count: 1 });
     mocks.run.mockResolvedValue({ rowCount: 1 });
@@ -237,7 +237,7 @@ describe('PostgreSQL discovery persistence', () => {
     expect((await request(app).post('/api/ai-discovery/db-alias/dismiss-batch').send({ candidates: [{ personId: 'FS-PERSON' }] }).expect(200)).body)
       .toEqual({ success: true, data: { dismissed: 1 } });
     expect((await request(app).get('/api/ai-discovery/db-alias/dismissed').expect(200)).body.data)
-      .toEqual({ count: 1, dismissed: [{ personId: 'person-canonical', aiReason: null, aiTags: [], dismissedAt: '2026-09-27T12:00:00.000Z' }] });
+      .toEqual({ count: 1, dismissed: [{ personId: 'person-canonical', name: 'Canonical Person', aiReason: null, aiTags: [], dismissedAt: '2026-09-27T12:00:00.000Z' }] });
     expect((await request(app).delete('/api/ai-discovery/db-alias/dismissed/FS-PERSON').expect(200)).body)
       .toEqual({ success: true, data: { success: true } });
     expect((await request(app).delete('/api/ai-discovery/db-alias/dismissed').expect(200)).body)

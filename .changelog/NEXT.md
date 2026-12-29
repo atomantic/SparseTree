@@ -36,6 +36,8 @@
 
 - **[issue-317] Remove AI discovery transcripts after runs finish** — Successful, failed, cancelled, and timed-out AI discovery runs now remove their saved transcripts unless AI debug mode is enabled. Existing transcripts in `data/ai/runs/` can be deleted by hand.
 
+- **[issue-385] Restore dismissed AI suggestions** — The AI Discovery start view lists dismissed people with their reason and date, and lets users restore one or all after confirmation. Restored people can be suggested again in a later run.
+
 - **[issue-316] Personal data stays out of server logs** — Server logs now omit provider sign-in queries, saved usernames, and family details from provider and search diagnostics. Indexer output remains available in the app. Run `pm2 flush sparsetree-server` to clear existing server logs.
 
 ## Development setup

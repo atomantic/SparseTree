@@ -760,6 +760,7 @@ export const aiDiscoveryService = {
    */
   async getDismissedCandidates(dbId: string): Promise<Array<{
     personId: string;
+    name: string;
     aiReason: string | null;
     aiTags: string[];
     dismissedAt: string;
@@ -768,14 +769,16 @@ export const aiDiscoveryService = {
     if (!internalDbId) return [];
     const rows = await postgresService.queryAll<{
       person_id: string;
+      name: string | null;
       ai_reason: string | null;
       ai_tags: unknown;
       dismissed_at: Date | string;
     }>(
-      `SELECT person_id, ai_reason, ai_tags, dismissed_at
-       FROM discovery_dismissed
-       WHERE db_id = @dbId
-       ORDER BY dismissed_at DESC, person_id`,
+      `SELECT d.person_id, p.display_name AS name, d.ai_reason, d.ai_tags, d.dismissed_at
+       FROM discovery_dismissed d
+       LEFT JOIN person p ON p.person_id = d.person_id
+       WHERE d.db_id = @dbId
+       ORDER BY d.dismissed_at DESC, d.person_id`,
       { dbId: internalDbId }
     );
 
@@ -783,6 +786,7 @@ export const aiDiscoveryService = {
       const parsed = typeof row.ai_tags === 'string' ? safeJsonParse(row.ai_tags) : row.ai_tags;
       return {
         personId: row.person_id,
+        name: row.name || row.person_id,
         aiReason: row.ai_reason,
         aiTags: Array.isArray(parsed) ? parsed.filter((t: unknown): t is string => typeof t === 'string') : [],
         dismissedAt: row.dismissed_at instanceof Date ? row.dismissed_at.toISOString() : row.dismissed_at,
