@@ -972,6 +972,16 @@ export type VerificationSubject =
 export type VerificationDecision = 'confirmed' | 'rejected' | 'needs_research';
 export type VerificationDecisionInput = VerificationSubject & { decision: VerificationDecision; note?: string };
 
+export interface VerificationSavedDecision {
+  decisionId: string;
+  subject: VerificationSubject;
+  personName: string;
+  parentName: string | null;
+  decision: VerificationDecision;
+  note: string | null;
+  decidedAt: string;
+}
+
 export interface VerificationGeneration {
   generation: number;
   decided: number;

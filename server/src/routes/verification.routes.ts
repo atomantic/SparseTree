@@ -7,7 +7,8 @@ import { createVerificationService, VerificationError } from '../services/verifi
 
 const person = { subjectType: z.literal('person'), personId: z.string().min(1), parentId: z.undefined().optional() };
 const edge = { subjectType: z.literal('parent_edge'), personId: z.string().min(1), parentId: z.string().min(1) };
-const fields = { decision: z.enum(['confirmed', 'rejected', 'needs_research']), note: z.string().trim().max(4000).optional() };
+const decisionValue = z.enum(['confirmed', 'rejected', 'needs_research']);
+const fields = { decision: decisionValue, note: z.string().trim().max(4000).optional() };
 const subject = z.discriminatedUnion('subjectType', [z.object(person), z.object(edge)]);
 const decision = z.discriminatedUnion('subjectType', [z.object({ ...person, ...fields }), z.object({ ...edge, ...fields })]);
 
@@ -32,6 +33,12 @@ export function createVerificationRouter(store: PostgresStore = postgresService)
 
   router.get('/:dbId/progress', async (req, res) => {
     res.json({ success: true, data: await verification.progress(req.params.dbId) });
+  });
+
+  router.get('/:dbId/decisions', async (req, res) => {
+    const filter = decisionValue.safeParse(req.query.decision);
+    if (!filter.success) throw new VerificationError('Choose confirmed, rejected or needs_research.', 400);
+    res.json({ success: true, data: await verification.listDecisions(req.params.dbId, filter.data) });
   });
 
   router.put('/:dbId/decisions', async (req, res) => {
