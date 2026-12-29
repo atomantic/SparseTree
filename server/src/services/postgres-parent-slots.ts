@@ -1,5 +1,5 @@
 import type { PersonWithId } from '@fsf/shared';
-import type { PostgresStore } from './postgres-database.js';
+import type { PostgresStore } from './postgres-database.ts';
 
 export async function loadParentSlots(store: PostgresStore, personIds: string[]) {
   const parentEdges = await store.queryAll<{

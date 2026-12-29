@@ -329,3 +329,5 @@
 - Removed the legacy genealogy provider registry API and service. Existing `data/genealogy-providers.json` files are no longer read or modified; the provider screen continues to use `/api/scrape-providers`.
 
 - **[issue-451] Restore saved photos after enabling PostgreSQL** — Migrate FamilySearch photo filenames and recover pictures previously moved to blob storage while preserving existing photos.
+
+- **[issue-361] Run the API and CLI directly on Node.js** — Removed the runtime TypeScript loader and added build checks for syntax that Node cannot strip.

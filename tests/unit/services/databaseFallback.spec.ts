@@ -4,14 +4,14 @@ import path from 'node:path';
 import express from 'express';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createPostgresService } from '../../../server/src/db/postgres.service.js';
-import { createJsonDatabase } from '../../../server/src/services/json-database.js';
-import { createPostgresDatabase } from '../../../server/src/services/postgres-database.js';
-import { createDatabaseService, databaseService } from '../../../server/src/services/database.service.js';
-import { databaseRoutes } from '../../../server/src/routes/database.routes.js';
-import { errorHandler } from '../../../server/src/middleware/errorHandler.js';
+import { createPostgresService } from '../../../server/src/db/postgres.service.ts';
+import { createJsonDatabase } from '../../../server/src/services/json-database.ts';
+import { createPostgresDatabase } from '../../../server/src/services/postgres-database.ts';
+import { createDatabaseService, databaseService } from '../../../server/src/services/database.service.ts';
+import { databaseRoutes } from '../../../server/src/routes/database.routes.ts';
+import { errorHandler } from '../../../server/src/middleware/errorHandler.ts';
 
-vi.mock('../../../server/src/services/scraper.service.js', () => ({ scraperService: { hasPhoto: () => false } }));
+vi.mock('../../../server/src/services/scraper.service.ts', () => ({ scraperService: { hasPhoto: () => false } }));
 
 const graph = {
   'ROOT-001': { name: 'Root Person', gender: 'male', living: false, parents: ['PARENT-001'], children: [], birth: { date: '12 March 1900', dateFormal: '+1900-03-12', place: 'London, England' }, death: { date: '1970' } },

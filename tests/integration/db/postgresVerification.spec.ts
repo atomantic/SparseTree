@@ -8,9 +8,9 @@ import express from 'express';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createPostgresService } from '../../../server/src/db/postgres.service.js';
-import { createVerificationRouter } from '../../../server/src/routes/verification.routes.js';
-import { createFamilySearchResponse } from '../../utils/fixtures.js';
+import { createPostgresService } from '../../../server/src/db/postgres.service.ts';
+import { createVerificationRouter } from '../../../server/src/routes/verification.routes.ts';
+import { createFamilySearchResponse } from '../../utils/fixtures.ts';
 
 const connectionString = process.env.SPARSETREE_TEST_DATABASE_URL;
 const describePostgres = connectionString ? describe : describe.skip;
@@ -183,7 +183,7 @@ describePostgres('PostgreSQL guided verification', () => {
     rebuildUrl.searchParams.set('options', `-c search_path=${schema}`);
     const rebuild = async (parents: string[]) => {
       await writeFile(join(personDir, 'ROOT-001.json'), JSON.stringify(createFamilySearchResponse({ id: 'ROOT-001', parents })));
-      await promisify(execFile)(fileURLToPath(new URL('node_modules/.bin/tsx', project)), [
+      await promisify(execFile)(process.execPath, [
         fileURLToPath(new URL('scripts/rebuild.ts', project)), 'ROOT-001',
       ], { cwd: dataDir, env: { ...process.env, DATABASE_URL: rebuildUrl.href } });
     };

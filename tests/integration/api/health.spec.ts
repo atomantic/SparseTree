@@ -4,7 +4,7 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
-import { createTestApp, type TestContext } from '../setup';
+import { createTestApp, type TestContext } from '../setup.ts';
 
 describe('GET /api/health', () => {
   let ctx: TestContext;

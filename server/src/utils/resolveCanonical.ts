@@ -1,6 +1,6 @@
 import type { Response } from 'express';
-import { idMappingService } from '../services/id-mapping.service.js';
-import { isCanonicalId } from './validation.js';
+import { idMappingService } from '../services/id-mapping.service.ts';
+import { isCanonicalId } from './validation.ts';
 
 /**
  * Resolve a personId (which may be an external ID) to a canonical ULID.

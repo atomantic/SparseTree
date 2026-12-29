@@ -5,11 +5,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createFamilySearchResponse } from '../../utils/fixtures.js';
+import { createFamilySearchResponse } from '../../utils/fixtures.ts';
 
 const cli = fileURLToPath(new URL('../../../scripts/index.ts', import.meta.url));
 const fetchStub = new URL('../../__fixtures__/indexer-fetch.mjs', import.meta.url).href;
-const tsx = import.meta.resolve('tsx');
 
 const rootId = 'ROOT-001';
 const fatherId = 'FATH-001';
@@ -67,7 +66,7 @@ describe('FamilySearch indexer CLI', () => {
     { cacheMode = 'none', max, stopAt }: { cacheMode?: string; max?: number; stopAt?: string } = {},
   ) {
     await writeFile(join(directory, 'familysearch-responses.json'), JSON.stringify(responses));
-    const args = ['--import', fetchStub, '--import', tsx, cli, rootId, `--cache=${cacheMode}`];
+    const args = ['--import', fetchStub, cli, rootId, `--cache=${cacheMode}`];
     if (max !== undefined) args.push(`--max=${max}`);
     const child = spawn(process.execPath, args, {
       cwd: directory,

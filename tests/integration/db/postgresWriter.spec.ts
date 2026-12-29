@@ -3,11 +3,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createPostgresService } from '../../../server/src/db/postgres.service.js';
-import { loadFamilySearchTreeFromJson } from '../../../server/src/lib/json-tree-loader.js';
-import { createPostgresWriter } from '../../../server/src/lib/postgres-writer.js';
-import { createAuditMutations } from '../../../server/src/services/audit-mutations.js';
-import { createFamilySearchResponse } from '../../utils/fixtures.js';
+import { createPostgresService } from '../../../server/src/db/postgres.service.ts';
+import { loadFamilySearchTreeFromJson } from '../../../server/src/lib/json-tree-loader.ts';
+import { createPostgresWriter } from '../../../server/src/lib/postgres-writer.ts';
+import { createAuditMutations } from '../../../server/src/services/audit-mutations.ts';
+import { createFamilySearchResponse } from '../../utils/fixtures.ts';
 
 const connectionString = process.env.SPARSETREE_TEST_DATABASE_URL;
 const describePostgres = connectionString ? describe : describe.skip;

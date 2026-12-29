@@ -1,12 +1,12 @@
 import { mock } from 'node:test';
 import { expect, test } from '@playwright/test';
-import { postgresService } from '../../server/src/db/postgres.service.js';
-import { browserService } from '../../server/src/services/browser.service.js';
-import { familySearchRefreshService } from '../../server/src/services/familysearch-refresh.service.js';
-import { familySearchUploadService } from '../../server/src/services/familysearch-upload.service.js';
-import { idMappingService } from '../../server/src/services/id-mapping.service.js';
-import { providerService } from '../../server/src/services/provider.service.js';
-import { scraperService } from '../../server/src/services/scraper.service.js';
+import { postgresService } from '../../server/src/db/postgres.service.ts';
+import { browserService } from '../../server/src/services/browser.service.ts';
+import { familySearchRefreshService } from '../../server/src/services/familysearch-refresh.service.ts';
+import { familySearchUploadService } from '../../server/src/services/familysearch-upload.service.ts';
+import { idMappingService } from '../../server/src/services/id-mapping.service.ts';
+import { providerService } from '../../server/src/services/provider.service.ts';
+import { scraperService } from '../../server/src/services/scraper.service.ts';
 
 const origin = 'https://www.familysearch.org';
 const detailsUrl = (id: string) => `${origin}/tree/person/details/${id}`;

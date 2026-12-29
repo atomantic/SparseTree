@@ -6,16 +6,16 @@
  */
 
 import type { AncestryUpdateProgress, AncestryUpdateStatus } from '@fsf/shared';
-import { postgresService } from '../db/postgres.service.js';
-import { idMappingService } from './id-mapping.service.js';
-import { augmentationService } from './augmentation.service.js';
-import { parseAncestryUrl } from './platform-linking.service.js';
-import { ancestryHintsService } from './ancestry-hints.service.js';
-import { providerService } from './provider.service.js';
-import { browserService } from './browser.service.js';
-import { multiPlatformComparisonService } from './multi-platform-comparison.service.js';
-import { logger } from '../lib/logger.js';
-import { createOperationTracker } from '../utils/operationTracker.js';
+import { postgresService } from '../db/postgres.service.ts';
+import { idMappingService } from './id-mapping.service.ts';
+import { augmentationService } from './augmentation.service.ts';
+import { parseAncestryUrl } from './platform-linking.service.ts';
+import { ancestryHintsService } from './ancestry-hints.service.ts';
+import { providerService } from './provider.service.ts';
+import { browserService } from './browser.service.ts';
+import { multiPlatformComparisonService } from './multi-platform-comparison.service.ts';
+import { logger } from '../lib/logger.ts';
+import { createOperationTracker } from '../utils/operationTracker.ts';
 
 const tracker = createOperationTracker('ancestry-update');
 let activeProgress: AncestryUpdateProgress | null = null;

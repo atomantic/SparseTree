@@ -1,10 +1,10 @@
-import { Router, Request, Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import fs from 'fs';
 import path from 'path';
-import { PHOTO_MIME_TYPES, type PhotoExtension } from '../utils/photo-formats.js';
+import { PHOTO_MIME_TYPES, type PhotoExtension } from '../utils/photo-formats.ts';
 import type { PlatformType } from '@fsf/shared';
-import { augmentationService } from '../services/augmentation.service.js';
-import { linkWikipedia, linkAncestry, linkWikiTree, linkLinkedIn } from '../services/platform-linking.service.js';
+import { augmentationService } from '../services/augmentation.service.ts';
+import { linkWikipedia, linkAncestry, linkWikiTree, linkLinkedIn } from '../services/platform-linking.service.ts';
 import {
   getWikiPhotoPath,
   getAncestryPhotoPath,
@@ -12,10 +12,10 @@ import {
   getFamilySearchPhotoPath,
   getLinkedInPhotoPath,
   fetchPhotoFromPlatform,
-} from '../services/augmentation-photo.service.js';
-import { logger } from '../lib/logger.js';
-import { sanitizePersonId, isValidUrl } from '../utils/validation.js';
-import { asyncHandler } from '../utils/asyncHandler.js';
+} from '../services/augmentation-photo.service.ts';
+import { logger } from '../lib/logger.ts';
+import { sanitizePersonId, isValidUrl } from '../utils/validation.ts';
+import { asyncHandler } from '../utils/asyncHandler.ts';
 
 const router = Router();
 

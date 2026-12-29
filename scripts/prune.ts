@@ -1,9 +1,9 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env node
 /** Move cached person files absent from the PostgreSQL query store to data/pruned. */
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { postgresService } from '../server/src/db/postgres.service.js';
+import { postgresService } from '../server/src/db/postgres.service.ts';
 
 async function main(): Promise<void> {
   if (!postgresService.isConfigured()) {

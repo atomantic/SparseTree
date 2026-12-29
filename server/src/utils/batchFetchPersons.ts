@@ -1,6 +1,6 @@
 /** Fetch display metadata in one PostgreSQL array query, retaining the caller's ID map. */
-import { postgresService } from '../db/postgres.service.js';
-import { buildLifespan } from './lifespan.js';
+import { postgresService } from '../db/postgres.service.ts';
+import { buildLifespan } from './lifespan.ts';
 
 export async function batchFetchPersons(personIds: string[]): Promise<Map<string, { name: string; lifespan: string }>> {
   if (personIds.length === 0) return new Map();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ulid } from '../../../server/src/utils/ulid.js';
+import { ulid } from '../../../server/src/utils/ulid.ts';
 
 describe('ULID generation', () => {
   it('keeps the 26 character Crockford format and encodes the current timestamp', () => {

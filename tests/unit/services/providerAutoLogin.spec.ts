@@ -1,13 +1,13 @@
 import type { Page } from 'playwright';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ancestryUploadService } from '../../../server/src/services/ancestry-upload.service.js';
-import { browserService } from '../../../server/src/services/browser.service.js';
-import { credentialsService } from '../../../server/src/services/credentials.service.js';
-import { familySearchUploadService } from '../../../server/src/services/familysearch-upload.service.js';
-import { linkAncestry } from '../../../server/src/services/platform-linking.service.js';
-import { providerService } from '../../../server/src/services/provider.service.js';
-import { handleLoginIfNeeded } from '../../../server/src/services/scraper.service.js';
-import { getScraper } from '../../../server/src/services/scrapers/index.js';
+import { ancestryUploadService } from '../../../server/src/services/ancestry-upload.service.ts';
+import { browserService } from '../../../server/src/services/browser.service.ts';
+import { credentialsService } from '../../../server/src/services/credentials.service.ts';
+import { familySearchUploadService } from '../../../server/src/services/familysearch-upload.service.ts';
+import { linkAncestry } from '../../../server/src/services/platform-linking.service.ts';
+import { providerService } from '../../../server/src/services/provider.service.ts';
+import { handleLoginIfNeeded } from '../../../server/src/services/scraper.service.ts';
+import { getScraper } from '../../../server/src/services/scrapers/index.ts';
 
 const ancestryProfile = 'https://www.ancestry.com/family-tree/person/tree/123/person/456/facts';
 const ancestrySignIn = 'https://www.ancestry.com/signin';

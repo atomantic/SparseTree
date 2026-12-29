@@ -1,19 +1,19 @@
 import express from 'express';
 import request from 'supertest';
 import { expect, it, vi } from 'vitest';
-import { ancestryUpdateRouter } from '../../../server/src/routes/ancestry-update.routes.js';
-import { ancestryUpdateService } from '../../../server/src/services/ancestry-update.service.js';
+import { ancestryUpdateRouter } from '../../../server/src/routes/ancestry-update.routes.ts';
+import { ancestryUpdateService } from '../../../server/src/services/ancestry-update.service.ts';
 
-vi.mock('../../../server/src/db/postgres.service.js', () => ({
+vi.mock('../../../server/src/db/postgres.service.ts', () => ({
   postgresService: {
     queryOne: vi.fn().mockResolvedValue({ display_name: 'Example Person' }),
     queryAll: vi.fn().mockResolvedValue([]),
   },
 }));
-vi.mock('../../../server/src/services/browser.service.js', () => ({
+vi.mock('../../../server/src/services/browser.service.ts', () => ({
   browserService: { verifyAndReconnect: vi.fn().mockResolvedValue(true) },
 }));
-vi.mock('../../../server/src/services/provider.service.js', () => ({
+vi.mock('../../../server/src/services/provider.service.ts', () => ({
   providerService: { ensureAuthenticated: vi.fn().mockResolvedValue({ authenticated: true }) },
 }));
 

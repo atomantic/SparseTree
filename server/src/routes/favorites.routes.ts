@@ -1,9 +1,9 @@
-import { Router, Request, Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import type { SparseTreeSource } from '@fsf/shared';
-import { favoritesService as defaultFavoritesService, PRESET_TAGS } from '../services/favorites.service.js';
-import { sparseTreeService as defaultSparseTreeService } from '../services/sparse-tree.service.js';
-import { InvalidPathError } from '../utils/paths.js';
-import { asyncHandler } from '../utils/asyncHandler.js';
+import { favoritesService as defaultFavoritesService, PRESET_TAGS } from '../services/favorites.service.ts';
+import { sparseTreeService as defaultSparseTreeService } from '../services/sparse-tree.service.ts';
+import { InvalidPathError } from '../utils/paths.ts';
+import { asyncHandler } from '../utils/asyncHandler.ts';
 
 function resolveSparseSource(req: Request): SparseTreeSource {
   return req.query.source === 'unusual-deaths' ? 'unusual-deaths' : 'favorites';

@@ -1,5 +1,5 @@
-import { browserService } from '../services/browser.service.js';
-import { logger } from '../lib/logger.js';
+import { browserService } from '../services/browser.service.ts';
+import { logger } from '../lib/logger.ts';
 
 /**
  * Ensure the browser is connected, reconnecting or launching if needed.

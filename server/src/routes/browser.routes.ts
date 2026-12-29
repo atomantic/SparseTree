@@ -1,15 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import { Router, Request, Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import fs from 'fs';
 import path from 'path';
-import { PHOTO_MIME_TYPES, type PhotoExtension } from '../utils/photo-formats.js';
-import { browserService } from '../services/browser.service';
-import { scraperService, ScrapeProgress } from '../services/scraper.service';
-import { browserSseManager } from '../utils/browserSseManager';
-import { logger } from '../lib/logger.js';
-import { pickFields, sanitizePersonId, isAllowedNavigationUrl } from '../utils/validation.js';
-import { asyncHandler } from '../utils/asyncHandler.js';
-import { initSSE, createSSEOperation } from '../utils/sseHelpers.js';
+import { PHOTO_MIME_TYPES, type PhotoExtension } from '../utils/photo-formats.ts';
+import { browserService } from '../services/browser.service.ts';
+import { scraperService, type ScrapeProgress } from '../services/scraper.service.ts';
+import { browserSseManager } from '../utils/browserSseManager.ts';
+import { logger } from '../lib/logger.ts';
+import { pickFields, sanitizePersonId, isAllowedNavigationUrl } from '../utils/validation.ts';
+import { asyncHandler } from '../utils/asyncHandler.ts';
+import { initSSE, createSSEOperation } from '../utils/sseHelpers.ts';
 
 const router = Router();
 

@@ -10,9 +10,9 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { postgresService, type createPostgresService } from '../db/postgres.service.js';
-import { createBlobService } from '../services/blob.service.js';
-import { DATA_DIR, getLocalPhotoSuffix, requireFileId } from '../utils/paths.js';
+import { postgresService, type createPostgresService } from '../db/postgres.service.ts';
+import { createBlobService } from '../services/blob.service.ts';
+import { DATA_DIR, getLocalPhotoSuffix, requireFileId } from '../utils/paths.ts';
 
 type Store = ReturnType<typeof createPostgresService>;
 type Transaction = Parameters<Parameters<Store['transaction']>[0]>[0];

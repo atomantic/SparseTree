@@ -5,7 +5,7 @@
  * storage in the PostgreSQL life_event table.
  */
 
-import { config } from '../config.js';
+import { config } from '../config.ts';
 
 // GEDCOMX type URIs
 const TYPES = {
@@ -181,6 +181,7 @@ const extractAlternateNames = (names, primaryName) => {
 
 /**
  * Extract gender from gender object
+ * @returns {'male' | 'female' | 'unknown'}
  */
 const extractGender = (genderObj) => {
   if (!genderObj?.type) return "unknown";

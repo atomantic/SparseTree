@@ -4,7 +4,7 @@ import { mkdtemp, lstat, readFile, readdir, rm, symlink, writeFile } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { downloadImage } from '../../../server/src/utils/downloadImage.js';
+import { downloadImage } from '../../../server/src/utils/downloadImage.ts';
 
 it.each([
   { scenario: 'a complete photo', status: 200, error: undefined },

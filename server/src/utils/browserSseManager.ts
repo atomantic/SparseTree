@@ -1,6 +1,6 @@
-import { Response } from 'express';
-import type { BrowserStatus } from '../services/browser.service';
-import { createSseManager } from './createSseManager.js';
+import type { Response } from 'express';
+import type { BrowserStatus } from '../services/browser.service.ts';
+import { createSseManager } from './createSseManager.ts';
 
 const base = createSseManager('browser');
 let lastStatus: BrowserStatus | null = null;

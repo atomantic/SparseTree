@@ -1,13 +1,13 @@
-import { databaseService } from './database.service.js';
-import { favoritesService, PRESET_TAGS } from './favorites.service.js';
-import { idMappingService } from './id-mapping.service.js';
-import { postgresService } from '../db/postgres.service.js';
-import { aiProvidersService } from './ai-providers.service.js';
-import { aiRunner } from './ai-runner.service.js';
-import { DEFAULT_AI_TIMEOUT_MS, type AiProvider } from './ai-provider-transport.js';
-import { logger } from '../lib/logger.js';
-import { isPossiblyLiving } from '../utils/isPossiblyLiving.js';
-import { parseYear } from '../utils/parseYear.js';
+import { databaseService } from './database.service.ts';
+import { favoritesService, PRESET_TAGS } from './favorites.service.ts';
+import { idMappingService } from './id-mapping.service.ts';
+import { postgresService } from '../db/postgres.service.ts';
+import { aiProvidersService } from './ai-providers.service.ts';
+import { aiRunner } from './ai-runner.service.ts';
+import { DEFAULT_AI_TIMEOUT_MS, type AiProvider } from './ai-provider-transport.ts';
+import { logger } from '../lib/logger.ts';
+import { isPossiblyLiving } from '../utils/isPossiblyLiving.ts';
+import { parseYear } from '../utils/parseYear.ts';
 import type { Person } from '@fsf/shared';
 
 export function getBirthYear(person: Person): number | null {

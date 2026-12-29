@@ -1,8 +1,8 @@
-import { ulid } from '../utils/ulid.js';
+import { ulid } from '../utils/ulid.ts';
 import type { AuditCursor, AuditIssue, AuditIssueSeverity, AuditIssueType, AuditRun, AuditRunConfig, AuditRunStatus } from '@fsf/shared';
-import type { createPostgresService } from '../db/postgres.service.js';
-import { configureAudit, type StoredAuditConfig } from './audit-config.js';
-import { createPostgresDatabase } from './postgres-database.js';
+import type { createPostgresService } from '../db/postgres.service.ts';
+import { configureAudit, type StoredAuditConfig } from './audit-config.ts';
+import { createPostgresDatabase } from './postgres-database.ts';
 
 export type AuditStore = ReturnType<typeof createPostgresService>;
 export type AuditQuery = Parameters<Parameters<AuditStore['transaction']>[0]>[0];
@@ -11,7 +11,12 @@ export type AuditCheckpoint = AuditCursor & {
 };
 
 export class AuditStartError extends Error {
-  constructor(message: string, public readonly status: number) { super(message); }
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
 }
 
 interface RunRow {

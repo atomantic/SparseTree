@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import { indexerService } from '../services/indexer.service.js';
-import { sseManager } from '../utils/sseManager.js';
+import { indexerService } from '../services/indexer.service.ts';
+import { sseManager } from '../utils/sseManager.ts';
 
 export const indexerRoutes = Router();
 

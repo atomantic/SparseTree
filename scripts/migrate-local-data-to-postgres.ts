@@ -1,14 +1,14 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env node
 /**
  * Import local SQLite metadata after rebuilding PostgreSQL provider identities.
  * Stop local writes first. The source and media files are never modified.
  * Existing PostgreSQL rows win; unmapped or ambiguous edits abort the import.
  *
- * DATABASE_URL=... npx tsx scripts/migrate-local-data-to-postgres.ts --sqlite <snapshot.db> --dry-run
- * DATABASE_URL=... npx tsx scripts/migrate-local-data-to-postgres.ts --sqlite <snapshot.db>
+ * DATABASE_URL=... node scripts/migrate-local-data-to-postgres.ts --sqlite <snapshot.db> --dry-run
+ * DATABASE_URL=... node scripts/migrate-local-data-to-postgres.ts --sqlite <snapshot.db>
  */
-import { postgresService } from '../server/src/db/postgres.service.js';
-import { importPostgresLocalData, LocalDataImportError } from '../server/src/lib/postgres-local-data-import.js';
+import { postgresService } from '../server/src/db/postgres.service.ts';
+import { importPostgresLocalData, LocalDataImportError } from '../server/src/lib/postgres-local-data-import.ts';
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);

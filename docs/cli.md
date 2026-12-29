@@ -17,7 +17,7 @@ For FamilySearch commands, you need an access token:
 ### Download Ancestry Data
 
 ```bash
-FS_ACCESS_TOKEN=YOUR_TOKEN npx tsx scripts/index.ts PERSON_ID [options]
+FS_ACCESS_TOKEN=YOUR_TOKEN node scripts/index.ts PERSON_ID [options]
 ```
 
 **Options:**
@@ -32,19 +32,19 @@ FS_ACCESS_TOKEN=YOUR_TOKEN npx tsx scripts/index.ts PERSON_ID [options]
 **Examples:**
 ```bash
 # Download 10 generations from a person
-FS_ACCESS_TOKEN=$TOKEN npx tsx scripts/index.ts KWZJ-VKB --max=10
+FS_ACCESS_TOKEN=$TOKEN node scripts/index.ts KWZJ-VKB --max=10
 
 # Skip problematic IDs
-FS_ACCESS_TOKEN=$TOKEN npx tsx scripts/index.ts KWZJ-VKB --ignore=XXXX-123,YYYY-456
+FS_ACCESS_TOKEN=$TOKEN node scripts/index.ts KWZJ-VKB --ignore=XXXX-123,YYYY-456
 
 # Only include post-1500 ancestors
-FS_ACCESS_TOKEN=$TOKEN npx tsx scripts/index.ts KWZJ-VKB --oldest=1500
+FS_ACCESS_TOKEN=$TOKEN node scripts/index.ts KWZJ-VKB --oldest=1500
 ```
 
 ### Find Lineage Path
 
 ```bash
-npx tsx scripts/find.ts ROOT_ID ANCESTOR_ID [options]
+node scripts/find.ts ROOT_ID ANCESTOR_ID [options]
 ```
 
 **Options:**
@@ -57,16 +57,16 @@ npx tsx scripts/find.ts ROOT_ID ANCESTOR_ID [options]
 **Examples:**
 ```bash
 # Find shortest path between two people
-npx tsx scripts/find.ts KWZJ-VKB 9CNK-KN3
+node scripts/find.ts KWZJ-VKB 9CNK-KN3
 
 # Detect cyclic loops with longest path
-npx tsx scripts/find.ts KWZJ-VKB 9CNK-KN3 --method=l
+node scripts/find.ts KWZJ-VKB 9CNK-KN3 --method=l
 ```
 
 ### Print Sorted by Date
 
 ```bash
-npx tsx scripts/print.ts DB_ID [--bio]
+node scripts/print.ts DB_ID [--bio]
 ```
 
 Print all persons sorted by birth date. Use `--bio` to include biographical text.
@@ -74,8 +74,8 @@ Print all persons sorted by birth date. Use `--bio` to include biographical text
 ### Purge Cached Records
 
 ```bash
-npx tsx scripts/purge.ts ID1,ID2,...            # Clear provider caches
-npx tsx scripts/purge.ts ID1,ID2,... --erase    # Remove the person everywhere
+node scripts/purge.ts ID1,ID2,...            # Clear provider caches
+node scripts/purge.ts ID1,ID2,... --erase    # Remove the person everywhere
 ```
 
 | Option | Description |
@@ -109,7 +109,7 @@ deletes stored photos that nobody else uses, and removes their files in
   providers, or AI run logs in `data/ai/`. Indexing the tree again brings the
   person back.
 
-If a tree file was removed, run `npx tsx scripts/rebuild.ts DB_ID` afterwards.
+If a tree file was removed, run `node scripts/rebuild.ts DB_ID` afterwards.
 Rebuilding reads the person cache, so re-download removed relatives first (see
 Download Ancestry Data). Without `DATABASE_URL`, index the tree again to
 recreate its file.
@@ -117,7 +117,7 @@ recreate its file.
 ### Prune Unused Files
 
 ```bash
-npx tsx scripts/prune.ts
+node scripts/prune.ts
 ```
 
 Remove cached person files that are not represented in the PostgreSQL query store. Set `DATABASE_URL`; the command refuses to proceed when the store has no FamilySearch identities.
@@ -125,9 +125,9 @@ Remove cached person files that are not represented in the PostgreSQL query stor
 ### Rebuild Database
 
 ```bash
-npx tsx scripts/rebuild.ts DB_ID     # Rebuild specific database
-npx tsx scripts/rebuild.ts --all     # Rebuild all databases
-npx tsx scripts/rebuild.ts DB_ID --max=10
+node scripts/rebuild.ts DB_ID     # Rebuild specific database
+node scripts/rebuild.ts --all     # Rebuild all databases
+node scripts/rebuild.ts DB_ID --max=10
 ```
 
 Re-extract person data from cached JSON files using the latest schema. Useful after code updates that add new fields.
@@ -155,8 +155,8 @@ PostgreSQL migrations are forward-only. Add a new versioned migration instead of
 editing one that has already been applied.
 
 ```bash
-npx tsx scripts/migrate-local-data-to-postgres.ts --sqlite data/sparsetree.db --dry-run
-npx tsx scripts/migrate-local-data-to-postgres.ts --sqlite data/sparsetree.db
+node scripts/migrate-local-data-to-postgres.ts --sqlite data/sparsetree.db --dry-run
+node scripts/migrate-local-data-to-postgres.ts --sqlite data/sparsetree.db
 ```
 
 This explicit legacy importer transfers local metadata from an older SQLite file;
@@ -168,8 +168,8 @@ Run this from the project directory after rebuilding provider identities in
 PostgreSQL. Stop application writes while running it.
 
 ```bash
-npx tsx scripts/migrate-photo-filenames.ts --dry-run
-npx tsx scripts/migrate-photo-filenames.ts
+node scripts/migrate-photo-filenames.ts --dry-run
+node scripts/migrate-photo-filenames.ts
 ```
 
 The command uses `DATABASE_URL` to map FamilySearch IDs to canonical person IDs.

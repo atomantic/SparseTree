@@ -1,6 +1,6 @@
 import type { SearchParams, SearchResult } from '@fsf/shared';
-import type { PostgresStore, createPostgresDatabase } from './postgres-database.js';
-import { parseYear } from '../utils/parseYear.js';
+import type { PostgresStore, createPostgresDatabase } from './postgres-database.ts';
+import { parseYear } from '../utils/parseYear.ts';
 
 /** FTS5-style literal phrase, with prefix matching only on the final word. */
 export function personSearchQuery(text: string): string | null {

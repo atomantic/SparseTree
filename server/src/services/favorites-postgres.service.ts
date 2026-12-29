@@ -1,14 +1,14 @@
 import fs from 'fs';
 import path from 'path';
 import type { FavoriteData, FavoriteWithPerson, FavoritesList, PersonAugmentation } from '@fsf/shared';
-import { postgresService } from '../db/postgres.service.js';
-import { augmentationService } from './augmentation.service.js';
-import { databaseService } from './database.service.js';
-import { PRESET_TAGS } from './favorites.constants.js';
-import { readLegacyFavoriteFiles } from './legacy-favorites.js';
-import { DATA_DIR } from '../utils/paths.js';
-import { buildLifespan } from '../utils/lifespan.js';
-import { parseYear } from '../utils/parseYear.js';
+import { postgresService } from '../db/postgres.service.ts';
+import { augmentationService } from './augmentation.service.ts';
+import { databaseService } from './database.service.ts';
+import { PRESET_TAGS } from './favorites.constants.ts';
+import { readLegacyFavoriteFiles } from './legacy-favorites.ts';
+import { DATA_DIR } from '../utils/paths.ts';
+import { buildLifespan } from '../utils/lifespan.ts';
+import { parseYear } from '../utils/parseYear.ts';
 
 const FAVORITES_DIR = path.join(DATA_DIR, 'favorites');
 // Each relation contributes one display value so provider duplicates cannot

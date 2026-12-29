@@ -1,4 +1,4 @@
-import type { AuditStore } from '../services/audit-persistence.js';
+import type { AuditStore } from '../services/audit-persistence.ts';
 
 export function getAuditDuplicateCandidates(
   store: AuditStore, dbId: string, personId: string, birthYear: number,

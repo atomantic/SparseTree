@@ -9,11 +9,11 @@ import type {
   ProviderOperationResult,
   EnsureAuthResult
 } from '@fsf/shared';
-import { browserService, isFamilySearchAuthUrl } from './browser.service.js';
-import { credentialsService } from './credentials.service.js';
-import { getScraper, getProviderInfo, listProviders, PROVIDER_DEFAULTS } from './scrapers/index.js';
-import { logger, urlForLog } from '../lib/logger.js';
-import { DATA_DIR } from '../utils/paths.js';
+import { browserService, isFamilySearchAuthUrl } from './browser.service.ts';
+import { credentialsService } from './credentials.service.ts';
+import { getScraper, getProviderInfo, listProviders, PROVIDER_DEFAULTS } from './scrapers/index.ts';
+import { logger, urlForLog } from '../lib/logger.ts';
+import { DATA_DIR } from '../utils/paths.ts';
 
 const CONFIG_FILE = path.join(DATA_DIR, 'provider-config.json');
 

@@ -2,15 +2,15 @@ import { lstat, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Page } from 'playwright';
 import { afterAll, beforeEach, expect, it, vi } from 'vitest';
-import { ancestryUploadService } from '../../../server/src/services/ancestry-upload.service.js';
-import { augmentationService } from '../../../server/src/services/augmentation.service.js';
-import { browserService } from '../../../server/src/services/browser.service.js';
-import { idMappingService } from '../../../server/src/services/id-mapping.service.js';
-import { personService } from '../../../server/src/services/person.service.js';
-import { DATA_DIR, PHOTOS_DIR } from '../../../server/src/utils/paths.js';
-import { getCachedProviderData, saveProviderCache } from '../../../server/src/utils/providerCache.js';
+import { ancestryUploadService } from '../../../server/src/services/ancestry-upload.service.ts';
+import { augmentationService } from '../../../server/src/services/augmentation.service.ts';
+import { browserService } from '../../../server/src/services/browser.service.ts';
+import { idMappingService } from '../../../server/src/services/id-mapping.service.ts';
+import { personService } from '../../../server/src/services/person.service.ts';
+import { DATA_DIR, PHOTOS_DIR } from '../../../server/src/utils/paths.ts';
+import { getCachedProviderData, saveProviderCache } from '../../../server/src/utils/providerCache.ts';
 
-vi.mock(import('../../../server/src/utils/paths.js'), async importOriginal => {
+vi.mock(import('../../../server/src/utils/paths.ts'), async importOriginal => {
   const actual = await importOriginal();
   const { mkdtemp } = await import('node:fs/promises');
   const { tmpdir } = await import('node:os');

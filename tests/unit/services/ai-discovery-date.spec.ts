@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { getBirthYear } from '../../../server/src/services/ai-discovery.service.js';
-import type { Person } from '../../../shared/src/index.js';
+import { getBirthYear } from '../../../server/src/services/ai-discovery.service.ts';
+import type { Person } from '../../../shared/src/index.ts';
 
 describe('AI discovery birth year extraction', () => {
   it.each([

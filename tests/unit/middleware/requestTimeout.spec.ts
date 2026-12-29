@@ -11,9 +11,9 @@ import {
   ROUTER_TIMEOUT_MS,
   requestTimeout,
   resolveRouterTimeout,
-} from '../../../server/src/middleware/requestTimeout.js';
+} from '../../../server/src/middleware/requestTimeout.ts';
 
-vi.mock('../../../server/src/lib/logger.js', () => ({
+vi.mock('../../../server/src/lib/logger.ts', () => ({
   logger: { warn: vi.fn() },
 }));
 
@@ -278,7 +278,7 @@ describe('router timeout limits', () => {
     const mounted = [...appSource.matchAll(/app\.use\(\s*'([^']+)'/g)].map((match) => match[1]);
     expect(mounted).toEqual([...MOUNTED_ROUTERS]);
     expect(appSource).toContain(
-      "import { requestTimeout, resolveRouterTimeout } from './middleware/requestTimeout.js';",
+      "import { requestTimeout, resolveRouterTimeout } from './middleware/requestTimeout.ts';",
     );
     expect(appSource).toMatch(/requestTimeout\(\s*resolveRouterTimeout\(\s*req\.path\s*\)\s*\)/);
     expect(appSource).not.toMatch(/app\.use\(requestTimeout\)/);

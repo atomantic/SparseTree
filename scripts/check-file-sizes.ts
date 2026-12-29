@@ -1,4 +1,4 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env node
 
 /**
  * File Size Guard
@@ -10,8 +10,8 @@
  * modules. Keep limits close to the current line counts to catch unexpected growth.
  *
  * Usage:
- *   npx tsx scripts/check-file-sizes.ts          # fail on any over-limit file
- *   npx tsx scripts/check-file-sizes.ts --json   # machine-readable report
+ *   node scripts/check-file-sizes.ts          # fail on any over-limit file
+ *   node scripts/check-file-sizes.ts --json   # machine-readable report
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';

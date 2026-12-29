@@ -5,22 +5,21 @@
  * Extracts auth token from browser session and uses the existing API-based fetching system.
  */
 
-import { createFamilySearchClient } from '../lib/familysearch/client.js';
+import { createFamilySearchClient } from '../lib/familysearch/client.ts';
 import fs from 'fs';
 import path from 'path';
-import { browserService } from './browser.service.js';
-import { providerService } from './provider.service.js';
-import { postgresService } from '../db/postgres.service.js';
-import { idMappingService } from './id-mapping.service.js';
-import { syncPeople } from '../lib/postgres-person-sync.js';
-import { sanitizePersonId } from '../utils/validation.js';
+import { browserService } from './browser.service.ts';
+import { providerService } from './provider.service.ts';
+import { postgresService } from '../db/postgres.service.ts';
+import { idMappingService } from './id-mapping.service.ts';
+import { syncPeople } from '../lib/postgres-person-sync.ts';
+import { sanitizePersonId } from '../utils/validation.ts';
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore - transformer.js doesn't have type declarations
 import { json2person } from '../lib/familysearch/transformer.js';
 import type { PersonWithId } from '@fsf/shared';
-import { databaseService } from './database.service.js';
-import { logger } from '../lib/logger.js';
-import { PROVIDER_CACHE_DIR, PERSON_CACHE_DIR, ensureDir, requireFileId, resolveInside } from '../utils/paths.js';
+import { databaseService } from './database.service.ts';
+import { logger } from '../lib/logger.ts';
+import { PROVIDER_CACHE_DIR, PERSON_CACHE_DIR, ensureDir, requireFileId, resolveInside } from '../utils/paths.ts';
 
 const FS_CACHE_DIR = path.join(PROVIDER_CACHE_DIR, 'familysearch');
 ensureDir(FS_CACHE_DIR);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SqliteTestDatabase } from '../../utils/sqliteTestDatabase.js';
+import { SqliteTestDatabase } from '../../utils/sqliteTestDatabase.ts';
 
 describe('SQLite test database adapter', () => {
   it('converts undefined and booleans to SQLite-compatible values', () => {

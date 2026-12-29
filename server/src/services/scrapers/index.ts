@@ -1,10 +1,10 @@
 import type { BuiltInProvider } from '@fsf/shared';
-import { PROVIDER_DEFAULTS } from './base.scraper.js';
-import type { ProviderScraper, ProviderInfo } from './base.scraper.js';
-import { familySearchScraper } from './familysearch.scraper.js';
-import { ancestryScraper } from './ancestry.scraper.js';
-import { twentyThreeAndMeScraper } from './23andme.scraper.js';
-import { wikiTreeScraper } from './wikitree.scraper.js';
+import { PROVIDER_DEFAULTS } from './base.scraper.ts';
+import type { ProviderScraper, ProviderInfo } from './base.scraper.ts';
+import { familySearchScraper } from './familysearch.scraper.ts';
+import { ancestryScraper } from './ancestry.scraper.ts';
+import { twentyThreeAndMeScraper } from './23andme.scraper.ts';
+import { wikiTreeScraper } from './wikitree.scraper.ts';
 
 /**
  * Registry of all available provider scrapers

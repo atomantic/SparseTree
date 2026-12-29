@@ -9,19 +9,19 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('../../../server/src/services/provider.service.js', () => ({
+vi.mock('../../../server/src/services/provider.service.ts', () => ({
   providerService: mocks.providerService,
 }));
 
-vi.mock('../../../server/src/services/browser.service.js', () => ({
+vi.mock('../../../server/src/services/browser.service.ts', () => ({
   browserService: {},
 }));
 
-vi.mock('../../../server/src/services/credentials.service.js', () => ({
+vi.mock('../../../server/src/services/credentials.service.ts', () => ({
   credentialsService: {},
 }));
 
-const { providerRouter } = await import('../../../server/src/routes/provider.routes.js');
+const { providerRouter } = await import('../../../server/src/routes/provider.routes.ts');
 
 const app = express();
 app.use(express.json());

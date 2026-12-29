@@ -9,32 +9,32 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('node:timers/promises', { spy: true });
-vi.mock('../../../server/src/utils/paths.js', () => ({ DATA_DIR: mkdtempSync(join(tmpdir(), 'sparsetree-provider-rate-')) }));
-vi.mock('../../../server/src/services/browser.service.js', () => ({
+vi.mock('../../../server/src/utils/paths.ts', () => ({ DATA_DIR: mkdtempSync(join(tmpdir(), 'sparsetree-provider-rate-')) }));
+vi.mock('../../../server/src/services/browser.service.ts', () => ({
   browserService: {
     verifyAndReconnect: async () => true,
     getWorkerPage: mocks.getWorkerPage,
   },
 }));
-vi.mock('../../../server/src/services/credentials.service.js', () => ({ credentialsService: {} }));
-vi.mock('../../../server/src/services/augmentation.service.js', () => ({
+vi.mock('../../../server/src/services/credentials.service.ts', () => ({ credentialsService: {} }));
+vi.mock('../../../server/src/services/augmentation.service.ts', () => ({
   augmentationService: { getAugmentation: async () => ({ platforms: [{ platform: 'ancestry', url: 'url' }] }) },
 }));
-vi.mock('../../../server/src/services/platform-linking.service.js', () => ({
+vi.mock('../../../server/src/services/platform-linking.service.ts', () => ({
   parseAncestryUrl: () => ({ treeId: 'tree', ancestryPersonId: 'person' }),
 }));
-vi.mock('../../../server/src/services/integrity.service.js', () => ({
+vi.mock('../../../server/src/services/integrity.service.ts', () => ({
   integrityService: { getParentLinkageGaps: async () => [{ childId: 'first' }, { childId: 'second' }] },
 }));
-vi.mock('../../../server/src/services/parent-discovery.service.js', () => ({
+vi.mock('../../../server/src/services/parent-discovery.service.ts', () => ({
   parentDiscoveryService: { discoverParentIds: async () => ({ discovered: [], skipped: [] }) },
 }));
 
 const { setTimeout: wait } = await import('node:timers/promises');
-const { DATA_DIR } = await import('../../../server/src/utils/paths.js');
-const { providerService } = await import('../../../server/src/services/provider.service.js');
-const { bulkDiscoveryService } = await import('../../../server/src/services/bulk-discovery.service.js');
-const { ancestryHintsService } = await import('../../../server/src/services/ancestry-hints.service.js');
+const { DATA_DIR } = await import('../../../server/src/utils/paths.ts');
+const { providerService } = await import('../../../server/src/services/provider.service.ts');
+const { bulkDiscoveryService } = await import('../../../server/src/services/bulk-discovery.service.ts');
+const { ancestryHintsService } = await import('../../../server/src/services/ancestry-hints.service.ts');
 
 afterAll(() => {
   vi.restoreAllMocks();

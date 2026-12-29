@@ -4,7 +4,7 @@ import path from 'path';
 import type { Express } from 'express';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createApp } from '../../../server/src/app.js';
+import { createApp } from '../../../server/src/app.ts';
 
 describe('terminal API boundary', () => {
   let app: Express;

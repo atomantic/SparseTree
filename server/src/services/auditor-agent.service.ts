@@ -1,15 +1,15 @@
 /** PostgreSQL-backed tree auditor with durable checkpoints and explicit worker ownership. */
 import { EventEmitter } from 'events';
-import { ulid } from '../utils/ulid.js';
+import { ulid } from '../utils/ulid.ts';
 import type { AuditIssue, AuditIssueType, AuditProgress, AuditRun, AuditRunConfig } from '@fsf/shared';
-import { postgresService } from '../db/postgres.service.js';
-import { logger } from '../lib/logger.js';
-import { DEFAULT_CONFIG } from './audit-config.js';
-import { createAuditChecks } from './audit-checks.js';
-import { createAuditMutations } from './audit-mutations.js';
-import { AuditStartError, createAuditPersistence, type AuditCheckpoint, type AuditStore } from './audit-persistence.js';
+import { postgresService } from '../db/postgres.service.ts';
+import { logger } from '../lib/logger.ts';
+import { DEFAULT_CONFIG } from './audit-config.ts';
+import { createAuditChecks } from './audit-checks.ts';
+import { createAuditMutations } from './audit-mutations.ts';
+import { AuditStartError, createAuditPersistence, type AuditCheckpoint, type AuditStore } from './audit-persistence.ts';
 
-export { AuditStartError } from './audit-persistence.js';
+export { AuditStartError } from './audit-persistence.ts';
 
 export function createAuditorService(store: AuditStore = postgresService) {
   const persistence = createAuditPersistence(store);

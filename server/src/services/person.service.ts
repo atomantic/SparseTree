@@ -1,5 +1,5 @@
 import type { PersonWithId, TreeNode, SearchResult } from '@fsf/shared';
-import { databaseService } from './database.service.js';
+import { databaseService } from './database.service.ts';
 
 export const personService = {
   async listPersons(dbId: string, page: number, limit: number): Promise<SearchResult> {

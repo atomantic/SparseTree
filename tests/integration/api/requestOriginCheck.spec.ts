@@ -4,8 +4,8 @@ import path from 'path';
 import request from 'supertest';
 import { Router } from 'express';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp } from '../../../server/src/app.js';
-import { browserService } from '../../../server/src/services/browser.service.js';
+import { createApp } from '../../../server/src/app.ts';
+import { browserService } from '../../../server/src/services/browser.service.ts';
 
 const clientDist = mkdtempSync(path.join(tmpdir(), 'sparsetree-ui-'));
 writeFileSync(path.join(clientDist, 'index.html'), '<html>built ui</html>');

@@ -1,17 +1,17 @@
 import type { Page } from 'playwright';
 import type { PersonAugmentation } from '@fsf/shared';
-import { browserService } from './browser.service.js';
-import { credentialsService } from './credentials.service.js';
-import { providerService } from './provider.service.js';
-import { getScraper } from './scrapers/index.js';
-import { isPlaceholderImage } from './scrapers/base.scraper.js';
-import { relationshipService } from './relationship.service.js';
-import { idMappingService } from './id-mapping.service.js';
-import { augmentationService } from './augmentation.service.js';
-import { logger, urlForLog } from '../lib/logger.js';
-import { ensureBrowserConnected } from '../utils/browserConnect.js';
-import { fetchHtml } from '../utils/fetchHtml.js';
-import { normalizePhotoUrl } from '../utils/normalizePhotoUrl.js';
+import { browserService } from './browser.service.ts';
+import { credentialsService } from './credentials.service.ts';
+import { providerService } from './provider.service.ts';
+import { getScraper } from './scrapers/index.ts';
+import { isPlaceholderImage } from './scrapers/base.scraper.ts';
+import { relationshipService } from './relationship.service.ts';
+import { idMappingService } from './id-mapping.service.ts';
+import { augmentationService } from './augmentation.service.ts';
+import { logger, urlForLog } from '../lib/logger.ts';
+import { ensureBrowserConnected } from '../utils/browserConnect.ts';
+import { fetchHtml } from '../utils/fetchHtml.ts';
+import { normalizePhotoUrl } from '../utils/normalizePhotoUrl.ts';
 
 export interface WikipediaData {
   title: string;

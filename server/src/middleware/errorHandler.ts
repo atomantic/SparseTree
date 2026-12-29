@@ -1,7 +1,7 @@
-import { Request, Response, NextFunction } from 'express';
-import { PostgresWriteUnavailableError } from '../services/database.service.js';
-import { logger } from '../lib/logger.js';
-import { InvalidPathError } from '../utils/paths.js';
+import type { Request, Response, NextFunction } from 'express';
+import { PostgresWriteUnavailableError } from '../services/database.service.ts';
+import { logger } from '../lib/logger.ts';
+import { InvalidPathError } from '../utils/paths.ts';
 
 export const errorHandler = (
   err: Error,

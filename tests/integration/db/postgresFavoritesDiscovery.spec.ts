@@ -2,22 +2,22 @@ import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createPostgresService, postgresService } from '../../../server/src/db/postgres.service.js';
-import { createPostgresDatabase } from '../../../server/src/services/postgres-database.js';
-import { databaseService } from '../../../server/src/services/database.service.js';
-import { augmentationService, createAugmentationService } from '../../../server/src/services/augmentation.service.js';
-import { favoritesService } from '../../../server/src/services/favorites.service.js';
-import { aiDiscoveryService } from '../../../server/src/services/ai-discovery.service.js';
+import { createPostgresService, postgresService } from '../../../server/src/db/postgres.service.ts';
+import { createPostgresDatabase } from '../../../server/src/services/postgres-database.ts';
+import { databaseService } from '../../../server/src/services/database.service.ts';
+import { augmentationService, createAugmentationService } from '../../../server/src/services/augmentation.service.ts';
+import { favoritesService } from '../../../server/src/services/favorites.service.ts';
+import { aiDiscoveryService } from '../../../server/src/services/ai-discovery.service.ts';
 
 const fixture = vi.hoisted(() => ({ directory: '', active: false }));
 
-vi.mock('../../../server/src/utils/paths.js', async () => {
+vi.mock('../../../server/src/utils/paths.ts', async () => {
   const fs = await import('node:fs');
   const path = await import('node:path');
   const os = await import('node:os');
   const { randomUUID } = await import('node:crypto');
   fixture.directory = path.join(os.tmpdir(), `sparsetree-favorites-discovery-${randomUUID()}`);
-  const actual = await vi.importActual<typeof import('../../../server/src/utils/paths.js')>('../../../server/src/utils/paths.js');
+  const actual = await vi.importActual<typeof import('../../../server/src/utils/paths.ts')>('../../../server/src/utils/paths.ts');
   return {
     ...actual,
     DATA_DIR: fixture.directory,
@@ -28,12 +28,12 @@ vi.mock('../../../server/src/utils/paths.js', async () => {
     localPhotoRoute: () => undefined,
   };
 });
-vi.mock('../../../server/src/services/scraper.service.js', () => ({ scraperService: { hasPhoto: () => false } }));
-vi.mock('../../../server/src/services/ai-providers.service.js', async importOriginal => ({
-  ...await importOriginal<typeof import('../../../server/src/services/ai-providers.service.js')>(),
+vi.mock('../../../server/src/services/scraper.service.ts', () => ({ scraperService: { hasPhoto: () => false } }));
+vi.mock('../../../server/src/services/ai-providers.service.ts', async importOriginal => ({
+  ...await importOriginal<typeof import('../../../server/src/services/ai-providers.service.ts')>(),
   aiProvidersService: { getActive: () => { throw new Error('Persistence tests must not invoke an AI provider'); } },
 }));
-vi.mock('../../../server/src/lib/logger.js', () => ({ logger: {
+vi.mock('../../../server/src/lib/logger.ts', () => ({ logger: {
   start: vi.fn(), done: vi.fn(), error: vi.fn(), warn: vi.fn(), data: vi.fn(),
   skip: vi.fn(), api: vi.fn(), ok: vi.fn(),
 } }));
