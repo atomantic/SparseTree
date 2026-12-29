@@ -77,6 +77,8 @@
 
 ## Data storage resilience
 
+- **[issue-412] Preserve trees when indexing stops or FamilySearch fails** — Indexing falls back to saved records after failed requests and finishes from disk after Stop or session expiration. The Indexer reports an expired session and prompts you to log in again.
+
 - **[issue-394] Keep mothers in the correct position when the father is unknown** — FamilySearch imports, ancestry trees, provider comparisons, and GEDCOM exports now preserve the mother's role. The database upgrade also corrects lone FamilySearch father links to female parents.
 
 - **[issue-353] Confirm before replacing a tree with a GEDCOM import** — Importing under a name that resolves to an existing tree now asks before replacing it. Change the name to import a separate tree, or confirm replacement when importing a newer export of the same file.

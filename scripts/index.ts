@@ -14,18 +14,18 @@
  */
 
 import fs from 'fs';
+import { setTimeout as delay } from 'node:timers/promises';
 import yargs from 'yargs';
 import { hideBin } from 'yargs/helpers';
 
 // Import from server lib (run via tsx so we can import .ts directly)
-import { fscget } from '../server/src/lib/familysearch/fetcher.js';
+import { fscget, type FetchError } from '../server/src/lib/familysearch/fetcher.js';
 import { json2person } from '../server/src/lib/familysearch/transformer.js';
 import { config } from '../server/src/lib/config.js';
-import { sleep } from '../server/src/utils/sleep.js';
 import { randInt } from '../server/src/utils/randInt.js';
 import { postgresWriter } from '../server/src/lib/postgres-writer.js';
 import { logPerson } from './utils/logPerson.js';
-import type { Person, Database } from '@fsf/shared';
+import type { Database, Person } from '@fsf/shared';
 
 // Ensure provider cache directory exists
 const PROVIDER_CACHE_DIR = './data/provider-cache/familysearch';
@@ -81,6 +81,62 @@ const activity = {
 };
 
 const db: Database = {};
+const remoteRequests = new AbortController();
+const sessionExpiredMessage = 'FamilySearch session expired. Log in again and restart indexing.';
+let sessionExpired = false;
+let incomplete = false;
+
+function useCacheOnly(): void {
+  incomplete = true;
+  remoteRequests.abort();
+}
+
+async function waitForNextRequest(milliseconds: number): Promise<void> {
+  await delay(milliseconds, undefined, { signal: remoteRequests.signal }).catch((error: Error) => {
+    if (error.name !== 'AbortError') throw error;
+  });
+}
+
+async function fetchPerson(id: string): Promise<unknown> {
+  for (let attempt = 0; attempt <= MAX_RETRIES && !remoteRequests.signal.aborted; attempt++) {
+    try {
+      return await fscget(`/platform/tree/persons/${id}`, remoteRequests.signal);
+    } catch (cause) {
+      if (remoteRequests.signal.aborted) return;
+      const error = cause as Partial<FetchError> & { isAuthError?: boolean };
+      if (error.isAuthError) {
+        sessionExpired = true;
+        useCacheOnly();
+        return;
+      }
+
+      if (error.isTransient && attempt < MAX_RETRIES) {
+        const retryDelay = RETRY_BASE_DELAY * Math.pow(2, attempt);
+        console.log(`⚠️ ${error.code || 'Network error'} for ${id}, retrying in ${retryDelay / 1000}s (attempt ${attempt + 1}/${MAX_RETRIES})...`);
+        await waitForNextRequest(retryDelay);
+        continue;
+      }
+
+      const message = error.isNetworkError
+        ? `Network error: ${error.code || error.message}`
+        : `API error: ${error.errors?.[0]?.message || error.statusCode || 'Unknown'}`;
+      incomplete = true;
+      console.error(`❌ Failed to fetch ${id} after ${attempt + 1} attempts: ${message}`);
+      return;
+    }
+  }
+}
+
+function readCachedPerson(file: string): Person | undefined {
+  try {
+    return json2person(JSON.parse(fs.readFileSync(file, 'utf8'))) ?? undefined;
+  } catch (cause) {
+    if (cause instanceof SyntaxError || (cause as NodeJS.ErrnoException).code === 'ENOENT') {
+      return;
+    }
+    throw cause;
+  }
+}
 
 const getPerson = async (id: string, generation: number): Promise<void> => {
   if (generation > maxGenerations) return;
@@ -94,115 +150,31 @@ const getPerson = async (id: string, generation: number): Promise<void> => {
   }
   if (db[id]) return; // already indexed
 
-  const file = `./data/provider-cache/familysearch/${id}.json`;
-  let apidata: unknown;
-  let contents = '';
+  const file = `${PROVIDER_CACHE_DIR}/${id}.json`;
   const cached = fs.existsSync(file);
-  let icon = cached ? icons.cached : icons.new;
-  let getAPIData = !cached;
+  const refresh = !remoteRequests.signal.aborted && cacheMode === 'none';
+  let person = cached && !refresh ? readCachedPerson(file) : undefined;
+  const missingParents = cacheMode === 'complete' && person?.parents.filter(Boolean).length !== 2;
+  let icon = icons.cached;
 
-  if (cacheMode === 'all' && !cached) getAPIData = true;
-  if (cacheMode === 'none') getAPIData = true;
-  if (cacheMode === 'complete' && cached) {
-    contents = fs.readFileSync(file).toString();
-    apidata = JSON.parse(contents);
-    const person = json2person(apidata);
-    if (person && person.parents.filter(Boolean).length !== 2) getAPIData = true;
+  if (!remoteRequests.signal.aborted && (refresh || !person || missingParents)) {
+    const response = await fetchPerson(id);
+    if (!remoteRequests.signal.aborted && response) {
+      const fetchedPerson = json2person(response);
+      if (fetchedPerson) {
+        fs.writeFileSync(file, JSON.stringify(response, null, 2));
+        person = fetchedPerson;
+        icon = cached ? icons.refreshed : icons.new;
+        await waitForNextRequest(randInt(minDelay, maxDelay));
+      } else {
+        incomplete = true;
+      }
+    }
   }
 
-  if (getAPIData) {
-    if (icon === icons.cached) {
-      icon = icons.refreshed;
-      activity.refreshed++;
-    } else {
-      activity.new++;
-    }
-
-    // Fetch with retry logic for transient errors
-    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-      const result = await fscget(`/platform/tree/persons/${id}`).catch(
-        (err: { _error?: unknown }) => ({ _error: err })
-      );
-
-      // Success - got data
-      if (!(result as { _error?: unknown })?._error) {
-        apidata = result;
-        break;
-      }
-
-      const error = (result as { _error: {
-        errors?: Array<{ message?: string }>;
-        isTransient?: boolean;
-        code?: string;
-        isNetworkError?: boolean;
-        message?: string;
-        statusCode?: number;
-      } })._error;
-
-      // Handle "person deleted" API error - not retryable
-      if (
-        error.errors &&
-        error.errors[0]?.message?.includes(`Unable to read Person`)
-      ) {
-        console.log(`purging ${id} from cache and reloading children...`);
-        if (cached) fs.unlinkSync(file);
-        delete db[id];
-        const dbIds = Object.keys(db);
-        for (let i = 0; i < dbIds.length; i++) {
-          const child = dbIds[i];
-          if (db[child].parents.includes(id)) {
-            console.log(`refreshing child ${child}...`);
-            await getPerson(child, generation - 1);
-          }
-        }
-        return;
-      }
-
-      // Check if error is transient and retryable
-      if (error.isTransient && attempt < MAX_RETRIES) {
-        const retryDelay = RETRY_BASE_DELAY * Math.pow(2, attempt);
-        console.log(
-          `⚠️ ${error.code || 'Network error'} for ${id}, retrying in ${
-            retryDelay / 1000
-          }s (attempt ${attempt + 1}/${MAX_RETRIES})...`
-        );
-        await sleep(retryDelay);
-        continue;
-      }
-
-      // Non-transient error or exhausted retries
-      const errorMsg = error.isNetworkError
-        ? `Network error: ${error.code || error.message}`
-        : `API error: ${error.errors?.[0]?.message || error.statusCode || 'Unknown'}`;
-
-      console.error(
-        `❌ Failed to fetch ${id} after ${attempt + 1} attempts: ${errorMsg}`
-      );
-      console.error(`   You may want to run: npx tsx scripts/purge.ts ${id}`);
-
-      return;
-    }
-
-    if (apidata) {
-      const jsondata = JSON.stringify(apidata, null, 2);
-      if (contents !== jsondata) {
-        fs.writeFileSync(file, jsondata);
-      }
-    } else {
-      console.log(`no apidata for ${id}`);
-      return;
-    }
-
-    const sleepInt = randInt(minDelay, maxDelay);
-    await sleep(sleepInt);
-  } else {
-    activity.cached++;
-  }
-
-  const json = apidata || JSON.parse(fs.readFileSync(file).toString());
-  const person = json2person(json);
-
+  if (!person && refresh && cached) person = readCachedPerson(file);
   if (!person) {
+    incomplete = true;
     console.log(`no person for ${id}`);
     return;
   }
@@ -226,6 +198,10 @@ const getPerson = async (id: string, generation: number): Promise<void> => {
     }
   }
 
+  if (icon === icons.refreshed) activity.refreshed++;
+  else if (icon === icons.new) activity.new++;
+  else activity.cached++;
+
   db[id] = person;
 
   logPerson({ person: { ...db[id], id }, icon, generation, logToTSV, selfID });
@@ -235,34 +211,36 @@ const getPerson = async (id: string, generation: number): Promise<void> => {
 };
 
 const saveDB = async (): Promise<void> => {
-  // Add children to db for each member
-  Object.keys(db).forEach((id) => {
-    const person = db[id];
-    if (!person.parents || !person.parents.length) return;
-    person.parents.forEach((parentId) => {
-      if (!parentId || !db[parentId]) return;
-      if (!db[parentId].children) db[parentId].children = [];
-      if (db[parentId].children.includes(id)) return;
-      db[parentId].children.push(id);
-    });
-  });
-
   const fileName = `./data/db-${selfID}${
     maxGenerations < Infinity ? `-${maxGenerations}` : ''
   }.json`;
-  fs.writeFileSync(fileName, JSON.stringify(db, null, 2));
+  let database = db;
+  if (incomplete && fs.existsSync(fileName)) {
+    // The provider cache can be missing records that a previous tree still contains.
+    const previous: Database = JSON.parse(fs.readFileSync(fileName, 'utf8'));
+    database = { ...previous, ...db };
+  }
+
+  // Regenerate child links from the combined graph.
+  for (const person of Object.values(database)) person.children = [];
+  for (const [id, person] of Object.entries(database)) {
+    for (const parentId of new Set(person.parents)) {
+      if (parentId && database[parentId]) database[parentId].children.push(id);
+    }
+  }
+  fs.writeFileSync(fileName, JSON.stringify(database, null, 2));
 
   // PostgreSQL is the sole derived query store; the JSON graph remains the source of truth.
   if (postgresWriter.isConfigured()) {
     await postgresWriter.rebuildDatabase({
       rootExternalId: selfID,
-      database: db,
+      database,
     });
   }
 
   console.log(
     `finished building ${fileName} with ${
-      Object.keys(db).length
+      Object.keys(database).length
     } people, cached: ${activity.cached}, refreshed: ${
       activity.refreshed
     }, new: ${activity.new}, max generation: ${activity.generations} with ${
@@ -271,14 +249,20 @@ const saveDB = async (): Promise<void> => {
   );
 };
 
-process.on('SIGINT', async () => {
-  await saveDB().finally(() => postgresWriter.close());
-  process.exit();
-});
+process.on('SIGINT', useCacheOnly);
 
 void (async () => {
   await getPerson(selfID, 0);
-  await saveDB();
+  if (Object.keys(db).length > 0) {
+    await saveDB();
+  } else if (!sessionExpired) {
+    throw new Error('No people could be loaded. The existing tree was kept.');
+  }
+
+  if (sessionExpired) throw new Error(sessionExpiredMessage);
 })().finally(async () => {
   await postgresWriter.close();
+}).catch((error: Error) => {
+  console.error(error.message);
+  process.exitCode = 1;
 });
