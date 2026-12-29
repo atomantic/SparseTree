@@ -40,6 +40,9 @@ export function SearchPage() {
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [retryFilters, setRetryFilters] = useState<SearchFilters | null>(null);
+  const [retryPage, setRetryPage] = useState(1);
   const [sortField, setSortField] = useState<SortField | null>(null);
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
 
@@ -90,14 +93,23 @@ export function SearchPage() {
     if (!dbId || loading) return;
 
     setLoading(true);
-    const result = await api.search(dbId, { ...filters, page: newPage, limit: 50 }).catch(() => null);
-
-    if (result) {
+    setSearchError(null);
+    setRetryFilters(null);
+    setResults([]);
+    setTotal(0);
+    setIgnoredFilters([]);
+    try {
+      const result = await api.search(dbId, { ...filters, page: newPage, limit: 50 });
       setSubmittedFilters(filters);
       setPage(newPage);
       setResults(result.results);
       setTotal(result.total);
       setIgnoredFilters(result.ignoredFilters ?? []);
+    } catch (error) {
+      setSubmittedFilters(null);
+      setRetryFilters(filters);
+      setRetryPage(newPage);
+      setSearchError(error instanceof Error ? error.message : String(error));
     }
 
     setLoading(false);
@@ -303,7 +315,22 @@ export function SearchPage() {
         )}
       </div>
 
-      {searched && (
+      {searched && searchError && retryFilters && (
+        <div>
+          <p className="text-app-text-muted mb-4" role="alert">
+            Search failed: {searchError}
+          </p>
+          <button
+            onClick={() => void fetchPage(retryFilters, retryPage)}
+            disabled={loading}
+            className="px-3 py-2 min-h-[40px] border border-app-border rounded text-app-text-secondary disabled:opacity-50 hover:bg-app-border"
+          >
+            Try again
+          </button>
+        </div>
+      )}
+
+      {searched && !loading && !searchError && (
         <div>
           <p className="text-app-text-muted mb-4">
             Found {total.toLocaleString()} results

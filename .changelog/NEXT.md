@@ -1,6 +1,7 @@
 # Unreleased Changes
 
 - **[issue-360] Replace small dependencies with Node built-ins** — CLI parsing, terminal colors, ULID generation, CORS handling, SQLite test storage, and route input checks now use Node APIs or local validation, removing the six direct packages and their type packages.
+- **[issue-391] Show failed searches clearly** — Search errors announce the failure, clear earlier results, and offer a retry with the same filters.
 
 - **[issue-390] Skip parent links when names conflict** — Bulk discovery leaves parents with two known, mismatching names unlinked and lists each child and both parent names in Integrity.
 - **[issue-370] Remove incorrect family links** — The person page lets you remove a parent, spouse, or child after confirmation. The people stay in the tree, and rebuilding from provider data respects the removal.
