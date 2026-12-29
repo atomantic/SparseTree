@@ -1,4 +1,4 @@
-import type { Request, Response, NextFunction } from 'express';
+import type { Request, Response, NextFunction } from '../lib/http.ts';
 import { PostgresWriteUnavailableError } from '../services/database.service.ts';
 import { logger } from '../lib/logger.ts';
 import { InvalidPathError } from '../utils/paths.ts';
@@ -7,8 +7,10 @@ export const errorHandler = (
   err: Error,
   _req: Request,
   res: Response,
-  _next: NextFunction
+  next: NextFunction
 ) => {
+  if (res.headersSent) return next(err);
+
   if (err instanceof InvalidPathError) {
     res.status(400).json({ success: false, error: err.message });
     return;

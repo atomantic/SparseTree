@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import type { RequestHandler } from 'express';
+import type { RequestHandler } from '../lib/http.ts';
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
 const DEFAULT_ORIGIN = 'http://localhost:6373';
@@ -111,7 +111,7 @@ export const createRequestOriginCheck = ({ token, origins }: {
     if (token) return next();
     const { host = '', origin } = req.headers;
     const fetchSite = req.headers['sec-fetch-site'];
-    // Express matches routes case-insensitively, so /API must be checked too.
+    // The router matches paths case-insensitively, so /API must be checked too.
     const allowedRequest = LOOPBACK_HOST_HEADER.test(host) && (
       !/^\/api(\/|$)/i.test(req.path) || (origin === undefined
         ? fetchSite !== 'cross-site'

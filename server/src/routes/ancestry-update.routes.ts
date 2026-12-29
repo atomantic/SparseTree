@@ -5,13 +5,13 @@
  * Provides SSE streaming for real-time progress updates.
  */
 
-import { Router, type Request, type Response } from 'express';
+import { createRouter, type Request, type Response } from '../lib/http.ts';
 import { ancestryUpdateService } from '../services/ancestry-update.service.ts';
 import { idMappingService } from '../services/id-mapping.service.ts';
 import { logger } from '../lib/logger.ts';
 import { initSSEData, createSSEOperation } from '../utils/sseHelpers.ts';
 
-const router = Router();
+const router = createRouter();
 
 /**
  * GET /status - Check if an update operation is running

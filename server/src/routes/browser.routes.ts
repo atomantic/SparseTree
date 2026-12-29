@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Router, type Request, type Response } from 'express';
+import { createRouter, type Request, type Response } from '../lib/http.ts';
 import fs from 'fs';
 import path from 'path';
 import { PHOTO_MIME_TYPES, type PhotoExtension } from '../utils/photo-formats.ts';
@@ -11,7 +11,7 @@ import { pickFields, sanitizePersonId, isAllowedNavigationUrl } from '../utils/v
 import { asyncHandler } from '../utils/asyncHandler.ts';
 import { initSSE, createSSEOperation } from '../utils/sseHelpers.ts';
 
-const router = Router();
+const router = createRouter();
 
 // SSE endpoint for real-time browser status updates
 router.get('/events', (req: Request, res: Response) => {

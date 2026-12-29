@@ -1,4 +1,4 @@
-import express from 'express';
+import { createServerApp, jsonBody } from '../../../server/src/lib/http.ts';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -143,7 +143,7 @@ describePostgres('PostgreSQL rules that protect user data', () => {
 
   it('keeps manually linked relatives searchable after rebuilding tree membership', async () => {
     const databaseService = createDatabaseService(store);
-    const app = express().use(express.json()).use('/persons', createPersonRoutes({
+    const app = createServerApp().use(jsonBody()).use('/persons', createPersonRoutes({
       databaseService,
       searchService: databaseService,
       idMappingService: createIdMappingService(store),
@@ -188,7 +188,7 @@ describePostgres('PostgreSQL rules that protect user data', () => {
   });
 
   it('stores death edits on the death event and protects ownership of aliases and occupations', async () => {
-    const app = express().use(express.json()).use('/persons', createPersonRoutes({
+    const app = createServerApp().use(jsonBody()).use('/persons', createPersonRoutes({
       localOverrideService: overrides,
       idMappingService: createIdMappingService(store),
       postgresService: store,

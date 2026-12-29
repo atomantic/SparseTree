@@ -1,4 +1,4 @@
-import type { Response } from 'express';
+import type { Response } from '../lib/http.ts';
 import crypto from 'crypto';
 
 interface SSEClient {

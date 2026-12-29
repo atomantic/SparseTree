@@ -1,4 +1,4 @@
-import { Router, type Request, type Response } from 'express';
+import { createRouter, type Request, type Response } from '../lib/http.ts';
 import {
   aiDiscoveryService as defaultAiDiscoveryService,
 } from '../services/ai-discovery.service.ts';
@@ -14,7 +14,7 @@ export interface AiDiscoveryRouterServices {
 
 export const createAiDiscoveryRouter = (services: AiDiscoveryRouterServices = {}) => {
   const { aiDiscoveryService = defaultAiDiscoveryService, favoritesService = defaultFavoritesService } = services;
-  const router = Router();
+  const router = createRouter();
 
   const validateCandidatesBatch = (candidates: unknown, res: Response): boolean => {
     if (!Array.isArray(candidates)) {

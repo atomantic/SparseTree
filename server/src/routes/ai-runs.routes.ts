@@ -1,4 +1,4 @@
-import { Router, type Response } from 'express';
+import { createRouter, type Response } from '../lib/http.ts';
 import { logger } from '../lib/logger.ts';
 import { MAX_AI_TIMEOUT_MS } from '../services/ai-provider-transport.ts';
 import { aiProvidersService } from '../services/ai-providers.service.ts';
@@ -29,7 +29,7 @@ const positiveInt = (value: unknown, fallback: number) => {
 };
 
 export function createAiRunsRouter(providers = aiProvidersService, runner: typeof aiRunner = aiRunner) {
-  const router = Router();
+  const router = createRouter();
   const debug = () => process.env.ENABLE_AI_DEBUG === '1';
   const visible = async (id: string) => {
     const metadata = await runner.get(id);

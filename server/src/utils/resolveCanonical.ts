@@ -1,4 +1,4 @@
-import type { Response } from 'express';
+import type { Response } from '../lib/http.ts';
 import { idMappingService } from '../services/id-mapping.service.ts';
 import { isCanonicalId } from './validation.ts';
 

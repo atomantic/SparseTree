@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import request from 'supertest';
-import { Router } from 'express';
+import { createRouter } from '../../../server/src/lib/http.ts';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../../server/src/app.ts';
 import { browserService } from '../../../server/src/services/browser.service.ts';
@@ -12,7 +12,7 @@ writeFileSync(path.join(clientDist, 'index.html'), '<html>built ui</html>');
 afterAll(() => rmSync(clientDist, { recursive: true, force: true }));
 
 const handler = vi.fn();
-const aiRouter = Router().all('/', (_req, res) => {
+const aiRouter = createRouter().use((_req, res) => {
   handler();
   res.json({ success: true });
 });

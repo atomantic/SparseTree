@@ -1,4 +1,4 @@
-import express from 'express';
+import { createServerApp, jsonBody } from '../../../server/src/lib/http.ts';
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { errorHandler } from '../../../server/src/middleware/errorHandler.ts';
@@ -16,8 +16,8 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('API error status handling', () => {
   it('returns parser errors as 400 and 413 with the error envelope and warning logs', async () => {
-    const server = express();
-    server.use(express.json({ limit: '100b' }));
+    const server = createServerApp();
+    server.use(jsonBody({ limit: 100 }));
     server.post('/', (_req, res) => res.json({ success: true }));
     server.use(errorHandler);
     const warning = vi.spyOn(logger, 'warn').mockImplementation(() => {});
@@ -36,7 +36,7 @@ describe('API error status handling', () => {
     await expect(json.getDatabaseInfo('missing')).rejects.toBeInstanceOf(DatabaseNotFoundError);
     await expect(json.getDatabase('missing')).rejects.toBeInstanceOf(DatabaseNotFoundError);
 
-    const server = express();
+    const server = createServerApp();
     server.get('/', async (_req, res) => res.json(await json.getDatabaseInfo('missing')));
     server.use(errorHandler);
     const response = await request(server).get('/').expect(404);
@@ -52,7 +52,7 @@ describe('API error status handling', () => {
     const personService = { listPersons: missing, getPerson: missing };
     vi.spyOn(exportService, 'exportJson').mockImplementation(missing);
     vi.spyOn(gedcomService, 'exportToGedcom').mockImplementation(missing);
-    const server = express();
+    const server = createServerApp();
     server.use('/api/databases', createDatabaseRoutes(databaseService as never));
     server.use('/api/persons', createPersonRoutes({ personService: personService as never }));
     server.use('/api/export', exportRoutes);
@@ -76,8 +76,8 @@ describe('API error status handling', () => {
       }),
     };
     const databaseService = createPostgresDatabase(store as never);
-    const server = express();
-    server.use(express.json());
+    const server = createServerApp();
+    server.use(jsonBody());
     server.use('/api/databases', createDatabaseRoutes(databaseService as never));
     server.use(errorHandler);
 
@@ -91,7 +91,7 @@ describe('API error status handling', () => {
 
   it('keeps unexpected failures at 500 and logs their stack trace', async () => {
     const failure = new Error('database unavailable');
-    const server = express();
+    const server = createServerApp();
     server.get('/', (_req, _res, next) => next(failure));
     server.use(errorHandler);
     const error = vi.spyOn(logger, 'error').mockImplementation(() => {});

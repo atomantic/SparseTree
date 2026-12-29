@@ -1,7 +1,7 @@
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import express from 'express';
+import { createServerApp, jsonBody } from '../../../server/src/lib/http.ts';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPostgresService } from '../../../server/src/db/postgres.service.ts';
@@ -51,8 +51,8 @@ describe('core database JSON fallback', () => {
     for (const key of ['listDatabases', 'getDatabaseInfo', 'getTreeStats', 'getOnThisDay', 'deleteDatabase'] as const) {
       vi.spyOn(databaseService, key).mockImplementation(service[key] as never);
     }
-    const instance = express();
-    instance.use(express.json());
+    const instance = createServerApp();
+    instance.use(jsonBody());
     instance.use('/api/databases', databaseRoutes);
     instance.use(errorHandler);
     return instance;

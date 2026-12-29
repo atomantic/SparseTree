@@ -1,4 +1,4 @@
-import { Router, type Response, type NextFunction } from 'express';
+import { createRouter, type Response, type NextFunction } from '../lib/http.ts';
 import type { VerificationDecision as DecisionValue, VerificationDecisionInput, VerificationSubject } from '@fsf/shared';
 import { postgresService } from '../db/postgres.service.ts';
 import { isQueryStoreUnavailable } from '../services/database.service.ts';
@@ -38,7 +38,7 @@ function parseDecision(value: unknown): VerificationDecisionInput | null {
 }
 
 export function createVerificationRouter(store: PostgresStore = postgresService) {
-  const router = Router();
+  const router = createRouter();
   const verification = createVerificationService(store);
 
   router.use('/:dbId', async (_req, _res, next) => {

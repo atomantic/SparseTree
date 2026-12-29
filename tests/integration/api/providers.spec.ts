@@ -1,4 +1,4 @@
-import express from 'express';
+import { createServerApp, jsonBody } from '../../../server/src/lib/http.ts';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -23,8 +23,8 @@ vi.mock('../../../server/src/services/credentials.service.ts', () => ({
 
 const { providerRouter } = await import('../../../server/src/routes/provider.routes.ts');
 
-const app = express();
-app.use(express.json());
+const app = createServerApp();
+app.use(jsonBody());
 app.use('/api/scrape-providers', providerRouter);
 
 const failure = (operation: 'check-session', message: string) => ({

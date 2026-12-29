@@ -1,7 +1,7 @@
-import { Router } from 'express';
+import { createRouter } from '../lib/http.ts';
 import { exportService } from '../services/export.service.ts';
 
-export const exportRoutes = Router();
+export const exportRoutes = createRouter();
 
 // GET /api/export/:dbId/tsv - Export as TSV
 exportRoutes.get('/:dbId/tsv', async (req, res) => {

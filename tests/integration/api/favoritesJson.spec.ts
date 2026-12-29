@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import express from 'express';
+import { createServerApp, jsonBody } from '../../../server/src/lib/http.ts';
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { errorHandler } from '../../../server/src/middleware/errorHandler.ts';
@@ -21,8 +21,8 @@ vi.mock('../../../server/src/utils/paths.ts', async (importOriginal) => {
 });
 
 describe('JSON favorites API', () => {
-  const app = express();
-  app.use(express.json());
+  const app = createServerApp();
+  app.use(jsonBody());
   app.use('/api/favorites', createFavoritesRouter());
   app.use('/api/augment', augmentationRouter);
   app.use(errorHandler);
