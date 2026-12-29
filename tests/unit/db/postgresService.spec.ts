@@ -142,6 +142,23 @@ describe('PostgreSQL query service', () => {
     expect(client.release).toHaveBeenCalledOnce();
   });
 
+  it('leaves a supplied transaction client with its owner', async () => {
+    const { client, pool } = createPoolMock();
+    const service = createPostgresService({ pool });
+    await service.transaction(async tx => { await tx.run('SELECT 1'); }, client);
+    expect(pool.connect).not.toHaveBeenCalled();
+    expect(client.release).not.toHaveBeenCalled();
+    expect(client.query.mock.calls).toEqual([['BEGIN'], ['SELECT 1', []], ['COMMIT']]);
+  });
+
+  it('reports a failed commit on a supplied client', async () => {
+    const { client, pool } = createPoolMock();
+    const error = new Error('connection lost at commit');
+    client.query.mockResolvedValueOnce(queryResult()).mockRejectedValueOnce(error);
+    await expect(createPostgresService({ pool }).transaction(async () => 'done', client)).rejects.toBe(error);
+    expect(client.release).not.toHaveBeenCalled();
+  });
+
   it('rolls back failed transactions and releases the client', async () => {
     const { client, pool } = createPoolMock();
     const service = createPostgresService({ pool });

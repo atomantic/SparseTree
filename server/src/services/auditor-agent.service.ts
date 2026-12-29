@@ -43,8 +43,7 @@ export function createAuditorService(store: AuditStore = postgresService) {
     let total = 0;
     try {
       releaseWorker = await persistence.acquireWorker();
-      await releaseWorker.check();
-      run = await persistence.claimRun(dbId, inputConfig, owner, resumeRunId);
+      run = await persistence.claimRun(dbId, inputConfig, owner, resumeRunId, releaseWorker.client);
       activeRunId = run.runId;
       const count = await store.queryOne<{ count: number }>(
         'SELECT COUNT(*)::integer AS count FROM database_membership WHERE db_id = @dbId', { dbId: run.dbId },
@@ -53,20 +52,17 @@ export function createAuditorService(store: AuditStore = postgresService) {
       yield progress(run, total, 'started', `Audit started. ${total} persons to check.`);
 
       while (true) {
-        await releaseWorker.check();
-        ({ run } = await persistence.checkpoint(run.runId, owner));
+        ({ run } = await persistence.checkpoint(run.runId, owner, undefined, releaseWorker.client));
         if (run.status !== 'running') { yield stopped(run, total); return; }
         let cursor: AuditCheckpoint = run.cursor ?? { currentGeneration: 0, pendingPersonIds: [], checkedPersonIds: [] };
         if (!cursor.pendingPersonIds.length && cursor.nextGenerationPersonIds?.length) {
           cursor = { ...cursor, currentGeneration: cursor.currentGeneration + 1,
             pendingPersonIds: cursor.nextGenerationPersonIds, nextGenerationPersonIds: [] };
-          await releaseWorker.check();
-          ({ run } = await persistence.checkpoint(run.runId, owner, { cursor, issues: [], personsChecked: 0 }));
+          ({ run } = await persistence.checkpoint(run.runId, owner, { cursor, issues: [], personsChecked: 0 }, releaseWorker.client));
           if (run.status !== 'running') { yield stopped(run, total); return; }
         }
         if (!cursor.pendingPersonIds.length || (run.config.depthLimit !== null && cursor.currentGeneration > run.config.depthLimit)) {
-          await releaseWorker.check();
-          ({ run } = await persistence.checkpoint(run.runId, owner, { cursor, issues: [], personsChecked: 0, complete: true }));
+          ({ run } = await persistence.checkpoint(run.runId, owner, { cursor, issues: [], personsChecked: 0, complete: true }, releaseWorker.client));
           if (run.status !== 'completed') { yield stopped(run, total); return; }
           yield progress(run, total, 'completed', `Audit complete. ${run.personsChecked} persons checked, ${run.issuesFound} new issues.`);
           return;
@@ -93,8 +89,7 @@ export function createAuditorService(store: AuditStore = postgresService) {
         cursor = { ...cursor, pendingPersonIds: remaining, checkedPersonIds: [...checked],
           nextGenerationPersonIds: [...next] };
         // Issues, counters, and the next-generation frontier commit together.
-        await releaseWorker.check();
-        ({ run } = await persistence.checkpoint(run.runId, owner, { cursor, issues, personsChecked: alreadyChecked ? 0 : 1 }));
+        ({ run } = await persistence.checkpoint(run.runId, owner, { cursor, issues, personsChecked: alreadyChecked ? 0 : 1 }, releaseWorker.client));
         if (run.status !== 'running') { yield stopped(run, total); return; }
         if (!alreadyChecked && run.personsChecked % run.config.batchSize === 0) {
           yield progress(run, total, 'progress',
@@ -126,8 +121,7 @@ export function createAuditorService(store: AuditStore = postgresService) {
     let releaseWorker: Awaited<ReturnType<typeof persistence.acquireWorker>> | undefined;
     try {
       releaseWorker = await persistence.acquireWorker();
-      await releaseWorker.check();
-      run = await persistence.claimRun(dbId, { checksEnabled }, owner);
+      run = await persistence.claimRun(dbId, { checksEnabled }, owner, undefined, releaseWorker.client);
       activeRunId = run.runId;
       const checked = new Set<string>();
       const allIssues: AuditIssue[] = [];
@@ -136,11 +130,10 @@ export function createAuditorService(store: AuditStore = postgresService) {
         checked.add(personId);
         allIssues.push(...result.issues);
       }
-      await releaseWorker.check();
       const saved = await persistence.checkpoint(run.runId, owner, {
         cursor: { currentGeneration: 0, pendingPersonIds: [], checkedPersonIds: [...checked] },
         issues: allIssues, personsChecked: checked.size, complete: true,
-      });
+      }, releaseWorker.client);
       run = saved.run;
       return { runId: run.runId, issues: saved.issues, personsChecked: run.personsChecked };
     } catch (error) {

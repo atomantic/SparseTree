@@ -20,7 +20,7 @@ interface QueryExecutor {
   ): Promise<QueryResult<T>>;
 }
 
-interface PoolClientLike extends QueryExecutor {
+export interface PoolClientLike extends QueryExecutor {
   release(error?: Error | boolean): void;
 }
 
@@ -278,8 +278,8 @@ export function createPostgresService(options: PostgresServiceOptions = {}) {
     queryAll<Row extends QueryResultRow>(sql: string, params?: QueryParams): Promise<Row[]>;
     queryOne<Row extends QueryResultRow>(sql: string, params?: QueryParams): Promise<Row | undefined>;
     run<Row extends QueryResultRow = QueryResultRow>(sql: string, params?: QueryParams): Promise<QueryResult<Row>>;
-  }) => Promise<T>): Promise<T> => {
-    const client = await getPool().connect();
+  }) => Promise<T>, existingClient?: PoolClientLike): Promise<T> => {
+    const client = existingClient ?? await getPool().connect();
     let started = false;
     try {
       await client.query('BEGIN');
@@ -298,7 +298,7 @@ export function createPostgresService(options: PostgresServiceOptions = {}) {
       if (started) await client.query('ROLLBACK').catch(() => {});
       throw error;
     } finally {
-      client.release();
+      if (!existingClient) client.release();
     }
   };
 
