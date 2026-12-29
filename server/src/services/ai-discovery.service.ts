@@ -188,23 +188,6 @@ async function writeDismissal(
 
 export const aiDiscoveryService = {
   /**
-   * Apply discovery candidates as favorites
-   */
-  async applyCandidate(
-    dbId: string,
-    candidate: DiscoveryCandidate
-  ): Promise<{ success: boolean }> {
-    await favoritesService.setDbFavorite(
-      dbId,
-      candidate.personId,
-      candidate.whyInteresting,
-      candidate.suggestedTags
-    );
-
-    return { success: true };
-  },
-
-  /**
    * Quick discovery - analyze a sample of persons immediately and return results
    * This is a synchronous version for smaller datasets
    */

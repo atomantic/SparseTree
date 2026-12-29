@@ -183,10 +183,6 @@ const createPersonAdapter = (db: SqliteTestDatabase) => ({
     return personRows(db, dbId).find(person => person.id === personId) ?? null;
   },
   async getPersonTree() { return null; },
-  async inferParentRole(personId: string) {
-    const person = db.prepare('SELECT gender FROM person WHERE person_id = ?').get(personId) as { gender: string } | undefined;
-    return person?.gender === 'male' ? 'father' : person?.gender === 'female' ? 'mother' : 'parent';
-  },
 });
 
 const createSearchAdapter = (db: SqliteTestDatabase) => ({
