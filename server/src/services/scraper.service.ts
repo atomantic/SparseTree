@@ -190,15 +190,12 @@ export const scraperService = {
 
       // Use FamilySearch ID for the URL, but track with canonical ID
       const url = `https://www.familysearch.org/tree/person/details/${familySearchId}`;
-      // A cancellable request must never close a shared/user browser tab.
+      // Keep the requested person isolated from other browser operations.
       signal?.throwIfAborted();
-      const page = signal ? await browserService.createPage() : await browserService.navigateTo(url);
-      if (signal) {
-        ownedPage = page;
-        signal.addEventListener('abort', abortPage, { once: true });
-        signal.throwIfAborted();
-        await page.goto(url, { waitUntil: 'domcontentloaded' });
-      }
+      const page = ownedPage = await browserService.createPage();
+      signal?.addEventListener('abort', abortPage, { once: true });
+      signal?.throwIfAborted();
+      await page.goto(url, { waitUntil: 'domcontentloaded' });
 
       // Wait for page to load - use domcontentloaded with shorter timeout
       // FamilySearch pages never fully "idle" due to continuous API calls
@@ -225,13 +222,9 @@ export const scraperService = {
         signal?.throwIfAborted();
         const postLoginUrl = await handleLoginIfNeeded(page, url, signal);
         if (postLoginUrl === null || isFamilySearchAuthUrl(page.url())) {
-          sendProgress({
-            phase: 'error',
-            message: 'Not logged in to FamilySearch. Please log in via the browser.',
-            personId: canonicalId,
-            error: 'Not authenticated'
-          });
-          throw new Error('Not authenticated - please log in to FamilySearch in the browser');
+          const message = 'Not logged in to FamilySearch. Log in on the Providers page.';
+          sendProgress({ phase: 'error', message, personId: canonicalId, error: 'Not authenticated' });
+          throw new Error(message);
         }
 
         // Wait for the target page to load after login redirect

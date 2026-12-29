@@ -166,6 +166,8 @@
 
 ## Fixed
 
+- **[issue-433] Isolate FamilySearch downloads and uploads** — Each operation uses and closes its own browser tab, so concurrent operations keep the right person open and leave your existing tabs alone.
+
 - **[issue-386] Remove unusable background AI discovery** — Removed the unconsumed background discovery routes and service path; AI Discovery continues through the quick flow, which returns candidates for review and dismissal.
 
 - **[issue-383] Hide unsupported 23andMe coverage** — Coverage checks now use FamilySearch, Ancestry, and WikiTree; the 23andMe provider card only appears when saved credentials can be removed.
