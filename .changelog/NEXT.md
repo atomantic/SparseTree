@@ -1,5 +1,7 @@
 # Unreleased Changes
 
+- **[issue-387] Show and retry places the map could not find** — Migration maps list failed place names and let users reset them for another geocoding attempt.
+
 - **[issue-378] Remove inaccurate UI promises** — Path Audit now asks for a person ID, and Ancestry Update no longer suggests it will create records.
 
 - **[issue-348] Provider photo replacements show the new image** — Choosing or refreshing a provider photo removes the stale primary or provider cache file with the other extension only after the replacement succeeds.
