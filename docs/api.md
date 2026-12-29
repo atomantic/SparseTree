@@ -166,7 +166,8 @@ Open **Verification Queue** in a database's sidebar section, or go to
 `/verify/:dbId`. Review the root (generation 0) and its ancestors in breadth-first
 order. Each person is followed by their parent links. Confirm, Reject, or Needs
 research saves an optional note and advances the queue. Reject records the
-decision. To remove a link, edit the relationship on the person page. With a decision button focused, keys
+decision. To remove a parent link, open the child's person page from the queue,
+choose **Remove** by the parent, and confirm. With a decision button focused, keys
 `1`–`4` select Confirm, Reject, Needs research, or Skip. The queue resumes with
 the first undecided subject when reopened, including any subjects skipped during
 the previous visit. The **Decided** section shows saved notes and dates,
@@ -216,7 +217,7 @@ canonical person also clears decisions about that person and their links.
 | POST | `/api/persons/:dbId/:personId/use-parent` | Use a provider parent for the person |
 | PUT | `/api/persons/:dbId/:personId/use-field` | Use a provider value for a person field |
 | POST | `/api/persons/:dbId/:personId/link-relationship` | Link a relative to the person |
-| DELETE | `/api/persons/:dbId/:personId/unlink-relationship` | Remove a relative link from the person |
+| DELETE | `/api/persons/:dbId/:personId/unlink-relationship` | Remove a relative link without deleting either person. Rebuilds respect the removal until the relative is linked again. |
 
 ## Additional Browser Endpoints
 

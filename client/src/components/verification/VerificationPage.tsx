@@ -211,7 +211,14 @@ function VerificationQueue({ dbId }: { dbId: string }) {
             {item.parent ? 'Review parent link' : 'Review person'}
             <span className="ml-2 text-sm font-normal text-app-text-muted">Generation {item.generation}</span>
           </h2>
-          {item.parent && <p>{item.parent.name} is a parent of {item.person.name}.</p>}
+          {item.parent && (
+            <div>
+              <p>{item.parent.name} is a parent of {item.person.name}.</p>
+              <Link className="inline-flex min-h-[44px] items-center underline" to={personPath(dbId, item.person.id)}>
+                Remove this link on the person page
+              </Link>
+            </div>
+          )}
           <div className="grid gap-3 sm:grid-cols-2">
             <PersonVitals dbId={dbId} person={item.person} />
             {item.parent && <PersonVitals dbId={dbId} person={item.parent} />}
