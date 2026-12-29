@@ -1,5 +1,6 @@
 /** FamilySearch reads with a fixed production origin and per-client credentials. */
-import { config } from '../config.js';
+import { setTimeout as delay } from 'node:timers/promises';
+import { config } from '../config.ts';
 
 const API_ORIGIN = 'https://api.familysearch.org';
 
@@ -32,12 +33,14 @@ export function createFamilySearchClient({
   maxThrottledRetries = 10,
   timeout = config.timeout,
   fetch = globalThis.fetch,
-  sleep = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds)),
+  sleep,
 }: ClientOptions) {
   return {
-    async get<T = unknown>(path: string): Promise<FamilySearchResponse<T>> {
+    async get<T = unknown>(path: string, signal?: AbortSignal): Promise<FamilySearchResponse<T>> {
       const url = apiUrl(path);
       for (let retries = 0; ; retries++) {
+        signal?.throwIfAborted();
+        const timeoutSignal = AbortSignal.timeout(timeout);
         const response = await fetch(url, {
           headers: {
             Accept: 'application/x-fs-v1+json',
@@ -46,13 +49,13 @@ export function createFamilySearchClient({
           },
           // Never forward a bearer token to an upstream-supplied redirect target.
           redirect: 'manual',
-          signal: AbortSignal.timeout(timeout),
+          signal: signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal,
         });
         if (response.status === 429 && retries < maxThrottledRetries) {
           await response.body?.cancel();
           const retry = Number(response.headers.get('retry') || response.headers.get('retry-after'));
           const milliseconds = Number.isFinite(retry) && retry > 0 ? Math.min(retry * 1000, 60_000) : 1000;
-          await sleep(milliseconds);
+          await (sleep ? sleep(milliseconds) : delay(milliseconds, undefined, { signal }));
           continue;
         }
         if (response.status >= 300 && response.status < 400) {

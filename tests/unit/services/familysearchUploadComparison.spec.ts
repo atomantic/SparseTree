@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   person: {} as Record<string, unknown>,
-  eventOverrides: [] as Array<{ fieldName: string; overrideValue: string | null }>,
 }));
 
 vi.mock('../../../server/src/services/browser.service', () => ({ browserService: {} }));
@@ -11,7 +10,6 @@ vi.mock('../../../server/src/services/person.service', () => ({
 }));
 vi.mock('../../../server/src/services/local-override.service', () => ({
   localOverrideService: {
-    getAllOverridesForPerson: async () => ({ personOverrides: [], eventOverrides: mocks.eventOverrides }),
     getClaimsForPerson: async () => [],
   },
 }));
@@ -43,7 +41,6 @@ const compare = async () => {
 describe('compareForUpload', () => {
   beforeEach(() => {
     mocks.person = { name: 'Test Person' };
-    mocks.eventOverrides = [];
   });
 
   it('shows dates and places that only FamilySearch has, but does not offer them for upload', async () => {
@@ -58,10 +55,9 @@ describe('compareForUpload', () => {
   it('offers an edited date for upload', async () => {
     mocks.person = {
       name: 'Test Person',
-      birth: { date: '1 January 1900', place: 'Testville' },
+      birth: { date: '3 March 1901', place: 'Testville' },
       death: { date: '2 February 1980', place: 'Sampletown' },
     };
-    mocks.eventOverrides = [{ fieldName: 'birth_date', overrideValue: '3 March 1901' }];
 
     expect(await compare()).toEqual([
       { field: 'birthDate', localValue: '3 March 1901', canUpload: true },

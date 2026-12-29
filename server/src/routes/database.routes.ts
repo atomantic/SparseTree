@@ -1,8 +1,8 @@
-import { Router } from 'express';
-import { databaseService as defaultDatabaseService } from '../services/database.service.js';
+import { createRouter } from '../lib/http.ts';
+import { databaseService as defaultDatabaseService } from '../services/database.service.ts';
 
 export const createDatabaseRoutes = (databaseService = defaultDatabaseService) => {
-  const databaseRoutes = Router();
+  const databaseRoutes = createRouter();
 
   // GET /api/databases - List all databases (roots)
   databaseRoutes.get('/', async (_req, res) => {
@@ -12,7 +12,7 @@ export const createDatabaseRoutes = (databaseService = defaultDatabaseService) =
 
   // POST /api/databases - Create a new root from a person
   databaseRoutes.post('/', async (req, res) => {
-    const { personId, maxGenerations } = req.body;
+    const { personId, maxGenerations } = req.body ?? {};
 
     if (!personId) {
       return res.status(400).json({

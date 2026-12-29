@@ -63,14 +63,6 @@ export function sanitizePersonId(id: string): string {
 }
 
 /**
- * Escape FTS5 special operators so user input can be safely used in MATCH queries.
- * Removes quotes and special operator characters, then trims whitespace.
- */
-export function sanitizeFtsQuery(query: string): string {
-  return query.replace(/['"]/g, '').replace(/[{}()*^~]/g, '').trim();
-}
-
-/**
  * Whitelist-pick fields from an object. Returns a new object with only the specified keys.
  */
 export function pickFields<T extends Record<string, unknown>>(

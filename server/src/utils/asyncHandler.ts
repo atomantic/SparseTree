@@ -1,9 +1,8 @@
-import type { Request, Response, NextFunction, RequestHandler } from 'express';
-import type { ParamsDictionary } from 'express-serve-static-core';
+import type { Request, Response, NextFunction, RequestHandler, ParamsDictionary } from '../lib/http.ts';
 
 /**
- * Wraps an async Express route handler so that rejected promises
- * are forwarded to the Express error handler via next(err).
+ * Wraps an async route handler so that rejected promises
+ * are forwarded to the error middleware via next(err).
  * Generic over route params so handlers can declare `Request<{ id: string }>`.
  */
 export function asyncHandler<P = ParamsDictionary>(

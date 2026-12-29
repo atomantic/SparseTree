@@ -1,5 +1,5 @@
 import type { Database, SearchParams, SearchResult, PersonWithId } from '@fsf/shared';
-import { parseYear } from '../utils/parseYear.js';
+import { parseYear } from '../utils/parseYear.ts';
 
 const getBirthYear = (person: PersonWithId): number | null => {
   // First try the new birth.date field
@@ -33,7 +33,10 @@ async function searchInMemory(
 ): Promise<SearchResult> {
   const db = await getDatabase(dbId);
   const { q, location, occupation, birthAfter, birthBefore, hasBio, page = 1, limit = 50 } = params;
-  // Note: generationMin/generationMax and hasPhoto not supported in JSON-only mode - requires PostgreSQL
+  const ignoredFilters = [
+    params.hasPhoto ? 'hasPhoto' : undefined,
+    params.generationMin !== undefined || params.generationMax !== undefined ? 'generationsAway' : undefined,
+  ].filter((filter): filter is string => filter !== undefined);
 
   let results: PersonWithId[] = Object.entries(db).map(([id, person]) => ({
     id,
@@ -110,7 +113,7 @@ async function searchInMemory(
   const start = (page - 1) * limit;
   const paginatedResults = results.slice(start, start + limit);
 
-  return { results: paginatedResults, total, page, limit, totalPages };
+  return { results: paginatedResults, total, page, limit, totalPages, ...(ignoredFilters.length ? { ignoredFilters } : {}) };
 }
 
 export function createJsonSearch(getDatabase: (id: string) => Promise<Database>) {

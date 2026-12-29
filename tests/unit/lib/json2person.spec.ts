@@ -28,7 +28,7 @@ const createResponse = (overrides: Partial<{
   deathDate: string;
   deathPlace: string;
   living: boolean;
-  parents: string[];
+  parents: (string | null)[];
   occupation: string;
   bio: string;
 }> = {}) => {
@@ -114,13 +114,13 @@ const createResponse = (overrides: Partial<{
 };
 
 describe('json2person', () => {
-  describe('complete FamilySearch response', () => {
-    it('extracts all fields from complete response', () => {
+  describe('anonymized FamilySearch response', () => {
+    it('extracts all fields from synthetic FamilySearch response', () => {
       const apiResponse = loadFixture('persons/familysearch/complete.json');
       const result = json2person(apiResponse);
 
       expect(result).toBeDefined();
-      expect(result!.name).toBe('Lena Temperance Dehaven');
+      expect(result!.name).toBe('Mira Rowan');
       expect(result!.gender).toBe('female');
       expect(result!.living).toBe(false);
     });
@@ -130,8 +130,8 @@ describe('json2person', () => {
       const result = json2person(apiResponse);
 
       expect(result!.birth).toBeDefined();
-      expect(result!.birth!.date).toBe('8 November 1878');
-      expect(result!.birth!.place).toBe('Howard, Missouri, United States');
+      expect(result!.birth!.date).toBe('12 March 1820');
+      expect(result!.birth!.place).toBe('Willowmere, Northland');
     });
 
     it('extracts death event with date and place', () => {
@@ -139,8 +139,8 @@ describe('json2person', () => {
       const result = json2person(apiResponse);
 
       expect(result!.death).toBeDefined();
-      expect(result!.death!.date).toBe('3 May 1979');
-      expect(result!.death!.place).toBe('Los Angeles, Los Angeles, California, United States');
+      expect(result!.death!.date).toBe('8 April 1890');
+      expect(result!.death!.place).toBe('Willowmere, Northland');
     });
 
     it('extracts burial event', () => {
@@ -148,7 +148,7 @@ describe('json2person', () => {
       const result = json2person(apiResponse);
 
       expect(result!.burial).toBeDefined();
-      expect(result!.burial!.date).toBe('7 May 1979');
+      expect(result!.burial!.date).toBe('10 April 1890');
     });
 
     it('extracts parent IDs', () => {
@@ -156,22 +156,22 @@ describe('json2person', () => {
       const result = json2person(apiResponse);
 
       expect(result!.parents).toHaveLength(2);
-      expect(result!.parents).toContain('278Y-FXL');
-      expect(result!.parents).toContain('LZNP-3VP');
+      expect(result!.parents).toContain('TEST-ID-044');
+      expect(result!.parents).toContain('TEST-ID-045');
     });
 
     it('computes lifespan correctly', () => {
       const apiResponse = loadFixture('persons/familysearch/complete.json');
       const result = json2person(apiResponse);
 
-      expect(result!.lifespan).toBe('1878-1979');
+      expect(result!.lifespan).toBe('1820–1890');
     });
 
     it('sets location from birth place', () => {
       const apiResponse = loadFixture('persons/familysearch/complete.json');
       const result = json2person(apiResponse);
 
-      expect(result!.location).toBe('Howard, Missouri, United States');
+      expect(result!.location).toBe('Willowmere, Northland');
     });
   });
 
@@ -189,10 +189,13 @@ describe('json2person', () => {
       expect(result!.name).toBe('Minimal Person');
     });
 
-    it('handles missing parents', () => {
-      const apiResponse = createResponse({ parents: ['PARENT-1'] });
-      const result = json2person(apiResponse);
-      expect(result!.parents).toHaveLength(1);
+    it.each([
+      [[], []],
+      [['PARENT-1'], ['PARENT-1']],
+      [[null, 'PARENT-2'], [null, 'PARENT-2']],
+      [['PARENT-1', 'PARENT-2'], ['PARENT-1', 'PARENT-2']],
+    ])('preserves the parent slots for %j', (parents, expected) => {
+      expect(json2person(createResponse({ parents }))?.parents).toEqual(expected);
     });
 
     it('initializes empty children array', () => {

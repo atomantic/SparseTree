@@ -17,22 +17,23 @@ import {
   type ProviderCache,
   type ScrapedPersonData,
 } from '@fsf/shared';
-import { databaseService } from './database.service.js';
-import { augmentationService } from './augmentation.service.js';
-import { idMappingService } from './id-mapping.service.js';
-import { familySearchRefreshService } from './familysearch-refresh.service.js';
-import { browserService } from './browser.service.js';
-import { getScraper } from './scrapers/index.js';
-import { json2person } from '../lib/familysearch/index.js';
-import { logger } from '../lib/logger.js';
-import { namesMatch } from '../utils/normalizeName.js';
-import { localOverrideService } from './local-override.service.js';
-import { applyLocalOverrides } from '../utils/applyOverrides.js';
-import { PHOTOS_DIR, PROVIDER_CACHE_DIR, ensureDir, hasLocalPhoto as hasLocalPhotoForSource, requireFileId, resolveInside } from '../utils/paths.js';
-import { downloadImage } from '../utils/downloadImage.js';
-import { getPhotoSuffix, getCachedProviderData, resolveProviderCacheFile } from '../utils/providerCache.js';
-import { normalizePhotoUrl } from '../utils/normalizePhotoUrl.js';
-import { normalizePlace, placeContains } from '../utils/normalizePlace.js';
+import { databaseService } from './database.service.ts';
+import { augmentationService } from './augmentation.service.ts';
+import { idMappingService } from './id-mapping.service.ts';
+import { familySearchRefreshService } from './familysearch-refresh.service.ts';
+import { browserService } from './browser.service.ts';
+import { getScraper, getProviderInfo } from './scrapers/index.ts';
+import { json2person } from '../lib/familysearch/index.ts';
+import { logger } from '../lib/logger.ts';
+import { namesMatch } from '../utils/normalizeName.ts';
+import { localOverrideService } from './local-override.service.ts';
+import { applyLocalOverrides } from '../utils/applyOverrides.ts';
+import { PHOTOS_DIR, PROVIDER_CACHE_DIR, ensureDir, hasLocalPhoto as hasLocalPhotoForSource, removeOtherPhotoExtension, requireFileId, resolveInside } from '../utils/paths.ts';
+import { downloadImage } from '../utils/downloadImage.ts';
+import { getPhotoSuffix, getCachedProviderData, resolveProviderCacheFile, saveProviderCache } from '../utils/providerCache.ts';
+import { normalizePhotoUrl } from '../utils/normalizePhotoUrl.ts';
+import { normalizePlace, placeContains } from '../utils/normalizePlace.ts';
+import { providerPersonUrl } from '../utils/providerPersonUrl.ts';
 
 /**
  * Check if photo exists locally for a person from a provider
@@ -48,7 +49,8 @@ async function downloadProviderPhoto(
   personId: string,
   provider: BuiltInProvider,
   photoUrl: string,
-  forceRefresh = false
+  forceRefresh = false,
+  signal?: AbortSignal
 ): Promise<string | null> {
   // Check if we already have this photo (skip if forcing refresh)
   if (!forceRefresh && hasLocalPhoto(personId, provider)) {
@@ -62,11 +64,16 @@ async function downloadProviderPhoto(
   const ext = normalizedUrl.toLowerCase().includes('.png') ? 'png' : 'jpg';
   const photoPath = resolveInside(PHOTOS_DIR, `${requireFileId(personId)}${suffix}.${ext}`);
 
-  await downloadImage(normalizedUrl, photoPath).catch(err => {
+  let downloaded = false;
+  await downloadImage(normalizedUrl, photoPath, signal).then(() => {
+    downloaded = true;
+  }).catch(err => {
+    signal?.throwIfAborted();
     logger.error('compare', `Failed to download ${provider} photo: ${err.message}`);
   });
 
   if (fs.existsSync(photoPath)) {
+    if (downloaded) removeOtherPhotoExtension(personId, provider, ext);
     return photoPath;
   }
 
@@ -100,15 +107,6 @@ const COMPARISON_FIELDS: ComparisonField[] = [
 ];
 
 /**
- * Save provider data to cache
- */
-function saveProviderCache(cache: ProviderCache): void {
-  const cachePath = resolveProviderCacheFile(cache.provider, cache.externalId);
-  ensureDir(path.dirname(cachePath));
-  fs.writeFileSync(cachePath, JSON.stringify(cache, null, 2));
-}
-
-/**
  * Resolve a parent's display name from a FamilySearch external ID.
  * Tries three sources in order: local DB → FS cache → FS API.
  */
@@ -126,7 +124,6 @@ async function resolveParentName(dbId: string, fsExternalId: string): Promise<st
 
   // 3. Fetch from FamilySearch API (also caches the result)
   const name = await familySearchRefreshService.fetchPersonDisplayName(fsExternalId).catch(() => null);
-  if (name) logger.data('comparison', `Resolved parent name from FS API: ${fsExternalId} → ${name}`);
   return name;
 }
 
@@ -340,7 +337,7 @@ const MONTH_TO_NUM: Record<string, number> = {
  * Parse supported date formats to YYYY, YYYY-MM or YYYY-MM-DD,
  * preserving the precision of the original value.
  */
-function parseComparisonDate(value: string): string | null {
+export function parseComparisonDate(value: string): string | null {
   const iso = /^(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?$/.exec(value);
   const dayFirst = /^(\d{1,2}) ([a-z]+) (\d{4})$/.exec(value);
   const monthFirst = /^([a-z]+)(?: (\d{1,2}),?)? (\d{4})$/.exec(value);
@@ -376,7 +373,7 @@ function nameContains(fullName: string, shortName: string): boolean {
   return next === short.length - 1;
 }
 
-function normalizeComparisonValue(value: string | null, kind?: ComparisonKind): string {
+export function normalizeComparisonValue(value: string | null, kind?: ComparisonKind): string {
   if (kind === 'place') return normalizePlace(value);
   return value?.trim().replace(/\s+/g, ' ').toLowerCase() ?? '';
 }
@@ -431,46 +428,6 @@ function getListComparisonStatus(
 }
 
 /**
- * Build a provider-specific URL for a parent external ID
- */
-function buildProviderParentUrl(provider: BuiltInProvider, externalId: string): string | undefined {
-  switch (provider) {
-    case 'familysearch':
-      return `https://www.familysearch.org/tree/person/details/${externalId}`;
-    case 'wikitree':
-      return `https://www.wikitree.com/wiki/${externalId}`;
-    case 'ancestry':
-      // Ancestry URLs require a tree ID - return undefined here,
-      // resolveParentProviderUrl will use the full augmentation URL instead
-      return undefined;
-    default:
-      return undefined;
-  }
-}
-
-/**
- * Build a provider URL for a person, using treeId when required.
- */
-function buildProviderPersonUrl(
-  provider: BuiltInProvider,
-  externalId: string,
-  treeId?: string
-): string | undefined {
-  switch (provider) {
-    case 'ancestry':
-      return treeId
-        ? `https://www.ancestry.com/family-tree/person/tree/${treeId}/person/${externalId}/facts`
-        : undefined;
-    case 'familysearch':
-      return `https://www.familysearch.org/tree/person/details/${externalId}`;
-    case 'wikitree':
-      return `https://www.wikitree.com/wiki/${externalId}`;
-    default:
-      return undefined;
-  }
-}
-
-/**
  * Extract parent external ID from scraped data for a given field
  */
 function extractParentExternalId(data: ScrapedPersonData | null, fieldName: string): string | undefined {
@@ -506,7 +463,7 @@ async function resolveParentProviderUrl(
   if (platform?.url) return platform.url;
 
   // Fall back to building URL from external ID (works for FS/WikiTree)
-  return buildProviderParentUrl(providerName, extId);
+  return providerPersonUrl(providerName, extId);
 }
 
 /**
@@ -531,33 +488,17 @@ function cacheScrapedParentInfo(
 
   // Build parent URLs for reference (stored in scrapedData)
   if (scrapedData.fatherExternalId) {
-    let fatherUrl: string | undefined;
-    if (provider === 'ancestry' && treeId) {
-      fatherUrl = `https://www.ancestry.com/family-tree/person/tree/${treeId}/person/${scrapedData.fatherExternalId}/facts`;
-    } else if (provider === 'familysearch') {
-      fatherUrl = `https://www.familysearch.org/tree/person/details/${scrapedData.fatherExternalId}`;
-    } else if (provider === 'wikitree') {
-      fatherUrl = `https://www.wikitree.com/wiki/${scrapedData.fatherExternalId}`;
-    }
+    const fatherUrl = providerPersonUrl(provider, scrapedData.fatherExternalId, treeId);
     if (fatherUrl) {
       scrapedData.fatherUrl = fatherUrl;
     }
-    logger.data('compare', `Cached father info: ${scrapedData.fatherName || 'Unknown'} (${scrapedData.fatherExternalId})`);
   }
 
   if (scrapedData.motherExternalId) {
-    let motherUrl: string | undefined;
-    if (provider === 'ancestry' && treeId) {
-      motherUrl = `https://www.ancestry.com/family-tree/person/tree/${treeId}/person/${scrapedData.motherExternalId}/facts`;
-    } else if (provider === 'familysearch') {
-      motherUrl = `https://www.familysearch.org/tree/person/details/${scrapedData.motherExternalId}`;
-    } else if (provider === 'wikitree') {
-      motherUrl = `https://www.wikitree.com/wiki/${scrapedData.motherExternalId}`;
-    }
+    const motherUrl = providerPersonUrl(provider, scrapedData.motherExternalId, treeId);
     if (motherUrl) {
       scrapedData.motherUrl = motherUrl;
     }
-    logger.data('compare', `Cached mother info: ${scrapedData.motherName || 'Unknown'} (${scrapedData.motherExternalId})`);
   }
 }
 
@@ -597,30 +538,20 @@ async function linkScrapedParentsToLocal(
   ];
 
   for (const link of parentLinks) {
-    if (!link.parentId || !link.externalId) continue;
+    if (!link.parentId || !link.externalId || !link.providerName) continue;
 
-    const existing = await idMappingService.getExternalId(link.parentId, provider);
-    if (existing) continue;
-
-    let confidence = 0.7;
-    if (link.providerName) {
-      const localParent = await databaseService.getPerson(dbId, link.parentId).catch(() => null);
-      if (localParent?.name && namesMatch(localParent.name, link.providerName)) {
-        confidence = 1.0;
-      }
-    }
+    const localParent = await databaseService.getPerson(dbId, link.parentId).catch(() => null);
+    if (!localParent?.name || !namesMatch(localParent.name, link.providerName)) continue;
 
     const providerUrl =
       link.providerUrl ||
-      buildProviderPersonUrl(provider, link.externalId, treeId);
+      providerPersonUrl(provider, link.externalId, treeId);
     if (!providerUrl) continue;
 
-    await idMappingService.registerExternalId(link.parentId, provider, link.externalId, {
-      url: providerUrl,
-      confidence,
-    });
-
-    await augmentationService.addPlatform(link.parentId, provider, providerUrl, link.externalId);
+    const registered = await idMappingService.registerMissingExternalId(link.parentId, provider, link.externalId, providerUrl);
+    if (registered) {
+      await augmentationService.addPlatform(link.parentId, provider, providerUrl, link.externalId, { registerIdentity: false });
+    }
   }
 }
 
@@ -632,7 +563,8 @@ export const multiPlatformComparisonService = {
     personId: string,
     provider: BuiltInProvider,
     forceRefresh = false,
-    dbId?: string
+    dbId?: string,
+    signal?: AbortSignal
   ): Promise<ProviderCache | null> {
     // Get the external ID for this provider
     const canonicalId = await idMappingService.resolveId(personId, 'familysearch') || personId;
@@ -673,30 +605,32 @@ export const multiPlatformComparisonService = {
 
     // Scrape from provider - use the linked URL if available
     const scraper = getScraper(provider);
-    const personUrl = platformRef.url || `https://www.${provider}.com`;
-    logger.browser('compare', `Scraping ${provider} from URL: ${personUrl}`);
+    logger.browser('compare', `Scraping ${provider} profile for ${canonicalId}`);
     const page = await browserService.createPage();
-    let scrapedData: ScrapedPersonData | null = null;
+    let scrapedData: ScrapedPersonData;
 
     try {
       if (provider === 'ancestry' && platformRef.url) {
-        await page.goto(platformRef.url, { waitUntil: 'domcontentloaded' });
+        const response = await page.goto(platformRef.url, { waitUntil: 'domcontentloaded' });
+        if (response && !response.ok()) {
+          throw new Error(`Ancestry profile request failed (HTTP ${response.status()})`);
+        }
         await page.waitForTimeout(2000);
       }
 
-      scrapedData = await scraper.scrapePersonById(page, externalId).catch(err => {
-        logger.error('compare', `Failed to scrape ${provider}/${externalId}: ${err.message}`);
-        return null;
-      });
+      if (!scraper.scrapePersonById) throw new Error(`${getProviderInfo(provider).displayName} person scraping is unavailable`);
+      scrapedData = await scraper.scrapePersonById(page, externalId);
     } finally {
       await page.close().catch(err => {
         logger.warn('compare', `Failed to close scrape page for ${provider}/${externalId}: ${err.message}`);
       });
     }
 
-    if (!scrapedData) {
-      return null;
+    if (!scrapedData.name?.trim()) {
+      throw new Error(`${getProviderInfo(provider).displayName} profile has no person name`);
     }
+
+    signal?.throwIfAborted();
 
     // Extract tree ID for Ancestry parent URLs
     let treeId: string | undefined;
@@ -727,7 +661,7 @@ export const multiPlatformComparisonService = {
       }
 
       // Download the photo (force re-download on refresh to get updated content)
-      const photoPath = await downloadProviderPhoto(canonicalId, provider, scrapedData.photoUrl, forceRefresh);
+      const photoPath = await downloadProviderPhoto(canonicalId, provider, scrapedData.photoUrl, forceRefresh, signal);
       if (photoPath) {
         // Update augmentation photos array - never auto-set as primary
         const aug = await augmentationService.getAugmentation(personId);
@@ -912,7 +846,7 @@ export const multiPlatformComparisonService = {
         const cached = providers.find(p => p.provider === providerName && p.isLinked);
         const parentExtId = extractParentExternalId(data, fieldDef.fieldName);
         // Build URL: try scraped parent ID first, then fall back to id-mapping/augmentation
-        const url = (parentExtId ? buildProviderParentUrl(providerName, parentExtId) : undefined)
+        const url = (parentExtId ? providerPersonUrl(providerName, parentExtId) : undefined)
           || await resolveParentProviderUrl(localContext, fieldDef.fieldName, providerName);
 
         // If no value from provider data but URL was resolved (parent is linked to provider),
@@ -990,7 +924,8 @@ export const multiPlatformComparisonService = {
   async refreshFromProvider(
     dbId: string,
     personId: string,
-    provider: BuiltInProvider
+    provider: BuiltInProvider,
+    signal?: AbortSignal
   ): Promise<ProviderCache | null> {
     // FamilySearch uses a different refresh mechanism
     if (provider === 'familysearch') {
@@ -1009,7 +944,7 @@ export const multiPlatformComparisonService = {
     }
 
     // For other providers, force refresh
-    return this.getProviderData(personId, provider, true, dbId);
+    return this.getProviderData(personId, provider, true, dbId, signal);
   },
 
   /**

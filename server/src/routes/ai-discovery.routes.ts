@@ -1,13 +1,11 @@
-import { Router, Request, Response } from 'express';
+import { createRouter, type Request, type Response } from '../lib/http.ts';
 import {
   aiDiscoveryService as defaultAiDiscoveryService,
-  DiscoveryInputError,
-  DiscoveryRunConflictError,
-  normalizeFullDiscoveryOptions,
-} from '../services/ai-discovery.service.js';
-import { favoritesService as defaultFavoritesService } from '../services/favorites.service.js';
-import { logger } from '../lib/logger.js';
-import { asyncHandler } from '../utils/asyncHandler.js';
+} from '../services/ai-discovery.service.ts';
+import { favoritesService as defaultFavoritesService } from '../services/favorites.service.ts';
+import { aiRunner } from '../services/ai-runner.service.ts';
+import { logger } from '../lib/logger.ts';
+import { asyncHandler } from '../utils/asyncHandler.ts';
 
 export interface AiDiscoveryRouterServices {
   aiDiscoveryService?: typeof defaultAiDiscoveryService;
@@ -16,7 +14,7 @@ export interface AiDiscoveryRouterServices {
 
 export const createAiDiscoveryRouter = (services: AiDiscoveryRouterServices = {}) => {
   const { aiDiscoveryService = defaultAiDiscoveryService, favoritesService = defaultFavoritesService } = services;
-  const router = Router();
+  const router = createRouter();
 
   const validateCandidatesBatch = (candidates: unknown, res: Response): boolean => {
     if (!Array.isArray(candidates)) {
@@ -38,7 +36,7 @@ export const createAiDiscoveryRouter = (services: AiDiscoveryRouterServices = {}
     const { dbId } = req.params;
     const { sampleSize, excludeBiblical, minBirthYear, maxGenerations, customPrompt } = req.body;
 
-    logger.start('ai-discovery', `Quick discovery request dbId=${dbId} sample=${sampleSize || 100} excludeBiblical=${excludeBiblical || false} maxGenerations=${maxGenerations || 'all'} prompt=${customPrompt ? `"${customPrompt.slice(0, 50)}..."` : 'none'}`);
+    logger.start('ai-discovery', `Quick discovery request dbId=${dbId} sample=${sampleSize || 100} excludeBiblical=${excludeBiblical || false} maxGenerations=${maxGenerations || 'all'} customPrompt=${Boolean(customPrompt)}`);
 
     const result = await aiDiscoveryService.quickDiscovery(dbId, {
       sampleSize: sampleSize || 100,
@@ -57,69 +55,6 @@ export const createAiDiscoveryRouter = (services: AiDiscoveryRouterServices = {}
       res.json({ success: true, data: result });
     }
   }));
-
-  /**
-   * Start a full AI discovery run (async)
-   * POST /api/ai-discovery/:dbId/start
-   */
-  router.post('/:dbId/start', asyncHandler(async (req: Request<{ dbId: string }>, res: Response) => {
-    const { dbId } = req.params;
-    let options;
-    try {
-      options = normalizeFullDiscoveryOptions(req.body ?? {});
-    } catch (err) {
-      const message = err instanceof DiscoveryInputError ? err.message : 'Invalid discovery options';
-      logger.warn('ai-discovery', `Rejected full discovery request dbId=${dbId}: ${message}`);
-      res.status(400).json({ success: false, error: message });
-      return;
-    }
-
-    try {
-      const result = await aiDiscoveryService.startDiscovery(dbId, options);
-      res.json({ success: true, data: result });
-    } catch (err) {
-      if (err instanceof DiscoveryRunConflictError) {
-        logger.warn('ai-discovery', `Rejected concurrent full discovery dbId=${dbId}, activeRunId=${err.runId}`);
-        res.status(409).json({ success: false, error: err.message, data: { runId: err.runId } });
-        return;
-      }
-      const message = err instanceof Error ? err.message : 'Unable to start discovery';
-      logger.error('ai-discovery', `Failed to start full discovery dbId=${dbId}: ${message}`);
-      res.status(500).json({ success: false, error: message });
-    }
-  }));
-
-  /**
-   * Cancel the active full AI discovery run for a database.
-   * POST /api/ai-discovery/:dbId/cancel
-   */
-  router.post('/:dbId/cancel', (req: Request<{ dbId: string }>, res: Response) => {
-    const { dbId } = req.params;
-    const cancelled = aiDiscoveryService.cancelDiscovery(dbId);
-
-    if (!cancelled) {
-      res.status(404).json({ success: false, error: 'No active discovery run for this database' });
-      return;
-    }
-
-    res.json({ success: true, data: { ...cancelled, message: 'Cancellation requested' } });
-  });
-
-  /**
-   * Get progress of a discovery run
-   * GET /api/ai-discovery/progress/:runId
-   */
-  router.get('/progress/:runId', (req: Request<{ runId: string }>, res: Response) => {
-    const { runId } = req.params;
-    const progress = aiDiscoveryService.getProgress(runId);
-
-    if (!progress) {
-      res.status(404).json({ success: false, error: 'Run not found' });
-      return;
-    }
-
-    res.json({ success: true, data: progress });
-  });
 
   /**
    * Apply a candidate as a favorite
@@ -254,10 +189,7 @@ export const createAiDiscoveryRouter = (services: AiDiscoveryRouterServices = {}
       res.status(403).json({ success: false, error: 'Debug endpoints disabled. Set ENABLE_AI_DEBUG=1 to enable.' });
       return;
     }
-    const toolkit = await import('../services/ai-toolkit.service.js').then(m => m.getAIToolkit());
-    const { runner } = toolkit.services;
-
-    const runs = await runner.listRuns(10, 0, 'ai-discovery');
+    const runs = await aiRunner.list(10, 0, 'ai-discovery');
     res.json({ success: true, data: runs });
   });
 
@@ -271,19 +203,12 @@ export const createAiDiscoveryRouter = (services: AiDiscoveryRouterServices = {}
       return;
     }
     const { runId } = req.params;
-    const toolkit = await import('../services/ai-toolkit.service.js').then(m => m.getAIToolkit());
-    const { runner } = toolkit.services;
-
-    const [metadata, output, prompt] = await Promise.all([
-      runner.getRun(runId),
-      runner.getRunOutput(runId),
-      runner.getRunPrompt(runId),
-    ]);
-
-    if (!metadata) {
+    const metadata = await aiRunner.get(runId);
+    if (metadata?.source !== 'ai-discovery') {
       res.status(404).json({ success: false, error: 'Run not found' });
       return;
     }
+    const [output, prompt] = await Promise.all([aiRunner.output(runId), aiRunner.prompt(runId)]);
 
     res.json({
       success: true,

@@ -14,5 +14,5 @@ query store; no database file is shipped or detected automatically.
 To rebuild the sample database from a local JSON tree:
 
 ```bash
-DATABASE_URL=... npx tsx scripts/create-sample-data.ts
+DATABASE_URL=... node scripts/create-sample-data.ts
 ```

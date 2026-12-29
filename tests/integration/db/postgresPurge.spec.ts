@@ -4,9 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createPostgresService } from '../../../server/src/db/postgres.service.js';
-import { purge } from '../../../server/src/lib/purge.js';
-import { createBlobService } from '../../../server/src/services/blob.service.js';
+import { createPostgresService } from '../../../server/src/db/postgres.service.ts';
+import { purge } from '../../../server/src/lib/purge.ts';
+import { createBlobService } from '../../../server/src/services/blob.service.ts';
 
 const connectionString = process.env.SPARSETREE_TEST_DATABASE_URL;
 const describePostgres = connectionString ? describe : describe.skip;
@@ -40,7 +40,7 @@ describePostgres('PostgreSQL person erasure', () => {
   };
   const has = (file: string) => existsSync(path.join(dataDir, file));
   const files = [
-    `person/${FS_ID}.json`, `provider-cache/ancestry/${ANCESTRY_ID}.json`, `augment/${PERSON}.json`,
+    `provider-cache/familysearch/${FS_ID}.json`, `provider-cache/ancestry/${ANCESTRY_ID}.json`, `augment/${PERSON}.json`,
     `favorites/${ROOT}/${PERSON}.json`, `photos/${PERSON}-ancestry.jpg`, `pruned/${FS_ID}.json`,
   ];
 
@@ -143,7 +143,7 @@ describePostgres('PostgreSQL person erasure', () => {
     const before = await dump();
     await run({ erase: false });
     expect(await dump()).toBe(before);
-    expect(has(`person/${FS_ID}.json`)).toBe(false);
+    expect(has(`provider-cache/familysearch/${FS_ID}.json`)).toBe(false);
     expect(has(`augment/${PERSON}.json`)).toBe(true);
   });
 
@@ -158,7 +158,7 @@ describePostgres('PostgreSQL person erasure', () => {
     await store.run(`INSERT INTO external_identity (person_id, source, external_id) VALUES (@id, 'wikitree', @fsId)`,
       { id: OTHER, fsId: FS_ID });
     await expect(run()).rejects.toThrow('more than one person');
-    expect(has(`person/${FS_ID}.json`)).toBe(true);
+    expect(has(`provider-cache/familysearch/${FS_ID}.json`)).toBe(true);
   });
 
   it("keeps another person's cache filed under the same provider ID", async () => {

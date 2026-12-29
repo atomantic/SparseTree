@@ -9,8 +9,8 @@
  * - Spouse display below root
  */
 import { useRef, useEffect, useState, useCallback } from 'react';
-import * as d3 from 'd3';
-import type { AncestryTreeResult, AncestryFamilyUnit, ExpandAncestryRequest } from '@fsf/shared';
+import { usePanZoom } from '../../../lib/usePanZoom';
+import type { AncestryTreeResult, AncestryFamilyUnit, AncestryPersonCard, ExpandAncestryRequest } from '@fsf/shared';
 import { AncestorNode, RootPersonNode } from '../shared/AncestorNode';
 import { TreeControls } from '../shared/TreeControls';
 import { TreeToolbar } from '../shared/TreeToolbar';
@@ -22,6 +22,137 @@ interface HorizontalPedigreeViewProps {
   expandingNodes?: Set<string>;
 }
 
+interface PedigreeNodeProps {
+  person: AncestryPersonCard;
+  dbId: string;
+  parentUnits?: AncestryFamilyUnit[];
+  lineage: 'paternal' | 'maternal';
+  generation: number;
+  generations: number;
+  isFirst: boolean;
+  isLast: boolean;
+  onExpand?: (personId: string, isFather: boolean) => Promise<void>;
+  expandingNodes: Set<string>;
+}
+
+function PedigreeNode({
+  person,
+  dbId,
+  parentUnits,
+  lineage,
+  generation,
+  generations,
+  isFirst,
+  isLast,
+  onExpand,
+  expandingNodes,
+}: PedigreeNodeProps) {
+  // Find the biological parent unit (usually the first one)
+  const primaryUnit = parentUnits?.[0];
+  const father = primaryUnit?.father;
+  const mother = primaryUnit?.mother;
+  const hasParents = father || mother;
+
+  // Connector styles
+  const lineColor = "var(--color-tree-line)";
+  const lineWidth = "2px";
+
+  return (
+    <div className="flex">
+      {/* Connector from child */}
+      <div className="w-6 relative flex-shrink-0">
+        {/* Horizontal line to card */}
+        <div
+          className="absolute w-full top-1/2"
+          style={{ height: lineWidth, backgroundColor: lineColor, transform: 'translateY(-50%)' }}
+        />
+        {/* Vertical connector line (bracket) */}
+        <div
+          className="absolute left-0 w-px"
+          style={{
+            width: lineWidth,
+            backgroundColor: lineColor,
+            // If first, line goes from bottom to center (50%)
+            // If last, line goes from top to center (50%)
+            // If middle (not supported here yet), full height
+            top: isLast ? 0 : '50%',
+            height: '50%',
+            display: (isFirst && isLast) ? 'none' : 'block' // Hide if only child
+          }}
+        />
+      </div>
+
+      {/* Content Wrapper (Card + Next Connector) */}
+      <div className="flex items-center">
+        {/* Person Card */}
+        <div className="py-1">
+          <AncestorNode
+            person={person}
+            dbId={dbId}
+            size="sm"
+            onExpand={
+              person.hasMoreAncestors && onExpand && !hasParents
+                ? () => onExpand(person.id, lineage === 'paternal')
+                : undefined
+            }
+            isExpanding={expandingNodes.has(`expand_${person.id}`)}
+            preserveExpandFocus
+            lineage={lineage}
+            generation={generation}
+            useLineageColors
+          />
+        </div>
+
+        {/* Connector to parents and Parent Branches */}
+        {hasParents && generation < generations && (
+          <div className="flex items-center">
+            {/* Horizontal line leaving card */}
+            <div
+              className="w-6 flex-shrink-0"
+              style={{ height: lineWidth, backgroundColor: lineColor }}
+            />
+
+            {/* Parent Branches Container */}
+            <div className="flex flex-col justify-center">
+              {/* Father Branch */}
+              {father && (
+                <PedigreeNode
+                  person={father}
+                  parentUnits={primaryUnit?.fatherParentUnits}
+                  dbId={dbId}
+                  onExpand={onExpand}
+                  expandingNodes={expandingNodes}
+                  lineage="paternal"
+                  generation={generation + 1}
+                  generations={generations}
+                  isFirst={true}
+                  isLast={!mother}
+                />
+              )}
+
+              {/* Mother Branch */}
+              {mother && (
+                <PedigreeNode
+                  person={mother}
+                  parentUnits={primaryUnit?.motherParentUnits}
+                  dbId={dbId}
+                  onExpand={onExpand}
+                  expandingNodes={expandingNodes}
+                  lineage="maternal"
+                  generation={generation + 1}
+                  generations={generations}
+                  isFirst={!father}
+                  isLast={true}
+                />
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function HorizontalPedigreeView({
   data,
   dbId,
@@ -30,72 +161,45 @@ export function HorizontalPedigreeView({
 }: HorizontalPedigreeViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const zoomRef = useRef<d3.ZoomBehavior<HTMLDivElement, unknown> | null>(null);
   const [currentZoom, setCurrentZoom] = useState(0.7);
-  const [generations, setGenerations] = useState(4);
+  const [generations, setGenerations] = useState(data.maxGenerationLoaded);
 
-  // Calculate dynamic centering based on content size
-  const centerTree = useCallback(() => {
-    const container = containerRef.current;
-    const content = contentRef.current;
-    if (!container || !content || !zoomRef.current) return;
-
-    const containerRect = container.getBoundingClientRect();
-    const contentRect = content.getBoundingClientRect();
-
-    // Calculate scale to fit (with some padding)
-    const scaleX = (containerRect.width - 80) / contentRect.width;
-    const scaleY = (containerRect.height - 80) / contentRect.height;
-    const scale = Math.min(scaleX, scaleY, 1);
-    const finalScale = Math.max(0.3, Math.min(scale, 0.9));
-
-    // Center the content
-    const scaledWidth = contentRect.width * finalScale;
-    const scaledHeight = contentRect.height * finalScale;
-    const x = (containerRect.width - scaledWidth) / 2;
-    const y = (containerRect.height - scaledHeight) / 2;
-
-    const containerSelection = d3.select(container);
-    containerSelection
-      .transition()
-      .duration(300)
-      .call(zoomRef.current.transform, d3.zoomIdentity.translate(x, y).scale(finalScale));
-  }, []);
-
-  // Setup D3 zoom behavior (only on mount)
   useEffect(() => {
+    setGenerations(data.maxGenerationLoaded);
+  }, [data.maxGenerationLoaded]);
+
+  const { moveTo, zoomBy } = usePanZoom(containerRef, {
+    min: 0.15,
+    max: 2,
+    onChange: ({ x, y, k }) => {
+      if (contentRef.current) {
+        contentRef.current.style.transform = `translate(${x}px, ${y}px) scale(${k})`;
+      }
+      setCurrentZoom(k);
+    },
+  });
+
+  const centerTree = useCallback(() => {
     const container = containerRef.current;
     const content = contentRef.current;
     if (!container || !content) return;
 
-    const containerSelection = d3.select(container);
-    const contentSelection = d3.select(content);
+    const { width, height } = container.getBoundingClientRect();
+    // Layout dimensions stay the same as the user zooms.
+    const { offsetWidth, offsetHeight } = content;
+    if (!offsetWidth || !offsetHeight) return;
 
-    const zoom = d3.zoom<HTMLDivElement, unknown>()
-      .scaleExtent([0.15, 2])
-      .on('zoom', (event) => {
-        const { x, y, k } = event.transform;
-        contentSelection.style(
-          'transform',
-          `translate(${x}px, ${y}px) scale(${k})`
-        );
-        contentSelection.style('transform-origin', '0 0');
-        setCurrentZoom(k);
-      });
+    const scale = Math.min((width - 80) / offsetWidth, (height - 80) / offsetHeight);
+    const k = Math.max(0.3, Math.min(scale, 0.9));
+    const x = (width - offsetWidth * k) / 2;
+    const y = (height - offsetHeight * k) / 2;
+    moveTo({ x, y, k }, 300);
+  }, [moveTo]);
 
-    containerSelection.call(zoom);
-    zoomRef.current = zoom;
-
-    // Initial centering after content renders
-    requestAnimationFrame(() => {
-      centerTree();
-    });
-
-    return () => {
-      containerSelection.on('.zoom', null);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  useEffect(() => {
+    const frame = requestAnimationFrame(centerTree);
+    return () => cancelAnimationFrame(frame);
+  }, [centerTree]);
 
   // Handle expansion
   const handleExpand = useCallback(async (personId: string, isFather: boolean) => {
@@ -105,140 +209,6 @@ export function HorizontalPedigreeView({
       : { motherId: personId };
     await onExpand(request, `expand_${personId}`);
   }, [onExpand]);
-
-  // Zoom controls
-  const handleZoomIn = useCallback(() => {
-    const container = containerRef.current;
-    if (!container || !zoomRef.current) return;
-    d3.select(container).transition().duration(200).call(zoomRef.current.scaleBy, 1.3);
-  }, []);
-
-  const handleZoomOut = useCallback(() => {
-    const container = containerRef.current;
-    if (!container || !zoomRef.current) return;
-    d3.select(container).transition().duration(200).call(zoomRef.current.scaleBy, 0.7);
-  }, []);
-
-  const handleResetZoom = useCallback(() => {
-    centerTree();
-  }, [centerTree]);
-
-  // Recursive node component with CSS-based connectors
-  const PedigreeNode = ({ 
-    person, 
-    parentUnits, 
-    lineage, 
-    generation, 
-    isFirst = false, 
-    isLast = false,
-    isRoot = false
-  }: { 
-    person: any, 
-    parentUnits?: AncestryFamilyUnit[], 
-    lineage?: 'paternal' | 'maternal', 
-    generation: number,
-    isFirst?: boolean,
-    isLast?: boolean,
-    isRoot?: boolean
-  }) => {
-    // Find the biological parent unit (usually the first one)
-    const primaryUnit = parentUnits && parentUnits.length > 0 ? parentUnits[0] : null;
-    const hasFather = primaryUnit?.father;
-    const hasMother = primaryUnit?.mother;
-    const hasParents = hasFather || hasMother;
-    
-    // Connector styles
-    const lineColor = "var(--color-tree-line)";
-    const lineWidth = "2px";
-    
-    return (
-      <div className="flex">
-        {/* Connector from child (if not root) */}
-        {!isRoot && (
-          <div className="w-6 relative flex-shrink-0">
-            {/* Horizontal line to card */}
-            <div 
-              className="absolute w-full top-1/2" 
-              style={{ height: lineWidth, backgroundColor: lineColor, transform: 'translateY(-50%)' }} 
-            />
-            {/* Vertical connector line (bracket) */}
-            <div 
-              className="absolute left-0 w-px"
-              style={{ 
-                width: lineWidth, 
-                backgroundColor: lineColor,
-                // If first, line goes from bottom to center (50%)
-                // If last, line goes from top to center (50%)
-                // If middle (not supported here yet), full height
-                top: isLast ? 0 : '50%',
-                height: '50%',
-                display: (isFirst && isLast) ? 'none' : 'block' // Hide if only child
-              }} 
-            />
-          </div>
-        )}
-
-        {/* Content Wrapper (Card + Next Connector) */}
-        <div className="flex items-center">
-          {/* Person Card */}
-          <div className="py-1">
-            <AncestorNode
-              person={person}
-              dbId={dbId}
-              size="sm"
-              onExpand={
-                person.hasMoreAncestors && onExpand && !hasParents
-                  ? () => handleExpand(person.id, lineage === 'paternal')
-                  : undefined
-              }
-              isExpanding={expandingNodes.has(`expand_${person.id}`)}
-              lineage={lineage}
-              generation={generation}
-              useLineageColors
-            />
-          </div>
-
-          {/* Connector to parents and Parent Branches */}
-          {hasParents && (
-            <div className="flex items-center">
-              {/* Horizontal line leaving card */}
-              <div 
-                className="w-6 flex-shrink-0" 
-                style={{ height: lineWidth, backgroundColor: lineColor }} 
-              />
-              
-              {/* Parent Branches Container */}
-              <div className="flex flex-col justify-center">
-                {/* Father Branch */}
-                {hasFather && (
-                  <PedigreeNode 
-                    person={primaryUnit!.father} 
-                    parentUnits={primaryUnit!.fatherParentUnits}
-                    lineage="paternal"
-                    generation={generation + 1}
-                    isFirst={true}
-                    isLast={!hasMother}
-                  />
-                )}
-                
-                {/* Mother Branch */}
-                {hasMother && (
-                  <PedigreeNode 
-                    person={primaryUnit!.mother} 
-                    parentUnits={primaryUnit!.motherParentUnits}
-                    lineage="maternal"
-                    generation={generation + 1}
-                    isFirst={!hasFather}
-                    isLast={true}
-                  />
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  };
 
   const hasParents = data.parentUnits && data.parentUnits.length > 0;
 
@@ -250,12 +220,12 @@ export function HorizontalPedigreeView({
           generations={generations}
           onGenerationsChange={setGenerations}
           minGenerations={2}
-          maxGenerations={Math.min(8, data.maxGenerationLoaded)}
+          maxGenerations={data.maxGenerationLoaded}
           maxGenerationsLoaded={data.maxGenerationLoaded}
           currentZoom={currentZoom}
-          onZoomIn={handleZoomIn}
-          onZoomOut={handleZoomOut}
-          onResetZoom={handleResetZoom}
+          onZoomIn={() => zoomBy(1.3)}
+          onZoomOut={() => zoomBy(0.7)}
+          onResetZoom={centerTree}
         />
       </TreeToolbar>
 
@@ -264,7 +234,7 @@ export function HorizontalPedigreeView({
         ref={containerRef}
         className="min-h-0 flex-1 bg-tree-bg overflow-hidden cursor-grab active:cursor-grabbing"
       >
-        <div ref={contentRef} className="p-8 inline-block min-w-min min-h-min">
+        <div ref={contentRef} className="p-8 inline-block min-w-min min-h-min" style={{ transformOrigin: '0 0' }}>
           <div className="flex items-center">
             {/* Root Person */}
             <div className="py-1">
@@ -288,6 +258,10 @@ export function HorizontalPedigreeView({
                         parentUnits={data.parentUnits![0].fatherParentUnits}
                         lineage="paternal"
                         generation={1}
+                        generations={generations}
+                        dbId={dbId}
+                        onExpand={onExpand ? handleExpand : undefined}
+                        expandingNodes={expandingNodes}
                         isFirst={true}
                         isLast={!data.parentUnits![0].mother}
                       />
@@ -298,6 +272,10 @@ export function HorizontalPedigreeView({
                         parentUnits={data.parentUnits![0].motherParentUnits}
                         lineage="maternal"
                         generation={1}
+                        generations={generations}
+                        dbId={dbId}
+                        onExpand={onExpand ? handleExpand : undefined}
+                        expandingNodes={expandingNodes}
                         isFirst={!data.parentUnits![0].father}
                         isLast={true}
                       />

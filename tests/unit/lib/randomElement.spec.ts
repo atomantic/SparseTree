@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { randomElement } from '../../../server/src/lib/graph/randomElement.js';
+import { randomElement } from '../../../server/src/lib/graph/randomElement.ts';
 
 afterEach(() => vi.restoreAllMocks());
 
