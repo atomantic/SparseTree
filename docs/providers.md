@@ -9,7 +9,7 @@ SparseTree supports multiple genealogy platforms via browser-based scraping.
 | FamilySearch | Full support | Browser + Google SSO | Primary provider |
 | Ancestry | Partial | Browser | Requires subscription |
 | WikiTree | Partial | Browser | Public profiles |
-| 23andMe | Limited | Browser | Canvas-based UI challenges |
+| 23andMe | Not supported | — | Tree downloads are unavailable; saved credentials remain removable |
 
 ## Configuration
 
@@ -49,7 +49,6 @@ Navigate to `/providers/genealogy` in the web UI to:
 |----------|-----------|------------------|
 | FamilySearch | familysearch.org/auth/familysearch/login | familysearch.org/tree/pedigree/landscape/{id} |
 | Ancestry | ancestry.com/account/signin | ancestry.com/family-tree/tree/{treeId}/family |
-| 23AndMe | you.23andme.com/ | you.23andme.com/family/tree/ |
 | WikiTree | wikitree.com/wiki/Special:Userlogin | wikitree.com/wiki/{WikiTreeId} |
 
 ## Rate Limiting
@@ -61,7 +60,6 @@ Each provider has configurable rate limits to avoid being blocked:
 | FamilySearch | 100ms | 300ms |
 | Ancestry | 200ms | 500ms |
 | WikiTree | 100ms | 300ms |
-| 23andMe | 500ms | 1000ms |
 
 Configure via `data/provider-config.json` or the web UI.
 

@@ -198,7 +198,7 @@ See [Architecture](./architecture.md) for details.
 - Parent discovery that links provider IDs using name matching
 - Indexer page with live progress and stop control
 
-WikiTree and 23andMe are download-only.
+WikiTree is download-only. 23andMe downloads are not supported yet.
 
 ---
 

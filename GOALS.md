@@ -4,7 +4,7 @@ SparseTree exists to give genealogy researchers full ownership of their family t
 
 ## Own Your Ancestry Data
 
-Genealogy platforms like FamilySearch, Ancestry, WikiTree, and 23andMe each hold fragments of your family history. SparseTree downloads provider data as local JSON and builds a normalized PostgreSQL query store, giving you a unified record of your direct lineage that you control.
+Genealogy platforms like FamilySearch, Ancestry, and WikiTree each hold fragments of your family history. SparseTree downloads supported provider data as local JSON and builds a normalized PostgreSQL query store, giving you a unified record of your direct lineage that you control. 23andMe downloads are not supported yet.
 
 - Download ancestors from any supported provider via browser automation
 - Store everything locally: people, relationships, life events, photos, sources
