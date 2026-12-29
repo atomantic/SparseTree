@@ -91,23 +91,19 @@ function PhotoThumbnail({
   showSetPrimaryButton?: boolean;
   isPrimary?: boolean;
 }) {
-  if (!src) {
-    return <PhotoPreview src={src} alt={alt} isPrimary={isPrimary} />;
-  }
-
   // Determine which action to show: download (fetch) or use as primary
   const showAction = showUseButton || showSetPrimaryButton;
   const handleClick = showSetPrimaryButton ? onSetPrimary : onUsePhoto;
   const buttonTitle = showSetPrimaryButton ? "Use as primary" : "Fetch this photo";
 
   return (
-    <div className="relative group">
+    <div className="relative group w-8">
       <PhotoPreview src={src} alt={alt} isPrimary={isPrimary} />
       {showAction && handleClick && (
         <button
           onClick={handleClick}
           disabled={loading}
-          className="absolute inset-0 flex items-center justify-center bg-black/50 rounded opacity-0 group-hover:opacity-100 transition-opacity"
+          className={`absolute inset-0 flex items-center justify-center bg-black/50 rounded ${src ? 'opacity-0 group-hover:opacity-100 transition-opacity' : 'opacity-100'}`}
           title={buttonTitle}
         >
           {loading ? (
