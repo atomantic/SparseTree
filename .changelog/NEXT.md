@@ -217,6 +217,8 @@
 
 ## Fixed
 
+- **[issue-341] Keep the original value when using a provider value** — "Use" now records the stored value, so "Revert to original" no longer shows "empty" for fields that had one.
+
 - **[issue-420] Keep ancestry views in sync with navigation** — History and tree links open the person in the address, and late responses cannot replace the current view.
 
 - **[issue-435] Keep provider downloads moving** — Wikipedia and WikiTree fetches follow HTTPS redirects, report failed responses, and time out. Canceling Ancestry Update interrupts its active photo download.
@@ -262,6 +264,8 @@
 - **[issue-334] Keyboard focus stays in the ancestry tree** — Vertical ancestor toggles retain focus when showing or hiding a branch. Horizontal ancestor loading keeps focus on the same person, and zooming preserves focus in both views.
 - **[issue-344] New roots include their ancestors** — Making a person a root now populates search, person lists, and statistics for the new tree. Calculate generations repairs older trees with missing memberships.
 
+- **[issue-341] Accurate revert tooltips** — Edited names, birth and death dates, and biographies display the stored original value in their revert buttons, even after reloading the person page.
+
 - **[issue-349] Larger GEDCOM files** — Validation, preview and import accept request bodies up to 50 MB. Anything over 100 KB was rejected and shown as a validation error.
 - Provider badges and comparison labels now use consistent colors across the app, with higher-contrast text in the light theme.
 - The tree auditor now checks mismatched provider names, missing local parents, and likely duplicates that share a close relative. Stale provider records are listed in the Integrity page.
@@ -302,6 +306,8 @@
 - **[issue-321] Parse full birth dates in quick AI discovery** — JSON-only discovery now uses the shared date parser, so day-first birth dates are filtered by their year when excluding ancient people.
 
 - **[issue-324] Dialog failures stay visible and accessible** — Platform link and relationship search/link/create errors now appear inside their open dialogs as announced alerts; platform URL errors are associated with the input, and credential errors are announced.
+
+- **[issue-328] Person editing** — Edit and photo actions now appear on keyboard focus and stay visible on touchscreens.
 
 - **[issue-337] Expose navigation and disclosure state to assistive technology** — Active sidebar links and page tabs announce the current page, expandable controls expose their state, and the ancestry view menu closes on Escape and returns focus to its button.
 
@@ -371,3 +377,5 @@
 - **[issue-366] Keep the client icons locally** — Replaced `lucide-react` with the 89 icons used by the app, preserving Lucide SVG defaults and adding a render regression test.
 
 - **[issue-395] Use corrected person details across the tree** — Search, favorites, paths, maps, statistics, anniversaries, verification, and the auditor now use local edits. Reverting a field restores the provider value.
+
+- **Keep verification notes when a subject reloads** — A typed note is no longer erased when you retry after a loading error, or if typing begins the moment a subject appears.

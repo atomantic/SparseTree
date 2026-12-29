@@ -127,7 +127,8 @@ node scripts/prune.ts
 
 Move unused FamilySearch cache files to `data/pruned/`. Pruning keeps IDs found
 in PostgreSQL or in any saved `data/db-*.json` tree. Set `DATABASE_URL`. The
-command requires a store with FamilySearch identities.
+command requires a store with FamilySearch identities. Moved files are
+kept: delete `data/pruned/` yourself when you no longer need them.
 
 ### Rebuild Database
 

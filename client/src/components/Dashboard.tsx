@@ -40,7 +40,9 @@ function DeleteConfirmModal({ database, onConfirm, onCancel, isDeleting, error }
           {database.rootName || database.rootId}
         </p>
         <p className="text-app-text-muted text-xs sm:text-sm mb-4 sm:mb-6">
-          This removes the root entry only. The {database.personCount.toLocaleString()} ancestors remain in the database and can be accessed from other roots or by making this person a root again.
+          With PostgreSQL, removing this tree permanently deletes its favorites, favorite notes and verification decisions.
+          The people stay in the database and you can make this person a root again.
+          Without PostgreSQL, the tree file is deleted, and people who are in no other tree disappear from the app.
         </p>
         {error && (
           <p role="alert" className="mb-4 text-sm text-app-error">{error}</p>

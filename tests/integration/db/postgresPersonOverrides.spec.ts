@@ -141,6 +141,23 @@ describePostgres('PostgreSQL person overrides', () => {
     await expectCurrentValues(original);
   });
 
+  it('records the stored value as the original when a provider value is used', async () => {
+    const stored = {
+      name: original.name, gender: 'unknown',
+      birthDate: original.birthDate, birthPlace: original.birthPlace,
+      deathDate: null, deathPlace: null,
+    };
+
+    for (const [field, originalValue] of Object.entries(stored)) {
+      const value = field === 'gender' ? 'female' : `Provider ${field}`;
+      for (const next of [value, field === 'gender' ? 'male' : `Newer ${field}`]) {
+        const applied = await request(app).put(`${personPath()}/use-field`)
+          .send({ fieldName: field, provider: 'ancestry', value: next }).expect(200);
+        expect(applied.body.data).toMatchObject({ overrideValue: next, originalValue });
+      }
+    }
+  });
+
   it('consolidates existing aliases once, preserving the latest row and its metadata', async () => {
     const birthId = String(await localOverrideService.getVitalEventId(personId, 'birth'));
     const deathId = String(await localOverrideService.ensureVitalEvent(personId, 'death'));

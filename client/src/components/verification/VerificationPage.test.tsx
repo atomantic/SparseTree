@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from '../../lib/router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { VerificationItem, VerificationSavedDecision } from '@fsf/shared';
@@ -90,6 +90,41 @@ it('requests a consistent progress snapshot only when the progress panel opens',
   fireEvent(panel, new Event('toggle'));
   await screen.findByText('Generation 0 · 0 of 1 decided');
   expect(verificationApi.overview).toHaveBeenCalledWith('db', undefined, expect.any(AbortSignal));
+});
+
+it('keeps a note typed as soon as the subject appears', async () => {
+  vi.mocked(verificationApi.next).mockResolvedValue(root);
+  // findBy* lets pending effects run first; an observer types before they do.
+  const appeared = new Promise<HTMLTextAreaElement>(resolve => {
+    const observer = new MutationObserver(() => {
+      const textarea = document.querySelector('textarea');
+      if (!textarea) return;
+      observer.disconnect();
+      resolve(textarea);
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+  openQueue();
+  const note = await appeared;
+  fireEvent.change(note, { target: { value: 'Draft' } });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(note.value).toBe('Draft');
+});
+
+it('keeps the note when retrying reloads the same subject', async () => {
+  vi.mocked(verificationApi.next).mockResolvedValue(root);
+  vi.mocked(verificationApi.overview).mockRejectedValue(new Error('Connection lost'));
+  openQueue();
+  fireEvent.change(await screen.findByRole('textbox', { name: 'Note (optional)' }), { target: { value: 'Draft' } });
+  const panel = screen.getByText('Progress by generation').closest('details')!;
+  panel.open = true;
+  fireEvent(panel, new Event('toggle'));
+  await screen.findByText('Connection lost');
+  vi.mocked(verificationApi.overview).mockResolvedValue({ item: root, progress: [] });
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  const heading = await screen.findByRole('heading', { name: /^Review person/ });
+  await waitFor(() => expect(document.activeElement).toBe(heading));
+  expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Note (optional)' }).value).toBe('Draft');
 });
 
 it('preserves the note on transient failure and reloads when the subject disappears', async () => {

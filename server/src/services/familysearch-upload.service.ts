@@ -38,6 +38,7 @@ export interface FieldDifference {
   label: string;
   localValue: string | string[] | null;
   fsValue: string | string[] | null;
+  /** False when there is no local value to send */
   canUpload: boolean;
 }
 
@@ -299,7 +300,7 @@ export const familySearchUploadService = {
         label: 'Birth Date',
         localValue: localData.birthDate || null,
         fsValue: fsData.birthDate || null,
-        canUpload: true,
+        canUpload: Boolean(localData.birthDate),
       });
     }
 
@@ -310,7 +311,7 @@ export const familySearchUploadService = {
         label: 'Birth Place',
         localValue: localData.birthPlace || null,
         fsValue: fsData.birthPlace || null,
-        canUpload: true,
+        canUpload: Boolean(localData.birthPlace),
       });
     }
 
@@ -324,7 +325,7 @@ export const familySearchUploadService = {
         label: 'Death Date',
         localValue: localDeathDateNormalized || null,
         fsValue: fsDeathDateDisplay || null,
-        canUpload: true,
+        canUpload: Boolean(localDeathDateNormalized),
       });
     }
 
@@ -336,7 +337,7 @@ export const familySearchUploadService = {
         label: 'Death Place',
         localValue: localData.deathPlace || null,
         fsValue: fsDeathPlace || null,
-        canUpload: true,
+        canUpload: Boolean(localData.deathPlace),
       });
     }
 

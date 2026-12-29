@@ -100,12 +100,17 @@ function VerificationQueue({ dbId }: { dbId: string }) {
     return () => controller.abort();
   }, [dbId, filter, decisionsAttempt]);
 
+  // Reset the draft while rendering a new subject. An effect would run after the
+  // textarea is already on screen and could erase what was just typed into it.
+  const [draftCursor, setDraftCursor] = useState(cursor);
+  if (cursor && cursor !== draftCursor) {
+    setDraftCursor(cursor);
+    setNote('');
+    setSaveError('');
+  }
+
   useEffect(() => {
-    if (cursor) {
-      setNote('');
-      setSaveError('');
-      subjectHeading.current?.focus();
-    }
+    if (cursor) subjectHeading.current?.focus();
   }, [cursor]);
 
   const reload = () => {
