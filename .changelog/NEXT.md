@@ -127,6 +127,8 @@
 
 ## Fixed
 
+- **[issue-346] Include provider-added parents in the tree** — Parents added from provider data or by linking an Ancestry profile show up in searches, person lists, and exports. A migration restores eligible parents added before the fix.
+
 - **[issue-374] Keep Tree Auditor gender fixes through re-indexing** — A rebuild preserves a gender correction while provider data still reports an unknown value. A later concrete provider value can replace it.
 
 - **[issue-396] Show saved favorite notes and tags in the sparse tree** — Favorite details come from the tree’s saved favorites.
