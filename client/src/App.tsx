@@ -1,5 +1,5 @@
-import { lazy, Suspense, type ReactNode } from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Fragment, lazy, Suspense, type ReactNode } from 'react';
+import { Routes, Route, Navigate, useParams } from 'react-router-dom';
 import { Layout } from './components/layout/Layout';
 import { usePageTitle } from './hooks/usePageTitle';
 
@@ -43,6 +43,11 @@ function RoutedPage({ title, children }: { title: string; children: ReactNode })
   );
 }
 
+function TreeScopedPage({ title, children }: { title: string; children: ReactNode }) {
+  const { dbId } = useParams();
+  return <RoutedPage title={title}><Fragment key={dbId}>{children}</Fragment></RoutedPage>;
+}
+
 function App() {
   return (
     <Routes>
@@ -53,8 +58,8 @@ function App() {
         <Route path="tree/:dbId/:personId" element={<RoutedPage title="Family Tree"><AncestryTreeView /></RoutedPage>} />
         <Route path="tree/:dbId/:personId/:viewMode" element={<RoutedPage title="Family Tree"><AncestryTreeView /></RoutedPage>} />
         <Route path="person/:dbId/:personId" element={<RoutedPage title="Person"><PersonDetail /></RoutedPage>} />
-        <Route path="search/:dbId" element={<RoutedPage title="Search"><SearchPage /></RoutedPage>} />
-        <Route path="path/:dbId" element={<RoutedPage title="Path Finder"><PathFinder /></RoutedPage>} />
+        <Route path="search/:dbId" element={<TreeScopedPage title="Search"><SearchPage /></TreeScopedPage>} />
+        <Route path="path/:dbId" element={<TreeScopedPage title="Path Finder"><PathFinder /></TreeScopedPage>} />
         <Route path="indexer" element={<RoutedPage title="Indexer"><IndexerPage /></RoutedPage>} />
         <Route path="providers" element={<RoutedPage title="AI Providers"><AIProvidersPage /></RoutedPage>} />
         <Route path="providers/genealogy" element={<RoutedPage title="Genealogy Providers"><GenealogyProvidersPage /></RoutedPage>} />
@@ -71,8 +76,8 @@ function App() {
         <Route path="favorites/sparse-tree/:dbId/map" element={<RoutedPage title="Sparse Tree Map"><SparseTreeMapPage /></RoutedPage>} />
         <Route path="db/:dbId/favorites" element={<RoutedPage title="Database Favorites"><DatabaseFavoritesPage /></RoutedPage>} />
         <Route path="db/:dbId/stats" element={<RoutedPage title="Tree Statistics"><TreeStatsPage /></RoutedPage>} />
-        <Route path="db/:dbId/integrity" element={<RoutedPage title="Data Integrity"><IntegrityPage /></RoutedPage>} />
-        <Route path="db/:dbId/integrity/:tab" element={<RoutedPage title="Data Integrity"><IntegrityPage /></RoutedPage>} />
+        <Route path="db/:dbId/integrity" element={<TreeScopedPage title="Data Integrity"><IntegrityPage /></TreeScopedPage>} />
+        <Route path="db/:dbId/integrity/:tab" element={<TreeScopedPage title="Data Integrity"><IntegrityPage /></TreeScopedPage>} />
         <Route path="verify/:dbId" element={<RoutedPage title="Verification Queue"><VerificationPage /></RoutedPage>} />
         <Route path="db/:dbId/audit" element={<RoutedPage title="Tree Auditor"><AuditPage /></RoutedPage>} />
         <Route path="db/:dbId/audit/:tab" element={<RoutedPage title="Tree Auditor"><AuditPage /></RoutedPage>} />
