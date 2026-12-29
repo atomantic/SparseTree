@@ -1,5 +1,8 @@
-import { mkdir, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
+import { tmpdir } from 'node:os';
+import express from 'express';
+import request from 'supertest';
 import { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPostgresService } from '../../../server/src/db/postgres.service.js';
@@ -10,11 +13,12 @@ import { createIdMappingService, idMappingService } from '../../../server/src/se
 const fetchHtmlMock = vi.hoisted(() => vi.fn(async () => '<title>Test Person | WikiTree FREE Family Tree</title>'));
 vi.mock('../../../server/src/utils/fetchHtml.js', () => ({ fetchHtml: fetchHtmlMock }));
 import { linkWikiTree } from '../../../server/src/services/platform-linking.service.js';
+import { augmentationRouter } from '../../../server/src/routes/augmentation.routes.js';
 
 const connectionString = process.env.SPARSETREE_TEST_DATABASE_URL;
 const describePostgres = connectionString ? describe : describe.skip;
 const PERSON = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
-const ROOT = '/tmp/sparsetree-c1848af3.dsBs6p/issue-382/postgres-wikitree-identity';
+const app = express().use(express.json()).use('/api/augment', augmentationRouter);
 
 describePostgres('PostgreSQL WikiTree identity links', () => {
   const schema = `sparsetree_wikitree_${process.pid}_${Date.now()}`;
@@ -22,24 +26,27 @@ describePostgres('PostgreSQL WikiTree identity links', () => {
   let store: ReturnType<typeof createPostgresService>;
   let identities: ReturnType<typeof createIdMappingService>;
   let augmentation: ReturnType<typeof createAugmentationService>;
+  let directory: string;
 
   beforeAll(async () => {
     admin = new Pool({ connectionString });
     await admin.query(`CREATE SCHEMA "${schema}"`);
     store = createPostgresService({ pool: new Pool({ connectionString, options: `-c search_path=${schema}` }) });
     await store.initDb();
-    await mkdir(ROOT, { recursive: true });
+    directory = await mkdtemp(path.join(tmpdir(), 'sparsetree-platform-links-'));
     identities = createIdMappingService(store);
-    augmentation = createAugmentationService(store, path.join(ROOT, 'augment'), async () => true);
+    augmentation = createAugmentationService(store, path.join(directory, 'augment'), async () => true);
   });
 
   beforeEach(async () => {
+    await rm(path.join(directory, 'augment'), { recursive: true, force: true });
     await store.run('TRUNCATE person CASCADE');
     await store.run("INSERT INTO person (person_id, display_name) VALUES (@id, 'Test Person')", { id: PERSON });
     await store.run("INSERT INTO external_identity (person_id, source, external_id) VALUES (@id, 'familysearch', 'FS-PERSON')", { id: PERSON });
     vi.spyOn(databaseService, 'isPostgresEnabled').mockResolvedValue(true);
     vi.spyOn(idMappingService, 'resolveId').mockImplementation(identities.resolveId);
     vi.spyOn(idMappingService, 'registerExternalId').mockImplementation(identities.registerExternalId);
+    vi.spyOn(augmentationService, 'assertWritable').mockImplementation(augmentation.assertWritable);
     vi.spyOn(augmentationService, 'updateAugmentation').mockImplementation(augmentation.updateAugmentation.bind(augmentation));
     fetchHtmlMock.mockResolvedValue('<title>Test Person | WikiTree FREE Family Tree</title>');
   });
@@ -51,7 +58,7 @@ describePostgres('PostgreSQL WikiTree identity links', () => {
       await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
       await admin.end();
     }
-    await rm(ROOT, { recursive: true, force: true });
+    if (directory) await rm(directory, { recursive: true, force: true });
   });
 
   it('stores a newly linked WikiTree profile in augmentation and external identity', async () => {
@@ -63,6 +70,71 @@ describePostgres('PostgreSQL WikiTree identity links', () => {
     expect(await store.queryOne<{ url: string }>(
       "SELECT url FROM external_identity WHERE person_id = @id AND source = 'wikitree'", { id: PERSON },
     )).toEqual({ url });
+  });
+
+  it('changes and removes a provider link without affecting downloaded photos or other identities', async () => {
+    const base = '/api/augment/FS-PERSON';
+    const oldUrl = 'https://www.wikitree.com/wiki/Smith-42';
+    const newUrl = 'https://www.wikitree.com/wiki/Jones-84';
+    await linkWikiTree('FS-PERSON', oldUrl);
+    await identities.registerExternalId(PERSON, 'wikitree', 'Stale-93');
+    const other = await identities.createPerson('Other person', 'wikitree', 'Other-1');
+
+    await augmentation.updateAugmentation(PERSON, data => {
+      data.platforms[0].photoUrl = 'https://www.wikitree.com/old.jpg';
+      data.descriptions.push({ source: 'wikitree', text: 'Old description' });
+    });
+    await augmentation.addDescription(PERSON, 'Research note', 'local');
+    await augmentation.addPhoto(PERSON, 'https://www.wikitree.com/old.jpg', 'wikitree', true, 'saved.jpg');
+
+    const changed = await request(app).post(`${base}/wikitree`).send({ url: newUrl }).expect(200);
+    expect(changed.body.data.platforms).toEqual([
+      expect.objectContaining({ platform: 'wikitree', externalId: 'Jones-84', url: newUrl }),
+    ]);
+    expect(changed.body.data.platforms[0].photoUrl).toBeUndefined();
+    expect(changed.body.data.descriptions).toEqual([expect.objectContaining({ source: 'local' })]);
+    expect(await identities.getCanonicalId('wikitree', 'Smith-42')).toBeUndefined();
+    expect(await identities.getCanonicalId('wikitree', 'Stale-93')).toBeUndefined();
+    expect(await identities.getCanonicalId('wikitree', 'Jones-84')).toBe(PERSON);
+
+    await augmentation.addDescription(PERSON, 'New provider description', 'wikitree');
+    await request(app).delete(`${base}/platforms/familysearch`).expect(400);
+    const removed = await request(app).delete(`${base}/platforms/wikitree`).expect(200);
+    expect(removed.body.data).toMatchObject({
+      platforms: [],
+      descriptions: [expect.objectContaining({ source: 'local' })],
+      photos: [expect.objectContaining({ source: 'wikitree', localPath: 'saved.jpg', isPrimary: true })],
+    });
+    expect(await identities.getCanonicalId('wikitree', 'Jones-84')).toBeUndefined();
+    expect(await identities.getCanonicalId('wikitree', 'Other-1')).toBe(other);
+    expect(await identities.getCanonicalId('familysearch', 'FS-PERSON')).toBe(PERSON);
+    expect(await augmentation.getAugmentation(PERSON)).toEqual(removed.body.data);
+
+    await request(app).post(`${base}/wikitree`).send({ url: oldUrl }).expect(200);
+    expect(await identities.getCanonicalId('wikitree', 'Smith-42')).toBe(PERSON);
+  });
+
+  it('rolls back an Ancestry replacement if registering the new identity fails', async () => {
+    const oldProfile = {
+      url: 'https://www.ancestry.com/family-tree/person/tree/1/person/42/facts',
+      externalId: '42',
+    };
+    await augmentation.setPlatformLink('FS-PERSON', 'ancestry', oldProfile);
+
+    await store.run(`ALTER TABLE external_identity ADD CONSTRAINT reject_test_id CHECK (external_id <> '84')`);
+    try {
+      await expect(augmentation.setPlatformLink(PERSON, 'ancestry', {
+        url: 'https://www.ancestry.com/family-tree/person/tree/1/person/84/facts',
+        externalId: '84',
+      })).rejects.toThrow('reject_test_id');
+      expect(await augmentation.getLinkedPlatforms(PERSON)).toEqual([
+        expect.objectContaining(oldProfile),
+      ]);
+      expect(await identities.getCanonicalId('ancestry', '42')).toBe(PERSON);
+      expect(await identities.getCanonicalId('ancestry', '84')).toBeUndefined();
+    } finally {
+      await store.run('ALTER TABLE external_identity DROP CONSTRAINT reject_test_id');
+    }
   });
 
   it('backfills stored WikiTree links and skips identities already assigned', async () => {
