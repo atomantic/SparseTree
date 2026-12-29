@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Pencil, Check, X, RotateCcw, Loader2 } from 'lucide-react';
+import { Pencil, Check, X, RotateCcw, Loader2 } from '../../lib/icons';
 import toast from 'react-hot-toast';
 
 interface EditableFieldProps {
@@ -8,7 +8,7 @@ interface EditableFieldProps {
   isOverridden?: boolean;
   onSave: (value: string) => Promise<void>;
   onRevert?: () => Promise<void>;
-  label?: string;
+  label: string;
   placeholder?: string;
   multiline?: boolean;
   className?: string;
@@ -16,6 +16,7 @@ interface EditableFieldProps {
   inputClassName?: string;
   emptyText?: string;
   disabled?: boolean;
+  heading?: boolean;
 }
 
 export function EditableField({
@@ -32,7 +33,9 @@ export function EditableField({
   inputClassName = '',
   emptyText = 'Not specified',
   disabled = false,
+  heading = false,
 }: EditableFieldProps) {
+  const accessibleLabel = label.toLowerCase();
   const [isEditing, setIsEditing] = useState(false);
   const [editValue, setEditValue] = useState(value ?? '');
   const [isSaving, setIsSaving] = useState(false);
@@ -90,6 +93,7 @@ export function EditableField({
   if (isEditing) {
     return (
       <div className={`flex items-start gap-2 ${className}`}>
+        {heading && <h1 className="sr-only">{value || emptyText}</h1>}
         {multiline ? (
           <textarea
             ref={inputRef as React.RefObject<HTMLTextAreaElement>}
@@ -97,6 +101,7 @@ export function EditableField({
             onChange={(e) => setEditValue(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
+            aria-label={label}
             className={`flex-1 px-2 py-1 bg-app-bg border border-app-accent rounded text-app-text text-sm focus:outline-none focus:ring-1 focus:ring-app-accent resize-none min-h-[60px] ${inputClassName}`}
             disabled={isSaving}
           />
@@ -108,6 +113,7 @@ export function EditableField({
             onChange={(e) => setEditValue(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
+            aria-label={label}
             className={`flex-1 px-2 py-1 bg-app-bg border border-app-accent rounded text-app-text text-sm focus:outline-none focus:ring-1 focus:ring-app-accent ${inputClassName}`}
             disabled={isSaving}
           />
@@ -117,6 +123,7 @@ export function EditableField({
           disabled={isSaving}
           className="p-1 text-app-success hover:bg-app-success/10 rounded transition-colors disabled:opacity-50"
           title="Save"
+          aria-label={`Save ${accessibleLabel}`}
         >
           {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
         </button>
@@ -125,6 +132,7 @@ export function EditableField({
           disabled={isSaving}
           className="p-1 text-app-error hover:bg-app-error/10 rounded transition-colors disabled:opacity-50"
           title="Cancel"
+          aria-label={`Cancel editing ${accessibleLabel}`}
         >
           <X size={16} />
         </button>
@@ -135,13 +143,18 @@ export function EditableField({
   return (
     <div className={`group flex items-start gap-2 ${className}`}>
       <div className={`flex-1 ${displayClassName}`}>
-        {label && <span className="text-app-text-muted text-xs block mb-0.5">{label}</span>}
         <div className="flex items-center gap-2">
-          <span className={value ? 'text-app-text' : 'text-app-text-subtle italic'}>
-            {value || emptyText}
-          </span>
+          {heading ? (
+            <h1 className={`m-0 ${value ? 'text-app-text' : 'text-app-text-subtle italic'}`}>
+              {value || emptyText}
+            </h1>
+          ) : (
+            <span className={value ? 'text-app-text' : 'text-app-text-subtle italic'}>
+              {value || emptyText}
+            </span>
+          )}
           {isOverridden && (
-            <span className="px-1.5 py-0.5 text-xs bg-amber-500/20 text-amber-500 rounded" title="This value has been edited">
+            <span className="px-1.5 py-0.5 text-xs bg-amber-500/20 text-app-warning rounded" title="This value has been edited">
               edited
             </span>
           )}
@@ -152,7 +165,8 @@ export function EditableField({
           <button
             onClick={() => setIsEditing(true)}
             className="p-1 text-app-text-muted hover:text-app-accent hover:bg-app-accent/10 rounded transition-colors"
-            title="Edit"
+            title={`Edit ${accessibleLabel}`}
+            aria-label={`Edit ${accessibleLabel}`}
           >
             <Pencil size={14} />
           </button>
@@ -162,7 +176,8 @@ export function EditableField({
             onClick={handleRevert}
             disabled={isReverting}
             className="p-1 text-app-text-muted hover:text-amber-500 hover:bg-amber-500/10 rounded transition-colors disabled:opacity-50"
-            title={`Revert to original: ${originalValue ?? 'empty'}`}
+            title={`Revert ${accessibleLabel} to original: ${originalValue ?? 'empty'}`}
+            aria-label={`Revert ${accessibleLabel} to original`}
           >
             {isReverting ? <Loader2 size={14} className="animate-spin" /> : <RotateCcw size={14} />}
           </button>

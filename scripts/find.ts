@@ -1,22 +1,21 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env node
 /**
  * Find a path back from a particular person id to the root
  *
  * Usage:
- *   npx tsx scripts/find.ts ROOT_ID ANCESTOR_ID [options]
+ *   node scripts/find.ts ROOT_ID ANCESTOR_ID [options]
  *
  * Options:
  *   --method=s|l|r   shortest/longest/random path (default: s)
  *   --max=N          Use database with N generations limit
  */
 
-import chalk from 'chalk';
+import { blue, inverse } from './utils/colors.ts';
 import fs from 'fs';
-import yargs from 'yargs';
-import { hideBin } from 'yargs/helpers';
+import { parseCliArgs } from './utils/args.ts';
 
-import { pathShortest, pathLongest, pathRandom } from '../server/src/lib/graph/index.js';
-import { logPerson } from './utils/logPerson.js';
+import { pathShortest, pathLongest, pathRandom } from '../server/src/lib/graph/index.ts';
+import { logPerson } from './utils/logPerson.ts';
 import type { Database } from '@fsf/shared';
 
 type PathMethod = 'l' | 's' | 'r';
@@ -33,19 +32,25 @@ const methodName: Record<PathMethod, string> = {
   r: 'random',
 };
 
-const argv = yargs(hideBin(process.argv)).argv as {
+const argv = parseCliArgs(process.argv.slice(2), {
+  max: { type: 'string' }, method: { type: 'string' },
+}, 'Usage: node scripts/find.ts ROOT_ID ANCESTOR_ID [--method=s|l|r] [--max=N]') as {
   _: (string | number)[];
   max?: string | number;
   method?: string | string[];
 };
 
 const [selfID, searchID] = argv._ as string[];
-const maxGenerations = argv.max || '';
+const maxGenerations = argv.max ? String(Number(argv.max)) : '';
+if (argv.max !== undefined && Number.isNaN(Number(argv.max))) {
+  console.error('Invalid number for --max');
+  process.exit(2);
+}
 const methodKey = ((argv.method || [])[0] || 's') as PathMethod;
 const method = methods[methodKey];
 
 if (!selfID || !searchID) {
-  console.error('Usage: npx tsx scripts/find.ts ROOT_ID ANCESTOR_ID [--method=s|l|r]');
+  console.error('Usage: node scripts/find.ts ROOT_ID ANCESTOR_ID [--method=s|l|r]');
   process.exit(1);
 }
 
@@ -59,9 +64,9 @@ const graph: Database = JSON.parse(fs.readFileSync(dbPath).toString());
 
 (async () => {
   console.log(
-    `finding ${methodName[methodKey]} path to ${chalk.blue(
+    `finding ${methodName[methodKey]} path to ${blue(
       searchID
-    )} in ${chalk.blue(selfID)}...`
+    )} in ${blue(selfID)}...`
   );
 
   if (!graph[searchID]) {
@@ -83,6 +88,6 @@ const graph: Database = JSON.parse(fs.readFileSync(dbPath).toString());
   console.log(
     `found path from ${searchID} (${graph[searchID]?.name}) to ${selfID} (${
       graph[selfID]?.name
-    }) in ${chalk.inverse(` ${path.length - 1} `)} direct generations`
+    }) in ${inverse(` ${path.length - 1} `)} direct generations`
   );
 })();

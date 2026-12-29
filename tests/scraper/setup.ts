@@ -4,7 +4,7 @@
  */
 
 import { chromium, Browser, BrowserContext, Page } from 'playwright';
-import { createMockFamilySearchServer } from '../__mocks__/providers/familysearch/server';
+import { createMockFamilySearchServer } from '../__mocks__/providers/familysearch/server.ts';
 
 export interface ScraperTestContext {
   browser: Browser;

@@ -1,21 +1,61 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { MultiPlatformComparison } from '@fsf/shared';
+import { useState } from 'react';
+import type { EditablePlatform, MultiPlatformComparison, PersonAugmentation } from '@fsf/shared';
 import { api } from '../../services/api';
 import { ProviderDataTable } from './ProviderDataTable';
 
 vi.mock('../../services/api', () => ({
   api: {
-    getMultiPlatformComparison: vi.fn(),
+    removePlatformLink: vi.fn(),
+    getMultiPlatformComparison: vi.fn().mockRejectedValue(new Error('No comparison fixture')),
   },
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+function renderProviders(provider: EditablePlatform = 'ancestry') {
+  const platform = {
+    platform: provider, externalId: 'ancestor', url: 'https://www.ancestry.com/', linkedAt: '2026-01-01',
+  } as const;
+  const onShowLinkInput = vi.fn();
+  const onShowAncestryUploadDialog = vi.fn();
+  const noopAsync = vi.fn(async () => {});
+  function Providers() {
+    const [augmentation, setAugmentation] = useState<PersonAugmentation>({
+      id: 'person', platforms: [platform], photos: [], descriptions: [], updatedAt: '2026-01-01',
+    });
+    return <ProviderDataTable
+      dbId="tree"
+      personId="person"
+      localData={{ name: 'John Smith', birthPlace: 'Ohio' }}
+      augmentation={augmentation}
+      onAugmentationChanged={setAugmentation}
+      hasPhoto={false}
+      hasFsPhoto={false}
+      hasWikiPhoto={false}
+      hasAncestryPhoto={false}
+      hasWikiTreePhoto={false}
+      hasLinkedInPhoto={false}
+      onSyncFromFamilySearch={noopAsync}
+      onScrapePhoto={noopAsync}
+      onFetchPhoto={noopAsync}
+      onShowUploadDialog={vi.fn()}
+      onShowAncestryUploadDialog={onShowAncestryUploadDialog}
+      onShowLinkInput={onShowLinkInput}
+      syncLoading={false}
+      scrapeLoading={false}
+      fetchingPhotoFrom={null}
+    />;
+  }
+  render(<Providers />);
+  return { onShowLinkInput, onShowAncestryUploadDialog };
+}
 
 it('labels provider refinements and offers Use without counting them as conflicts', async () => {
-  const platform = {
-    platform: 'ancestry', externalId: 'ancestor', url: 'https://www.ancestry.com/', linkedAt: '2026-01-01',
-  } as const;
   const fields: MultiPlatformComparison['fields'] = [
     {
       fieldName: 'name', label: 'Name', localValue: 'John Smith',
@@ -30,49 +70,144 @@ it('labels provider refinements and offers Use without counting them as conflict
       providerValues: { ancestry: { value: '1933', status: 'missing_local' } },
     },
   ];
-  vi.mocked(api.getMultiPlatformComparison).mockResolvedValue({
+  vi.mocked(api.getMultiPlatformComparison).mockResolvedValueOnce({
     personId: 'person', canonicalId: 'person', displayName: 'John Smith', fields,
     providers: [{ provider: 'ancestry', isLinked: true }],
     summary: { totalFields: 3, matchingFields: 0, differingFields: 1, missingOnProviders: {} },
     generatedAt: '2026-01-01',
   });
 
-  const noop = vi.fn();
-  const noopAsync = vi.fn(async () => {});
-  render(
-    <ProviderDataTable
-      dbId="tree"
-      personId="person"
-      localData={{ name: 'John Smith', birthPlace: 'Ohio' }}
-      augmentation={{ id: 'person', platforms: [platform], photos: [], descriptions: [], updatedAt: '2026-01-01' }}
-      hasPhoto={false}
-      hasFsPhoto={false}
-      hasWikiPhoto={false}
-      hasAncestryPhoto={false}
-      hasWikiTreePhoto={false}
-      hasLinkedInPhoto={false}
-      onSyncFromFamilySearch={noopAsync}
-      onScrapePhoto={noopAsync}
-      onFetchPhoto={noopAsync}
-      onShowUploadDialog={noop}
-      onShowAncestryUploadDialog={noop}
-      onShowLinkInput={noop}
-      syncLoading={false}
-      scrapeLoading={false}
-      fetchingPhotoFrom={null}
-    />
-  );
+  renderProviders();
 
   const desktopRow = await screen.findByRole('row', { name: /Ancestry.*John Adam Smith/ });
   expect(within(desktopRow).getByText('1 diff')).toBeTruthy();
   const desktopCell = within(desktopRow).getByRole('cell', { name: /John Adam Smith/ });
   expect(within(desktopCell).getByText('More detail')).toBeTruthy();
-  expect(within(desktopCell).getByRole('button', { name: 'Use' })).toBeTruthy();
+  expect(within(desktopCell).getByRole('button', { name: 'Use Name from Ancestry' })).toBeTruthy();
 
   const mobileHeader = screen.getByRole('button', { name: /Ancestry.*1 diff/ });
   fireEvent.click(mobileHeader);
   const mobileField = screen.getAllByText('More detail').find(label => !desktopCell.contains(label))
     ?.closest('.border-b');
   expect(mobileField).toBeInstanceOf(HTMLElement);
-  expect(within(mobileField as HTMLElement).getByRole('button', { name: 'Use' })).toBeTruthy();
+  expect(within(mobileField as HTMLElement).getByRole('button', { name: 'Use Name from Ancestry' })).toBeTruthy();
+});
+
+it.each(['different', 'more_detail'] as const)('offers Use for a missing parent and hides it for a parent marked %s', async status => {
+  vi.mocked(api.getMultiPlatformComparison).mockResolvedValueOnce({
+    personId: 'person', canonicalId: 'person', displayName: 'John Smith',
+    fields: [
+      {
+        fieldName: 'fatherName', label: 'Father', localValue: 'Local Father',
+        providerValues: { ancestry: { value: 'Provider Father', status } },
+      },
+      {
+        fieldName: 'motherName', label: 'Mother', localValue: null,
+        providerValues: { ancestry: { value: 'Provider Mother', status: 'missing_local' } },
+      },
+    ],
+    providers: [{ provider: 'ancestry', isLinked: true }],
+    summary: { totalFields: 2, matchingFields: 0, differingFields: Number(status === 'different'), missingOnProviders: {} },
+    generatedAt: '2026-01-01',
+  });
+
+  renderProviders();
+
+  const desktopRow = await screen.findByRole('row', { name: /Ancestry.*Provider Father/ });
+  expect(within(desktopRow).queryByRole('button', { name: 'Use Father from Ancestry' })).toBeNull();
+  expect(within(desktopRow).getByRole('button', { name: 'Use Mother from Ancestry' })).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('button', { name: /^Ancestry/ }));
+  expect(screen.getAllByRole('button', { name: 'Use Mother from Ancestry' })).toHaveLength(2);
+  expect(screen.queryByRole('button', { name: 'Use Father from Ancestry' })).toBeNull();
+});
+
+// Happy DOM does not synthesize the native click from a key press.
+function pressButton(button: HTMLElement, key: 'Enter' | ' ') {
+  expect(button).toBeInstanceOf(HTMLButtonElement);
+  expect(document.activeElement).toBe(button);
+  expect(fireEvent.keyDown(button, { key })).toBe(true);
+  expect(fireEvent.keyUp(button, { key })).toBe(true);
+  fireEvent.click(button, { detail: 0 });
+}
+
+it('allows keyboard activation of card actions independently of the card toggle', () => {
+  const { onShowAncestryUploadDialog, onShowLinkInput } = renderProviders();
+  const ancestryToggle = screen.getByRole('button', { name: 'Ancestry Linked' });
+  const upload = screen.getByRole('button', { name: 'Upload to Ancestry' });
+  upload.focus();
+  pressButton(upload, 'Enter');
+  expect(onShowAncestryUploadDialog).toHaveBeenCalledOnce();
+  expect(ancestryToggle.getAttribute('aria-expanded')).toBe('false');
+
+  const wikiTreeToggle = screen.getByRole('button', { name: /^WikiTree/ });
+  const link = screen.getAllByRole('button', { name: 'Link WikiTree' })[0];
+  link.focus();
+  pressButton(link, ' ');
+  expect(onShowLinkInput).toHaveBeenCalledWith('wikitree');
+  expect(wikiTreeToggle.getAttribute('aria-expanded')).toBe('false');
+
+  const profile = screen.getByRole('link', { name: 'Open Ancestry profile' });
+  expect(profile.getAttribute('href')).toBe('https://www.ancestry.com/');
+  expect(ancestryToggle.contains(profile)).toBe(false);
+  expect(ancestryToggle.contains(upload)).toBe(false);
+});
+
+it('keeps keyboard focus on the toggle as its expanded state changes', () => {
+  renderProviders();
+  const toggle = screen.getByRole('button', { name: 'Ancestry Linked' });
+  toggle.focus();
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+
+  pressButton(toggle, 'Enter');
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect(document.activeElement).toBe(toggle);
+
+  pressButton(toggle, ' ');
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(document.activeElement).toBe(toggle);
+});
+
+it.each([
+  ['ancestry', 'Ancestry'],
+  ['wikitree', 'WikiTree'],
+  ['wikipedia', 'Wikipedia'],
+  ['linkedin', 'LinkedIn'],
+] as const)('offers change and confirmed removal for %s on both layouts and returns focus to Link', async (platform, name) => {
+  const { onShowLinkInput } = renderProviders(platform);
+  const change = screen.getAllByRole('button', { name: `Change link for ${name}` });
+  const remove = screen.getAllByRole('button', { name: `Remove link for ${name}` });
+  expect(change).toHaveLength(2);
+  expect(remove).toHaveLength(2);
+
+  change[0].focus();
+  pressButton(change[0], 'Enter');
+  expect(onShowLinkInput).toHaveBeenCalledWith(platform);
+
+  remove[0].focus();
+  pressButton(remove[0], ' ');
+  const dialog = screen.getByRole('dialog', { name: `Remove ${name} link?` });
+  expect(within(dialog).getByText('Downloaded photos will stay on this person.')).toBeTruthy();
+  const cancel = within(dialog).getByRole('button', { name: 'Cancel' });
+  await waitFor(() => expect(document.activeElement).toBe(cancel));
+  pressButton(cancel, 'Enter');
+  expect(api.removePlatformLink).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(remove[0]);
+
+  vi.mocked(api.removePlatformLink).mockResolvedValueOnce({
+    id: 'person', platforms: [], photos: [], descriptions: [], updatedAt: '2026-01-01',
+  });
+  remove[1].focus();
+  pressButton(remove[1], 'Enter');
+  const confirmation = screen.getByRole('dialog', { name: `Remove ${name} link?` });
+  const confirm = within(confirmation).getByRole('button', { name: 'Remove link' });
+  await waitFor(() => expect(document.activeElement).toBe(within(confirmation).getByRole('button', { name: 'Cancel' })));
+  confirm.focus();
+  pressButton(confirm, 'Enter');
+
+  const desktopRow = screen.getByRole('row', { name: new RegExp(name) });
+  const link = await within(desktopRow).findByRole('button', { name: `Link ${name}` });
+  expect(within(desktopRow).getByText('Not linked')).toBeTruthy();
+  expect(api.removePlatformLink).toHaveBeenCalledWith('person', platform);
+  await waitFor(() => expect(document.activeElement).toBe(link));
 });

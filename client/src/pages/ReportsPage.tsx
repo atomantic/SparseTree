@@ -6,18 +6,14 @@ import {
   CheckCircle2,
   XCircle,
   Loader2,
-  TestTube2,
-  Boxes,
   FileCode2,
   Play,
   Square,
-} from 'lucide-react';
+} from '../lib/icons';
 import { api } from '../services/api';
 import { useSSE } from '../hooks/useSSE';
 
 interface ReportStatus {
-  e2e: boolean;
-  featureCoverage: boolean;
   codeCoverage: boolean;
 }
 
@@ -30,12 +26,10 @@ interface TestRun {
   exitCode?: number;
 }
 
-type TestType = 'unit' | 'e2e' | 'feature-coverage' | 'code-coverage';
+type TestType = 'unit' | 'code-coverage';
 
 export function ReportsPage() {
   const [status, setStatus] = useState<ReportStatus>({
-    e2e: false,
-    featureCoverage: false,
     codeCoverage: false,
   });
   const [loading, setLoading] = useState(true);
@@ -164,50 +158,18 @@ export function ReportsPage() {
         </button>
       </div>
 
-      {/* Reports Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-        {/* Code Coverage Report */}
-        <ReportCard
-          icon={<FileCode2 size={24} />}
-          title="Code Coverage"
-          description="Unit and integration test code coverage with line-by-line details"
-          available={status.codeCoverage}
-          url="/code-coverage/index.html"
-          testType="code-coverage"
-          isRunning={runningType === 'code-coverage'}
-          isAnyRunning={isRunning}
-          onRun={handleRunTests}
-          onOpen={openReport}
-        />
-
-        {/* Feature Coverage Report */}
-        <ReportCard
-          icon={<Boxes size={24} />}
-          title="Feature Coverage"
-          description="BDD feature matrix showing tested vs untested features by priority"
-          available={status.featureCoverage}
-          url="/coverage-report/index.html"
-          testType="feature-coverage"
-          isRunning={runningType === 'feature-coverage'}
-          isAnyRunning={isRunning}
-          onRun={handleRunTests}
-          onOpen={openReport}
-        />
-
-        {/* E2E Test Report */}
-        <ReportCard
-          icon={<TestTube2 size={24} />}
-          title="E2E Test Report"
-          description="Playwright end-to-end test results with screenshots and traces"
-          available={status.e2e}
-          url="/playwright-report/index.html"
-          testType="e2e"
-          isRunning={runningType === 'e2e'}
-          isAnyRunning={isRunning}
-          onRun={handleRunTests}
-          onOpen={openReport}
-        />
-      </div>
+      <ReportCard
+        icon={<FileCode2 size={24} />}
+        title="Code Coverage"
+        description="Unit and integration test code coverage with line-by-line details"
+        available={status.codeCoverage}
+        url="/code-coverage/index.html"
+        testType="code-coverage"
+        isRunning={runningType === 'code-coverage'}
+        isAnyRunning={isRunning}
+        onRun={handleRunTests}
+        onOpen={openReport}
+      />
 
       {/* Test Run Status */}
       {testRun && (
@@ -279,8 +241,6 @@ export function ReportsPage() {
         <h2 className="text-base sm:text-lg font-semibold text-app-text mb-4">Report Status</h2>
         <div className="space-y-2">
           <StatusRow label="Code Coverage" available={status.codeCoverage} path="/code-coverage/" />
-          <StatusRow label="Feature Coverage" available={status.featureCoverage} path="/coverage-report/" />
-          <StatusRow label="E2E Test Report" available={status.e2e} path="/playwright-report/" />
         </div>
         <p className="text-xs text-app-text-subtle mt-4">
           Reports are generated into <code className="text-app-accent">client/public/</code> and served by Vite during development.
@@ -363,7 +323,7 @@ function ReportCard({ icon, title, description, available, url, testType, isRunn
           disabled={isAnyRunning}
           className={`w-full flex items-center justify-center gap-2 px-4 py-2 min-h-[40px] rounded-lg transition-colors ${
             isRunning
-              ? 'bg-app-accent text-app-text'
+              ? 'bg-app-accent text-white'
               : isAnyRunning
                 ? 'bg-app-border text-app-text-muted cursor-not-allowed'
                 : 'bg-app-accent/20 text-app-accent hover:bg-app-accent/30'

@@ -24,9 +24,9 @@ async function openPerson(page: Page) {
     return route.fulfill({ json: { success: true, data } });
   });
   await page.goto('/person/sample/p1');
-  const edits = page.getByTitle('Edit', { exact: true });
-  const photo = page.getByTitle('Use as primary');
-  await expect(edits.first()).toBeAttached();
+  const edits = page.getByRole('button', { name: /^Edit / });
+  const photo = page.getByRole('button', { name: 'Use as primary' });
+  await expect(edits).toHaveCount(6);
   await expect(photo).toHaveCount(1);
   return [...(await edits.all()), photo];
 }

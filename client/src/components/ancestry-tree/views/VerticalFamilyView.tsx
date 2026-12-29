@@ -8,9 +8,9 @@
  * - Zoom/pan support
  */
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { ChevronUp, ChevronDown } from 'lucide-react';
+import { ChevronUp, ChevronDown } from '../../../lib/icons';
 import * as d3 from 'd3';
-import { Link } from 'react-router-dom';
+import { Link } from '../../../lib/router';
 import type { AncestryTreeResult, AncestryFamilyUnit, ExpandAncestryRequest, AncestryPersonCard } from '@fsf/shared';
 import { AvatarPlaceholder } from '../../avatars/AvatarPlaceholder';
 import { GENDER_COLORS } from '../utils/lineageColors';
@@ -38,7 +38,6 @@ interface TreeNode {
   person: AncestryPersonCard;
   parentUnits?: AncestryFamilyUnit[];
   generation: number;
-  isExpanded: boolean;
   fatherId?: string;
   motherId?: string;
   childId?: string; // The child this node is a parent of
@@ -57,6 +56,125 @@ interface ConnectorPath {
   isCoupleLine?: boolean; // For styling the horizontal bar between parents
 }
 
+interface PersonCardProps {
+  node: PositionedNode;
+  dbId: string;
+  offsetX: number;
+  offsetY: number;
+  isExpanding: boolean;
+  onLoadAncestors?: (personId: string, isFather: boolean) => Promise<void>;
+  onToggleAncestors: (personId: string, isExpanded: boolean) => void;
+}
+
+function PersonCard({ node, dbId, offsetX, offsetY, isExpanding, onLoadAncestors, onToggleAncestors }: PersonCardProps) {
+  const { person, parentUnits } = node;
+  const genderColors = GENDER_COLORS[person.gender || 'unknown'];
+
+  const hasDisplayedParents = Boolean(node.fatherId || node.motherId);
+  const hasParentData = Boolean(parentUnits?.[0]?.father || parentUnits?.[0]?.mother);
+  const canLoadFromApi = person.hasMoreAncestors && !hasParentData && Boolean(onLoadAncestors);
+  const isRoot = node.generation === 0;
+  const hasOnlyOneDisplayedRootParent = isRoot && hasDisplayedParents && !(node.fatherId && node.motherId);
+  const showExpandButton = !hasOnlyOneDisplayedRootParent && (hasDisplayedParents || hasParentData || canLoadFromApi);
+
+  // For root, card is wider so we need to adjust centering
+  const cardWidth = isRoot ? NODE_WIDTH + 40 : NODE_WIDTH;
+
+  return (
+    <div
+      className="absolute"
+      style={{
+        left: node.x + offsetX - cardWidth / 2,
+        top: node.y + offsetY,
+        width: cardWidth,
+      }}
+    >
+      <div className="relative flex flex-col items-center" style={{ width: cardWidth }}>
+        {/* Keep the same toggle above the card as the branch opens and closes. */}
+        {showExpandButton && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (isExpanding) return;
+              if (hasDisplayedParents || hasParentData) {
+                onToggleAncestors(person.id, hasDisplayedParents);
+              } else {
+                void onLoadAncestors?.(person.id, true);
+              }
+            }}
+            aria-disabled={isExpanding}
+            aria-expanded={hasDisplayedParents}
+            className="absolute -top-3 left-1/2 -translate-x-1/2 z-20 w-6 h-6 rounded-full bg-app-card border border-app-border flex items-center justify-center hover:bg-app-hover shadow-sm cursor-pointer aria-disabled:opacity-50"
+            title={hasDisplayedParents ? "Hide ancestors" : (hasParentData ? "Show ancestors" : "Load ancestors")}
+          >
+            {isExpanding ? (
+              <div className="w-3 h-3 border-2 border-app-text-muted border-t-transparent rounded-full animate-spin" />
+            ) : hasDisplayedParents ? (
+              <ChevronDown className="w-4 h-4 text-app-text-secondary" />
+            ) : (
+              <ChevronUp className="w-4 h-4 text-app-text-secondary" />
+            )}
+          </button>
+        )}
+
+        {/* Person card - vertical layout with photo on top, gender bar at bottom */}
+        <Link
+          to={`/person/${dbId}/${person.id}`}
+          data-person-id={person.id}
+          className={`flex flex-col rounded-lg shadow-md hover:shadow-lg transition-all overflow-hidden border`}
+          style={{
+            width: cardWidth,
+            height: isRoot ? NODE_HEIGHT + 20 : NODE_HEIGHT,
+            borderColor: 'var(--color-app-border)',
+            backgroundColor: 'var(--color-app-card)',
+          }}
+        >
+          {/* Photo area - takes ~65% of card height */}
+          <div
+            className="w-full flex items-center justify-center overflow-hidden"
+            style={{
+              backgroundColor: genderColors.bg,
+              height: isRoot ? '65%' : '60%',
+            }}
+          >
+            {person.photoUrl ? (
+              <img
+                src={person.photoUrl}
+                alt={person.name}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <AvatarPlaceholder gender={person.gender} className={isRoot ? 'w-16 h-16' : 'w-14 h-14'} />
+            )}
+          </div>
+
+          {/* Info area */}
+          <div className="flex-1 flex flex-col items-center justify-center px-2 py-1 text-center">
+            <div className={`font-semibold text-app-text leading-tight ${isRoot ? 'text-sm' : 'text-xs'}`} style={{
+              display: '-webkit-box',
+              WebkitLineClamp: 2,
+              WebkitBoxOrient: 'vertical',
+              overflow: 'hidden',
+            }}>
+              {person.name}
+            </div>
+            <div className={`text-app-text-muted ${isRoot ? 'text-xs' : 'text-[10px]'}`}>
+              {person.lifespan}
+            </div>
+          </div>
+
+          {/* Gender color bar at bottom */}
+          <div
+            className="w-full h-1 flex-shrink-0"
+            style={{ backgroundColor: genderColors.border }}
+          />
+        </Link>
+      </div>
+    </div>
+  );
+}
+
 export function VerticalFamilyView({
   data,
   dbId,
@@ -71,7 +189,6 @@ export function VerticalFamilyView({
 
   // Store positioned nodes in state for incremental updates
   const [nodePositions, setNodePositions] = useState<Map<string, PositionedNode>>(() => new Map());
-  const [expandedNodes, setExpandedNodes] = useState<Set<string>>(() => new Set());
 
   // Build a lookup map for person data from the tree
   const personLookup = useCallback((): Map<string, { person: AncestryPersonCard; parentUnits?: AncestryFamilyUnit[] }> => {
@@ -101,9 +218,13 @@ export function VerticalFamilyView({
     });
   }, []);
 
+  const positionedRoot = useRef<string | undefined>(undefined);
+
   // Initialize the tree with root and first generation
   // X positions are FIXED and never change - only Y positions adjust for row alignment
   useEffect(() => {
+    if (positionedRoot.current === data.rootPerson.id) return;
+    positionedRoot.current = data.rootPerson.id;
     const lookup = personLookup();
     const positions = new Map<string, PositionedNode>();
     const expanded = new Set<string>();
@@ -115,7 +236,6 @@ export function VerticalFamilyView({
       person: rootData.person,
       parentUnits: rootData.parentUnits,
       generation: 0,
-      isExpanded: true,
       x: 0,
       y: 0,
       side: 'root',
@@ -215,7 +335,6 @@ export function VerticalFamilyView({
           person: unit.father,
           parentUnits: fatherData?.parentUnits,
           generation,
-          isExpanded: autoExpand,
           childId,
           x: fatherX,
           y: 0,
@@ -231,7 +350,6 @@ export function VerticalFamilyView({
           person: unit.mother,
           parentUnits: motherData?.parentUnits,
           generation,
-          isExpanded: autoExpand,
           childId,
           x: motherX,
           y: 0,
@@ -253,7 +371,6 @@ export function VerticalFamilyView({
           person: rootUnit.father,
           parentUnits: fatherData?.parentUnits,
           generation: 1,
-          isExpanded: true,
           childId: data.rootPerson.id,
           x: fatherX,
           y: 0,
@@ -274,7 +391,6 @@ export function VerticalFamilyView({
           person: rootUnit.mother,
           parentUnits: motherData?.parentUnits,
           generation: 1,
-          isExpanded: true,
           childId: data.rootPerson.id,
           x: motherX,
           y: 0,
@@ -300,25 +416,7 @@ export function VerticalFamilyView({
     });
 
     setNodePositions(positions);
-    setExpandedNodes(expanded);
   }, [data.rootPerson.id, recalculateYPositions, personLookup]); // Only run on initial load or root change
-
-  // Sync parentUnits when new data arrives (e.g., after loading ancestors from API)
-  useEffect(() => {
-    const lookup = personLookup();
-    setNodePositions(prev => {
-      let changed = false;
-      const positions = new Map(prev);
-      positions.forEach((node, id) => {
-        const freshData = lookup.get(id);
-        if (freshData && freshData.parentUnits !== node.parentUnits) {
-          node.parentUnits = freshData.parentUnits;
-          changed = true;
-        }
-      });
-      return changed ? positions : prev;
-    });
-  }, [data, personLookup]);
 
   // Helper to check if a position collides with existing nodes at a generation
   const hasCollision = useCallback((positions: Map<string, PositionedNode>, x: number, generation: number, excludeIds: string[] = []) => {
@@ -430,7 +528,6 @@ export function VerticalFamilyView({
           person: unit.father,
           parentUnits: fatherData?.parentUnits,
           generation: newGen,
-          isExpanded: false,
           childId: nodeId,
           x: fatherX,
           y: 0,
@@ -446,7 +543,6 @@ export function VerticalFamilyView({
           person: unit.mother,
           parentUnits: motherData?.parentUnits,
           generation: newGen,
-          isExpanded: false,
           childId: nodeId,
           x: motherX,
           y: 0,
@@ -455,16 +551,36 @@ export function VerticalFamilyView({
         node.motherId = unit.mother.id;
       }
 
-      node.isExpanded = true;
-
       // Only recalculate Y positions (X positions are fixed)
       recalculateYPositions(positions);
 
       return positions;
     });
-
-    setExpandedNodes(prev => new Set(prev).add(nodeId));
   }, [personLookup, recalculateYPositions, hasCollision, shiftExistingNodesOutward]);
+
+  const previousLookup = useRef<ReturnType<typeof personLookup> | undefined>(undefined);
+  useEffect(() => {
+    const lookup = personLookup();
+    const previous = previousLookup.current;
+    previousLookup.current = lookup;
+    if (!previous?.has(data.rootPerson.id)) return;
+
+    setNodePositions(prev => {
+      const positions = new Map(prev);
+      for (const [id, node] of prev) {
+        const fresh = lookup.get(id);
+        if (fresh) positions.set(id, { ...node, ...fresh });
+      }
+      return positions;
+    });
+
+    // Only open branches that gained parents in this update.
+    for (const [id, entry] of previous) {
+      if (entry.person.hasMoreAncestors && !entry.parentUnits?.length && lookup.get(id)?.parentUnits?.length) {
+        expandNode(id);
+      }
+    }
+  }, [data.rootPerson.id, expandNode, personLookup]);
 
   // Collapse a node: remove parents and recalculate Y positions only
   const collapseNode = useCallback((nodeId: string) => {
@@ -483,31 +599,32 @@ export function VerticalFamilyView({
       };
 
       removeAncestors(nodeId);
-      node.fatherId = undefined;
-      node.motherId = undefined;
-      node.isExpanded = false;
+      // Shared parent cards may have been removed from another open branch too.
+      for (const [id, remaining] of positions) {
+        const fatherId = id !== nodeId && remaining.fatherId && positions.has(remaining.fatherId)
+          ? remaining.fatherId : undefined;
+        const motherId = id !== nodeId && remaining.motherId && positions.has(remaining.motherId)
+          ? remaining.motherId : undefined;
+        if (fatherId !== remaining.fatherId || motherId !== remaining.motherId) {
+          positions.set(id, { ...remaining, fatherId, motherId });
+        }
+      }
 
       // Only recalculate Y positions (X positions stay fixed)
       recalculateYPositions(positions);
 
       return positions;
     });
-
-    setExpandedNodes(prev => {
-      const next = new Set(prev);
-      next.delete(nodeId);
-      return next;
-    });
   }, [recalculateYPositions]);
 
   // Toggle expansion for a person
-  const handleToggleExpand = useCallback((personId: string) => {
-    if (expandedNodes.has(personId)) {
+  const handleToggleExpand = useCallback((personId: string, isExpanded: boolean) => {
+    if (isExpanded) {
       collapseNode(personId);
     } else {
       expandNode(personId);
     }
-  }, [expandedNodes, expandNode, collapseNode]);
+  }, [expandNode, collapseNode]);
 
   // Handle loading more ancestors from API
   const handleLoadAncestors = useCallback(async (personId: string, isFather: boolean) => {
@@ -516,8 +633,6 @@ export function VerticalFamilyView({
       ? { fatherId: personId }
       : { motherId: personId };
     await onExpand(request, `expand_${personId}`);
-    // Auto-expand after loading - need to re-init to pick up new data
-    // The data prop will change, triggering useEffect
   }, [onExpand]);
 
 
@@ -547,10 +662,10 @@ export function VerticalFamilyView({
     const paths: ConnectorPath[] = [];
 
     nodes.forEach(node => {
-      if (!node.fatherId && !node.motherId) return;
-
       const father = node.fatherId ? nodeMap.get(node.fatherId) : undefined;
       const mother = node.motherId ? nodeMap.get(node.motherId) : undefined;
+      const parent = father ?? mother;
+      if (!parent) return;
 
       const childTopY = node.y;
       const parentY = node.y - VERTICAL_GAP;
@@ -609,7 +724,6 @@ export function VerticalFamilyView({
         });
       } else {
         // Single parent - simple L-shaped connector
-        const parent = father || mother!;
         paths.push({
           points: [
             { x: node.x, y: childTopY },
@@ -721,139 +835,6 @@ export function VerticalFamilyView({
     d3.select(container).transition().duration(200).call(zoomRef.current.scaleBy, 0.7);
   }, []);
 
-  // Find parent pairs for couple collapse buttons
-  const parentPairs = positionedNodes
-    .filter(n => n.fatherId && n.motherId)
-    .map(child => {
-      const father = nodePositions.get(child.fatherId!);
-      const mother = nodePositions.get(child.motherId!);
-      if (!father || !mother) return null;
-      return { childId: child.id, father, mother };
-    })
-    .filter(Boolean) as { childId: string; father: PositionedNode; mother: PositionedNode }[];
-
-  // Person card component
-  const PersonCard = ({ node, isRoot = false }: { node: PositionedNode; isRoot?: boolean }) => {
-    const { person, parentUnits } = node;
-    const genderColors = GENDER_COLORS[person.gender || 'unknown'];
-
-    // Check if parents are actually DISPLAYED in the tree (not just in data)
-    const hasDisplayedParents = !!(node.fatherId || node.motherId);
-    const hasBothDisplayedParents = !!(node.fatherId && node.motherId);
-
-    // Check if parent data exists (for showing expand when collapsed)
-    const hasParentData = parentUnits && parentUnits.length > 0 && (parentUnits[0].father || parentUnits[0].mother);
-    const hasBothParentData = parentUnits?.[0]?.father && parentUnits?.[0]?.mother;
-
-    // Can load more from API (no parent data yet but hasMoreAncestors flag)
-    const canLoadFromApi = person.hasMoreAncestors && !hasParentData && onExpand;
-
-    // Can expand to show already-loaded parents
-    const canExpandLoaded = hasParentData && !hasDisplayedParents;
-
-    const isExpanding = expandingNodes.has(`expand_${person.id}`);
-
-    // Show individual expand button if:
-    // 1. Can load from API (no data yet)
-    // 2. Can expand single parent (data exists, not displayed, only one parent)
-    // 3. Can expand couple (data exists, not displayed) - but couple button handles when displayed
-    const showExpandButton = canLoadFromApi || (canExpandLoaded && !hasBothParentData) || (canExpandLoaded && !hasBothDisplayedParents && hasBothParentData);
-
-    // For root, card is wider so we need to adjust centering
-    const cardWidth = isRoot ? NODE_WIDTH + 40 : NODE_WIDTH;
-
-    return (
-      <div
-        className="absolute"
-        style={{
-          left: node.x + offsetX - cardWidth / 2,
-          top: node.y + offsetY,
-          width: cardWidth,
-        }}
-      >
-        <div className="relative flex flex-col items-center" style={{ width: cardWidth }}>
-          {/* Expand/Collapse button (above card) - for single parent or loading */}
-          {showExpandButton && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                if (canExpandLoaded) {
-                  handleToggleExpand(person.id);
-                } else if (canLoadFromApi) {
-                  handleLoadAncestors(person.id, true);
-                }
-              }}
-              disabled={isExpanding}
-              className="absolute -top-3 left-1/2 -translate-x-1/2 z-10 w-6 h-6 rounded-full bg-app-card border border-app-border flex items-center justify-center hover:bg-app-hover shadow-sm cursor-pointer disabled:opacity-50"
-              title={hasDisplayedParents ? "Hide ancestors" : (hasParentData ? "Show ancestors" : "Load ancestors")}
-            >
-              {isExpanding ? (
-                <div className="w-3 h-3 border-2 border-app-text-muted border-t-transparent rounded-full animate-spin" />
-              ) : hasDisplayedParents ? (
-                <ChevronDown className="w-4 h-4 text-app-text-secondary" />
-              ) : (
-                <ChevronUp className="w-4 h-4 text-app-text-secondary" />
-              )}
-            </button>
-          )}
-
-          {/* Person card - vertical layout with photo on top, gender bar at bottom */}
-          <Link
-            to={`/person/${dbId}/${person.id}`}
-            data-person-id={person.id}
-            className={`flex flex-col rounded-lg shadow-md hover:shadow-lg transition-all overflow-hidden border`}
-            style={{
-              width: cardWidth,
-              height: isRoot ? NODE_HEIGHT + 20 : NODE_HEIGHT,
-              borderColor: 'var(--color-app-border)',
-              backgroundColor: 'var(--color-app-card)',
-            }}
-          >
-            {/* Photo area - takes ~65% of card height */}
-            <div
-              className="w-full flex items-center justify-center overflow-hidden"
-              style={{
-                backgroundColor: genderColors.bg,
-                height: isRoot ? '65%' : '60%',
-              }}
-            >
-              {person.photoUrl ? (
-                <img
-                  src={person.photoUrl}
-                  alt={person.name}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <AvatarPlaceholder gender={person.gender} className={isRoot ? 'w-16 h-16' : 'w-14 h-14'} />
-              )}
-            </div>
-
-            {/* Info area */}
-            <div className="flex-1 flex flex-col items-center justify-center px-2 py-1 text-center">
-              <div className={`font-semibold text-app-text leading-tight ${isRoot ? 'text-sm' : 'text-xs'}`} style={{
-                display: '-webkit-box',
-                WebkitLineClamp: 2,
-                WebkitBoxOrient: 'vertical',
-                overflow: 'hidden',
-              }}>
-                {person.name}
-              </div>
-              <div className={`text-app-text-muted ${isRoot ? 'text-xs' : 'text-[10px]'}`}>
-                {person.lifespan}
-              </div>
-            </div>
-
-            {/* Gender color bar at bottom */}
-            <div
-              className="w-full h-1 flex-shrink-0"
-              style={{ backgroundColor: genderColors.border }}
-            />
-          </Link>
-        </div>
-      </div>
-    );
-  };
-
   return (
     <div className="h-full flex flex-col bg-app-bg">
       {/* Controls */}
@@ -921,39 +902,14 @@ export function VerticalFamilyView({
             <PersonCard
               key={node.person.id}
               node={node}
-              isRoot={node.generation === 0}
+              dbId={dbId}
+              offsetX={offsetX}
+              offsetY={offsetY}
+              isExpanding={expandingNodes.has(`expand_${node.id}`)}
+              onLoadAncestors={onExpand ? handleLoadAncestors : undefined}
+              onToggleAncestors={handleToggleExpand}
             />
           ))}
-
-          {/* Couple collapse buttons (above child node, centered between parents) */}
-          {parentPairs.map(({ childId }) => {
-            const child = nodePositions.get(childId);
-            if (!child) return null;
-            const buttonY = child.y; // Halfway into the child card
-            const isExpanded = child.isExpanded;
-
-            return (
-              <button
-                key={`couple-${childId}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleToggleExpand(childId);
-                }}
-                className="absolute z-20 w-6 h-6 rounded-full bg-app-card border border-app-border flex items-center justify-center hover:bg-app-hover shadow-sm cursor-pointer"
-                style={{
-                  left: child.x + offsetX - 12,
-                  top: buttonY + offsetY - 12,
-                }}
-                title={isExpanded ? "Hide ancestors" : "Show ancestors"}
-              >
-                {isExpanded ? (
-                  <ChevronDown className="w-4 h-4 text-app-text-secondary" />
-                ) : (
-                  <ChevronUp className="w-4 h-4 text-app-text-secondary" />
-                )}
-              </button>
-            );
-          })}
         </div>
       </div>
 

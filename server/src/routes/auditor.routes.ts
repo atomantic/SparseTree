@@ -5,13 +5,13 @@
  * run management, issue review, and SSE progress streaming.
  */
 
-import { Router, Request, Response } from 'express';
+import { createRouter, type Request, type Response } from '../lib/http.ts';
 import type { AuditRunConfig, AuditIssueType, AuditIssueSeverity, AuditProgress } from '@fsf/shared';
-import { auditorService as defaultAuditorService, AuditStartError } from '../services/auditor-agent.service.js';
-import { initSSEData } from '../utils/sseHelpers.js';
+import { auditorService as defaultAuditorService, AuditStartError } from '../services/auditor-agent.service.ts';
+import { initSSEData } from '../utils/sseHelpers.ts';
 
 export function createAuditorRouter(auditorService = defaultAuditorService) {
-  const router = Router();
+  const router = createRouter();
 
   // ============================================================================
   // RUN MANAGEMENT
@@ -188,8 +188,17 @@ export function createAuditorRouter(auditorService = defaultAuditorService) {
   // ============================================================================
 
   /**
+   * GET /:dbId/counts - Authoritative summary counts for the whole tree
+   */
+  router.get('/:dbId/counts', async (req: Request<{ dbId: string }>, res: Response) => {
+    const { dbId } = req.params;
+    const counts = await auditorService.getCounts(dbId);
+    res.json({ success: true, data: counts });
+  });
+
+  /**
    * GET /:dbId/issues - List issues (filterable)
-   * Query: ?type=impossible_date&severity=error&status=open&runId=xxx
+   * Query: ?type=impossible_date&severity=error&status=open&runId=xxx&personId=xxx
    */
   router.get('/:dbId/issues', async (req: Request<{ dbId: string }>, res: Response) => {
     const { dbId } = req.params;
@@ -198,6 +207,7 @@ export function createAuditorRouter(auditorService = defaultAuditorService) {
       severity: req.query.severity as AuditIssueSeverity | undefined,
       status: req.query.status as string | undefined,
       runId: req.query.runId as string | undefined,
+      personId: req.query.personId as string | undefined,
     };
 
     const issues = await auditorService.getIssues(dbId, filters);

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
-import express, { type Request, type Response } from 'express';
+import { createServerApp, type ServerApp, type Request, type Response } from '../../../server/src/lib/http.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_REQUEST_TIMEOUT_MS,
@@ -11,9 +11,9 @@ import {
   ROUTER_TIMEOUT_MS,
   requestTimeout,
   resolveRouterTimeout,
-} from '../../../server/src/middleware/requestTimeout.js';
+} from '../../../server/src/middleware/requestTimeout.ts';
 
-vi.mock('../../../server/src/lib/logger.js', () => ({
+vi.mock('../../../server/src/lib/logger.ts', () => ({
   logger: { warn: vi.fn() },
 }));
 
@@ -28,6 +28,8 @@ const AUTOMATION_ROUTERS = [
 ] as const;
 
 const MOUNTED_ROUTERS = [
+  '/api/providers',
+  '/api/runs',
   '/api/databases',
   '/api/persons',
   '/api/search',
@@ -36,7 +38,6 @@ const MOUNTED_ROUTERS = [
   '/api/export',
   '/api/browser',
   '/api/augment',
-  '/api/genealogy-providers',
   '/api/scrape-providers',
   '/api/gedcom',
   '/api/sync',
@@ -61,7 +62,7 @@ const appSource = readFileSync(
 
 const servers: http.Server[] = [];
 
-const listen = (app: express.Express) => new Promise<http.Server>((resolve) => {
+const listen = (app: ServerApp) => new Promise<http.Server>((resolve) => {
   const server = http.createServer(app);
   servers.push(server);
   server.listen(0, '127.0.0.1', () => resolve(server));
@@ -125,7 +126,7 @@ afterEach(async () => {
 
 describe('requestTimeout', () => {
   it('returns a fast response without waiting for the timeout', async () => {
-    const app = express();
+    const app = createServerApp();
     app.use(requestTimeout());
     app.get('/fast', (_req, res) => {
       res.status(200).json({ ok: true });
@@ -140,7 +141,7 @@ describe('requestTimeout', () => {
   });
 
   it('sends 504 JSON and drops a late handler response without ERR_HTTP_HEADERS_SENT', async () => {
-    const app = express();
+    const app = createServerApp();
     const problems: unknown[] = [];
     app.use(requestTimeout(80));
     app.get('/slow', (_req, res) => {
@@ -170,7 +171,7 @@ describe('requestTimeout', () => {
   });
 
   it('does not throw when headers were already sent', async () => {
-    const app = express();
+    const app = createServerApp();
     const problems: unknown[] = [];
     app.use(requestTimeout(40));
     app.get('/partial', (_req, res) => {
@@ -193,7 +194,7 @@ describe('requestTimeout', () => {
   });
 
   it('skips SSE requests', async () => {
-    const app = express();
+    const app = createServerApp();
     app.use(requestTimeout(40));
     app.get('/events', (_req, res) => {
       setTimeout(() => {
@@ -277,7 +278,7 @@ describe('router timeout limits', () => {
     const mounted = [...appSource.matchAll(/app\.use\(\s*'([^']+)'/g)].map((match) => match[1]);
     expect(mounted).toEqual([...MOUNTED_ROUTERS]);
     expect(appSource).toContain(
-      "import { requestTimeout, resolveRouterTimeout } from './middleware/requestTimeout.js';",
+      "import { requestTimeout, resolveRouterTimeout } from './middleware/requestTimeout.ts';",
     );
     expect(appSource).toMatch(/requestTimeout\(\s*resolveRouterTimeout\(\s*req\.path\s*\)\s*\)/);
     expect(appSource).not.toMatch(/app\.use\(requestTimeout\)/);

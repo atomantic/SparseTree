@@ -1,14 +1,16 @@
-import express from 'express';
+import { readFile } from 'node:fs/promises';
+import { createServerApp, jsonBody, type Request, type Response, type NextFunction } from '../../../server/src/lib/http.ts';
 import request from 'supertest';
 import { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuditProgress, ProviderCache } from '@fsf/shared';
-import { createPostgresService } from '../../../server/src/db/postgres.service.js';
-import { createAuditorService } from '../../../server/src/services/auditor-agent.service.js';
-import { createAuditorRouter } from '../../../server/src/routes/auditor.routes.js';
-import { getCachedProviderData } from '../../../server/src/utils/providerCache.js';
+import { createPostgresService } from '../../../server/src/db/postgres.service.ts';
+import { createAuditPersistence } from '../../../server/src/services/audit-persistence.ts';
+import { createAuditorService } from '../../../server/src/services/auditor-agent.service.ts';
+import { createAuditorRouter } from '../../../server/src/routes/auditor.routes.ts';
+import { getCachedProviderData } from '../../../server/src/utils/providerCache.ts';
 
-vi.mock('../../../server/src/utils/providerCache.js', { spy: true });
+vi.mock('../../../server/src/utils/providerCache.ts', { spy: true });
 
 const readProviderCache = vi.mocked(getCachedProviderData);
 
@@ -89,6 +91,101 @@ describePostgres('PostgreSQL auditor persistence and lifecycle', () => {
     });
   });
 
+  it('remembers rejected and dismissed findings and reports a changed finding again', async () => {
+    await store.run("UPDATE vital_event SET date_year = 2030 WHERE person_id = 'root' AND event_type = 'death'");
+    const checksEnabled = ['impossible_date', 'missing_gender'] as const;
+    const config = { checksEnabled: [...checksEnabled] };
+    const first = await drain(walk('db', config));
+    expect(first.at(-1)).toMatchObject({ type: 'completed', issuesFound: 4 });
+
+    const findings = await auditor.getIssues('db', { status: 'open' });
+    const rejected = findings.find(issue => issue.personId === 'father')!;
+    const dismissed = findings.find(issue => issue.issueType === 'impossible_date')!;
+    expect(rejected.suggestedValue).toBe('male');
+    expect(dismissed.suggestedValue).toBeNull();
+    expect(await auditor.rejectIssue(rejected.issueId)).toEqual({ success: true });
+    expect(await auditor.acceptIssue(dismissed.issueId)).toEqual({ success: true });
+
+    const second = await drain(walk('db', config));
+    expect(second.at(-1)).toMatchObject({ type: 'completed', personsChecked: 4, issuesFound: 0 });
+    expect((await auditor.getIssues('db', { status: 'open' })).map(issue => issue.personId).sort())
+      .toEqual(['grandfather', 'mother']);
+    expect(await auditor.getIssue(rejected.issueId)).toMatchObject({ status: 'rejected' });
+    expect(await auditor.getIssue(dismissed.issueId)).toMatchObject({ status: 'accepted' });
+
+    await store.run("UPDATE vital_event SET date_year = 2040 WHERE person_id = 'root' AND event_type = 'death'");
+    const third = await drain(walk('db', config));
+    expect(third.at(-1)).toMatchObject({ type: 'completed', issuesFound: 1 });
+    expect(await auditor.getIssues('db', { status: 'open', type: 'impossible_date' })).toEqual([
+      expect.objectContaining({ personId: 'root', description: expect.stringContaining('140 years') }),
+    ]);
+  });
+
+  it('keeps one open copy across tree and path workers while recording new findings for a different tree', async () => {
+    const first = await drain(walk('AUDIT-TEST-ROOT'));
+    const original = await auditor.getIssues('db', { status: 'open' });
+    const second = await drain(walk('root'));
+    expect(first.at(-1)).toMatchObject({ type: 'completed', issuesFound: 4 });
+    expect(second.at(-1)).toMatchObject({ type: 'completed', personsChecked: 4, issuesFound: 0 });
+
+    const path = await createAuditorService(store).auditPath('db', ['root', 'father', 'mother', 'grandfather']);
+    expect(path).toMatchObject({ issues: [], personsChecked: 4 });
+    expect(await auditor.getRun(path.runId)).toMatchObject({ status: 'completed', issuesFound: 0 });
+    expect(await auditor.getIssues('db', { status: 'open' })).toEqual(original);
+    expect(Object.values((await auditor.getIssueOverlay('db')).issues).map(issue => issue.count)).toEqual([1, 1, 1, 1]);
+
+    await store.run("INSERT INTO database_info (db_id, root_id) VALUES ('another-tree', 'father')");
+    const other = await auditor.auditPath('another-tree', ['father']);
+    expect(other.issues).toEqual([expect.objectContaining({ personId: 'father', issueType: 'missing_gender' })]);
+    expect(await auditor.getRun(other.runId)).toMatchObject({ dbId: 'another-tree', issuesFound: 1 });
+  });
+
+  it('reports a matching finding after an accepted fix if the problem returns', async () => {
+    const { issues: [original] } = await auditor.auditPath('db', ['father'], ['missing_gender']);
+    expect(await auditor.acceptIssue(original.issueId)).toEqual({ success: true });
+    expect((await auditor.auditPath('db', ['father'], ['missing_gender'])).issues).toEqual([]);
+
+    await store.run("UPDATE person SET gender = NULL WHERE person_id = 'father'");
+    const repeated = await auditor.auditPath('db', ['father'], ['missing_gender']);
+    expect(repeated.issues).toEqual([
+      expect.objectContaining({ personId: original.personId, description: original.description, status: 'open' }),
+    ]);
+    expect(await auditor.getIssue(original.issueId)).toMatchObject({ status: 'accepted', suggestedValue: 'male' });
+    expect(await auditor.getChanges('db')).toEqual([expect.objectContaining({ issueId: original.issueId })]);
+  });
+
+  it('migrates older duplicates without deleting decisions, applied fixes, or other trees’ findings', async () => {
+    const migration = await readFile(new URL('../../../server/src/db/postgres-migrations/005_deduplicate_audit_issues.sql', import.meta.url), 'utf8');
+    await store.run(`
+      DROP INDEX idx_audit_issue_repeat_lookup;
+      INSERT INTO audit_run (run_id, db_id, root_person_id, config) VALUES
+        ('old', 'db', 'root', '{}'), ('new', 'db', 'root', '{}'), ('other', 'other-tree', 'root', '{}');
+      INSERT INTO audit_issue (issue_id, run_id, person_id, issue_type, severity, description, suggested_value, status, created_at)
+      SELECT issue_id, run_id, 'root', 'impossible_date', 'error', description, suggested_value, status, created_at::timestamptz
+      FROM (VALUES
+        ('01-old-open', 'old', 'open finding', NULL, 'open', '2020-01-01'),
+        ('02-open-repeat', 'new', 'open finding', NULL, 'open', '2020-01-01'),
+        ('03-rejected', 'old', 'rejected finding', 'suggestion', 'rejected', '2020-01-01'),
+        ('04-rejected-repeat', 'new', 'rejected finding', NULL, 'open', '2020-01-02'),
+        ('05-dismissed', 'old', 'dismissed finding', NULL, 'accepted', '2020-01-01'),
+        ('06-dismissed-repeat', 'new', 'dismissed finding', NULL, 'open', '2020-01-02'),
+        ('07-fixed', 'old', 'fixed finding', 'suggestion', 'accepted', '2020-01-01'),
+        ('08-returned-problem', 'new', 'fixed finding', 'suggestion', 'open', '2020-01-02'),
+        ('09-other-tree', 'other', 'rejected finding', NULL, 'open', '2020-01-02'),
+        ('10-new-description', 'new', 'changed finding', NULL, 'open', '2020-01-02'),
+        ('11-second-decision', 'new', 'rejected finding', NULL, 'accepted', '2020-01-03')
+      ) AS legacy(issue_id, run_id, description, suggested_value, status, created_at);
+      INSERT INTO audit_change (change_id, issue_id, person_id, table_name, field)
+      VALUES ('fix', '07-fixed', 'root', 'person', 'gender');
+    `);
+    await store.run(migration);
+
+    expect((await store.queryAll<{ issue_id: string }>('SELECT issue_id FROM audit_issue ORDER BY issue_id')).map(row => row.issue_id))
+      .toEqual(['01-old-open', '03-rejected', '05-dismissed', '07-fixed', '08-returned-problem', '09-other-tree',
+        '10-new-description', '11-second-decision']);
+    expect(await auditor.getChanges('db')).toEqual([expect.objectContaining({ changeId: 'fix', issueId: '07-fixed' })]);
+  });
+
   it('warns about a differing cached name and reads each linked cache once for all checks', async () => {
     readProviderCache.mockImplementation((source, externalId) => {
       if (externalId === 'AUDIT-TEST-ROOT') {
@@ -142,15 +239,14 @@ describePostgres('PostgreSQL auditor persistence and lifecycle', () => {
       ${edges};
     `);
 
-    const { issues, personsChecked } = await auditor.auditPath('db', ['b-twin', 'a-twin', 'a-twin']);
-    expect(personsChecked).toBe(2);
-    const expectedPair = expect.objectContaining({
-      personId: 'a-twin', severity: 'warning', description: expect.stringContaining('b-twin'),
-    });
-    expect(issues.filter(issue => issue.issueType === 'duplicate_suspect')).toEqual([expectedPair]);
-
     const scoped = await auditor.auditPath('db', ['b-twin'], ['duplicate_suspect']);
-    expect(scoped.issues).toEqual([expectedPair]);
+    expect(scoped.issues).toEqual([expect.objectContaining({
+      personId: 'a-twin', severity: 'warning', description: expect.stringContaining('b-twin'),
+    })]);
+
+    const { issues, personsChecked } = await auditor.auditPath('db', ['b-twin', 'a-twin', 'a-twin'], ['duplicate_suspect']);
+    expect(personsChecked).toBe(2);
+    expect(issues).toEqual([]);
   });
 
   it('keeps duplicate pairs deduplicated across a resumed tree audit', async () => {
@@ -195,8 +291,8 @@ describePostgres('PostgreSQL auditor persistence and lifecycle', () => {
     expect(issues).toEqual([]);
   });
 
-  it('resumes after restart with both the next-generation frontier and ancestry reachability', async () => {
-    const generator = walk('db', { batchSize: 1, checksEnabled: ['missing_gender', 'unlinked_provider'] });
+  it('resumes a legacy paused audit across restarts and keeps its historical findings readable', async () => {
+    const generator = walk('db', { batchSize: 1, checksEnabled: ['missing_gender'] });
     const started = (await generator.next()).value!;
     await generator.next(); // Root checkpoint includes both parents in the next generation.
     expect(await auditor.pauseAudit(started.runId)).toBe(true);
@@ -204,8 +300,21 @@ describePostgres('PostgreSQL auditor persistence and lifecycle', () => {
     await expect(other.runAudit('db', undefined, started.runId).next()).rejects.toThrow('already running');
     const paused = await drain(generator);
     expect(paused.at(-1)?.type).toBe('paused');
+    await store.run(`
+      UPDATE audit_run
+      SET config = config || '{"checksEnabled":["missing_gender","unlinked_provider"],"autoAccept":true,"autoAcceptTypes":["unlinked_provider"]}'::jsonb,
+          cursor = cursor || '{"childAncestryReachable":["father","mother"]}'::jsonb
+      WHERE run_id = @runId;
+    `, { runId: started.runId });
+    await store.run(`
+      INSERT INTO audit_issue (issue_id, run_id, person_id, issue_type, severity, description, suggested_value, status)
+      VALUES ('legacy-provider', @runId, 'father', 'unlinked_provider', 'hint', 'Historical finding', 'ancestry', 'auto_applied')
+    `, { runId: started.runId });
     const persisted = await auditor.getRun(started.runId);
-    expect(persisted?.cursor).toMatchObject({ pendingPersonIds: [], nextGenerationPersonIds: ['father', 'mother'] });
+    expect(persisted?.config).toEqual({ depthLimit: null, batchSize: 1, checksEnabled: ['missing_gender'] });
+    expect(persisted?.cursor).toEqual({
+      currentGeneration: 0, pendingPersonIds: [], nextGenerationPersonIds: ['father', 'mother'], checkedPersonIds: ['root'],
+    });
 
     // A fresh service has no in-memory tracker or frontier from the old process.
     auditor = createAuditorService(store);
@@ -220,8 +329,10 @@ describePostgres('PostgreSQL auditor persistence and lifecycle', () => {
     auditor = createAuditorService(store);
     expect((await drain(walk('db', undefined, started.runId))).at(-1)).toMatchObject({ type: 'completed', personsChecked: 4 });
     const issues = await auditor.getIssues('db');
-    expect(issues.filter(i => i.personId === 'father' && i.suggestedSource === 'ancestry')).toHaveLength(1);
-    expect(issues.filter(i => i.personId === 'grandfather' && i.suggestedSource === 'ancestry')).toHaveLength(0);
+    expect(issues.filter(i => i.issueType === 'missing_gender')).toHaveLength(3);
+    expect(issues.filter(i => i.issueType === 'unlinked_provider')).toEqual([
+      expect.objectContaining({ issueId: 'legacy-provider', status: 'auto_applied' }),
+    ]);
     expect((await auditor.getIssueOverlay('db')).auditedPersonIds).toEqual(['root', 'father', 'mother', 'grandfather']);
   });
 
@@ -233,6 +344,7 @@ describePostgres('PostgreSQL auditor persistence and lifecycle', () => {
     const starts = await Promise.allSettled([first.next(), second.next()]);
     expect(starts.filter(r => r.status === 'fulfilled')).toHaveLength(1);
     expect(starts.filter(r => r.status === 'rejected')).toHaveLength(1);
+    await expect(createAuditorService(store).auditPath('db', ['root'])).rejects.toThrow('already running');
     const started = starts.find(r => r.status === 'fulfilled')!;
     if (started.status !== 'fulfilled') throw new Error('Missing successful start');
     const runId = started.value.value!.runId;
@@ -286,6 +398,38 @@ describePostgres('PostgreSQL auditor persistence and lifecycle', () => {
     expect(events[0]).toMatchObject({ type: 'started', personsChecked: 1 });
     expect(events.at(-1)).toMatchObject({ type: 'completed', personsChecked: 4 });
     expect(await store.queryOne('SELECT owner_token FROM audit_run WHERE run_id = @runId', { runId })).toEqual({ owner_token: null });
+  });
+
+  it.each(['paused', 'cancelled'] as const)('recovers an interrupted audit as %s at startup', async status => {
+    const generator = walk('db', { batchSize: 1 });
+    const { runId } = (await generator.next()).value!;
+    await generator.next();
+
+    const before = await auditor.getRun(runId);
+    const { recoverAtStartup } = createAuditPersistence(store);
+    await recoverAtStartup();
+    expect(await auditor.getRun(runId)).toEqual(before);
+
+    if (status === 'cancelled') await auditor.cancelAudit(runId);
+    await generator.return(undefined);
+    // Simulate the durable row left by a crash after the session lock is gone.
+    await store.run(`UPDATE audit_run SET status = 'running', owner_token = 'dead-process',
+      control_request = @request, paused_at = NULL, completed_at = NULL WHERE run_id = @runId`,
+    { runId, request: status === 'cancelled' ? status : null });
+
+    await recoverAtStartup();
+    expect(await auditor.getRun(runId)).toMatchObject({
+      status, cursor: before?.cursor, personsChecked: 1,
+      completedAt: status === 'cancelled' ? expect.any(String) : null,
+    });
+    expect(await store.queryOne('SELECT owner_token, control_request FROM audit_run WHERE run_id = @runId', { runId }))
+      .toEqual({ owner_token: null, control_request: null });
+
+    if (status === 'paused') {
+      const events = await drain(walk('db', undefined, runId));
+      expect(events[0]).toMatchObject({ runId, type: 'started', personsChecked: 1 });
+      expect(events.at(-1)).toMatchObject({ runId, type: 'completed', personsChecked: 4 });
+    }
   });
 
   it('serializes accept/reject, preserves live fix counters, and undoes one applied change', async () => {
@@ -358,10 +502,10 @@ describePostgres('PostgreSQL auditor persistence and lifecycle', () => {
   });
 
   it('serves resolved REST payloads and streams lifecycle events through the production router', async () => {
-    const app = express();
-    app.use(express.json());
+    const app = createServerApp();
+    app.use(jsonBody());
     app.use('/api/audit', createAuditorRouter(auditor));
-    app.use((error: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    app.use((error: Error, _req: Request, res: Response, _next: NextFunction) => {
       res.status(500).json({ success: false, error: error.message });
     });
     const path = await request(app).post('/api/audit/db/path-audit').send({ personIds: ['root', 'father'] });

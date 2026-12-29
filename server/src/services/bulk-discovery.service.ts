@@ -8,12 +8,11 @@
 
 import { setTimeout as delayWithSignal } from 'node:timers/promises';
 import type { BuiltInProvider, BulkDiscoveryProgress } from '@fsf/shared';
-import { integrityService } from './integrity.service.js';
-import { parentDiscoveryService } from './parent-discovery.service.js';
-import { providerService } from './provider.service.js';
-import { PROVIDER_DEFAULTS } from './scrapers/base.scraper.js';
-import { logger } from '../lib/logger.js';
-import { createOperationTracker } from '../utils/operationTracker.js';
+import { integrityService } from './integrity.service.ts';
+import { parentDiscoveryService } from './parent-discovery.service.ts';
+import { providerService } from './provider.service.ts';
+import { logger } from '../lib/logger.ts';
+import { createOperationTracker } from '../utils/operationTracker.ts';
 
 const tracker = createOperationTracker('bulk-discover');
 
@@ -29,8 +28,6 @@ async function* discoverAllMissingLinks(
   const operationId = tracker.generateId();
   tracker.start(operationId);
   try {
-    const delays = PROVIDER_DEFAULTS[provider].rateLimitDefaults;
-
     logger.start('bulk-discover', `Starting bulk discovery for ${provider} in db ${dbId}`);
 
     signal?.throwIfAborted();
@@ -92,9 +89,11 @@ async function* discoverAllMissingLinks(
     }
 
     let current = 0;
+    const delays = providerService.getConfig(provider).rateLimit;
     let discovered = 0;
     let skipped = 0;
     let errors = 0;
+    const nameMismatches: NonNullable<BulkDiscoveryProgress['nameMismatches']> = [];
 
     for (const childId of uniqueChildIds) {
       // Check cancellation
@@ -148,10 +147,20 @@ async function* discoverAllMissingLinks(
 
       if (result.error && result.discovered.length === 0) {
         errors++;
-        logger.error('bulk-discover', `Error discovering parents for ${childName}: ${result.error}`);
+        logger.error('bulk-discover', `Error discovering parents for ${childId}`);
       } else {
         discovered += result.discovered.length;
         skipped += result.skipped.length;
+        for (const skippedParent of result.skipped) {
+          if (skippedParent.reason !== 'name_mismatch_below_threshold' || !skippedParent.localName || !skippedParent.providerName) continue;
+          nameMismatches.push({
+            childId,
+            childName,
+            parentId: skippedParent.parentId,
+            localName: skippedParent.localName,
+            providerName: skippedParent.providerName,
+          });
+        }
       }
 
       // Rate limiting between requests
@@ -174,6 +183,7 @@ async function* discoverAllMissingLinks(
       discovered,
       skipped,
       errors,
+      nameMismatches,
       message: `Discovery complete. ${discovered} parent links discovered, ${skipped} skipped, ${errors} errors.`,
     };
   } finally {

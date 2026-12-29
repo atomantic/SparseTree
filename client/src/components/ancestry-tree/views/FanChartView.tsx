@@ -11,7 +11,7 @@
  * - Zoom/pan navigation
  */
 import { useRef, useEffect, useState, useCallback, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../../../lib/router';
 import * as d3 from 'd3';
 import type { AncestryTreeResult, AncestryPersonCard, AncestryFamilyUnit } from '@fsf/shared';
 import { TreeControls } from '../shared/TreeControls';

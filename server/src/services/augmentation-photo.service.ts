@@ -1,13 +1,13 @@
 import fs from 'fs';
 import type { PersonAugmentation, PlatformType } from '@fsf/shared';
-import { augmentationService } from './augmentation.service.js';
-import { scrapeWikipedia, scrapeAncestryPhoto, scrapeLinkedIn, scrapeWikiTree } from './platform-linking.service.js';
-import { logger } from '../lib/logger.js';
-import { sanitizePersonId } from '../utils/validation.js';
-import { PHOTOS_DIR, findPhoto, resolveInside } from '../utils/paths.js';
-import { getCachedProviderData } from '../utils/providerCache.js';
-import { downloadImage } from '../utils/downloadImage.js';
-import { normalizePhotoUrl } from '../utils/normalizePhotoUrl.js';
+import { augmentationService } from './augmentation.service.ts';
+import { scrapeWikipedia, scrapeAncestryPhoto, scrapeLinkedIn, scrapeWikiTree } from './platform-linking.service.ts';
+import { logger } from '../lib/logger.ts';
+import { sanitizePersonId } from '../utils/validation.ts';
+import { PHOTOS_DIR, findPhoto, resolveInside } from '../utils/paths.ts';
+import { getCachedProviderData } from '../utils/providerCache.ts';
+import { downloadImage } from '../utils/downloadImage.ts';
+import { normalizePhotoUrl } from '../utils/normalizePhotoUrl.ts';
 
 /** Map platform name to the photo filename suffix */
 function photoSuffixFor(platform: string): string {
@@ -18,21 +18,12 @@ export function getPhotoPath(personId: string, platform: string): string | null 
   return findPhoto(sanitizePersonId(personId), platform);
 }
 
-export function hasPhoto(personId: string, platform: string): boolean {
-  return getPhotoPath(personId, platform) !== null;
-}
-
-// Platform-specific aliases (used by routes and other services)
+// Platform-specific photo paths used by routes.
 export function getWikiPhotoPath(personId: string): string | null { return getPhotoPath(personId, 'wiki'); }
-export function hasWikiPhoto(personId: string): boolean { return hasPhoto(personId, 'wiki'); }
 export function getAncestryPhotoPath(personId: string): string | null { return getPhotoPath(personId, 'ancestry'); }
-export function hasAncestryPhoto(personId: string): boolean { return hasPhoto(personId, 'ancestry'); }
 export function getWikiTreePhotoPath(personId: string): string | null { return getPhotoPath(personId, 'wikitree'); }
-export function hasWikiTreePhoto(personId: string): boolean { return hasPhoto(personId, 'wikitree'); }
 export function getLinkedInPhotoPath(personId: string): string | null { return getPhotoPath(personId, 'linkedin'); }
-export function hasLinkedInPhoto(personId: string): boolean { return hasPhoto(personId, 'linkedin'); }
 export function getFamilySearchPhotoPath(personId: string): string | null { return getPhotoPath(personId, 'familysearch'); }
-export function hasFamilySearchPhoto(personId: string): boolean { return hasPhoto(personId, 'familysearch'); }
 
 /**
  * Mark an existing or new photo entry as primary for the given platform, then save.
@@ -65,6 +56,7 @@ async function markPhotoPrimary(
  */
 export async function fetchPhotoFromPlatform(personId: string, platform: PlatformType): Promise<PersonAugmentation> {
   const safeId = sanitizePersonId(personId);
+  await augmentationService.assertWritable();
   const existing = await augmentationService.getAugmentation(safeId);
   if (!existing) {
     throw new Error('No augmentation data found for this person');

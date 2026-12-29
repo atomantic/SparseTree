@@ -6,7 +6,7 @@
  * and severity indicators, so users can work top-down.
  */
 import { useEffect, useState, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../../lib/router';
 import {
   AlertCircle,
   AlertTriangle,
@@ -17,7 +17,7 @@ import {
   Search,
   Scan,
   Target,
-} from 'lucide-react';
+} from '../../lib/icons';
 import toast from 'react-hot-toast';
 import { api } from '../../services/api';
 import type {
@@ -203,7 +203,7 @@ export function AuditTreeView({ dbId, onPersonIssuesClick }: AuditTreeViewProps)
         return api.auditPath(dbId, personIds).then(result => {
           setPathResult({ path: personIds, issues: result.issues });
           refreshOverlay();
-          toast.success(`Path audit: ${result.personsChecked} checked, ${result.issues.length} issues`);
+          toast.success(`Path audit: ${result.personsChecked} checked, ${result.issues.length} new issues`);
         });
       })
       .catch(err => toast.error(`Path audit failed: ${err.message}`))
@@ -244,16 +244,17 @@ export function AuditTreeView({ dbId, onPersonIssuesClick }: AuditTreeViewProps)
           <span className="text-sm text-app-text font-medium">Path Audit</span>
           <input
             type="text"
+            aria-label="Person ID for path audit"
             value={pathTarget}
             onChange={(e) => setPathTarget(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handlePathAudit()}
-            placeholder="Person ID or name to trace path to..."
+            placeholder="Person ID (e.g., KWCJ-RN4)"
             className="flex-1 px-3 py-1.5 rounded-lg bg-app-bg border border-app-border text-app-text text-sm"
           />
           <button
             onClick={handlePathAudit}
             disabled={pathAuditing || !pathTarget.trim()}
-            className="px-3 py-1.5 rounded-lg bg-app-accent text-white hover:bg-app-accent/90 transition-colors text-sm flex items-center gap-1 disabled:opacity-50"
+            className="px-3 py-1.5 rounded-lg bg-app-accent text-white hover:bg-app-accent-hover transition-colors text-sm flex items-center gap-1 disabled:opacity-50"
           >
             {pathAuditing ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}
             Audit Path
@@ -269,7 +270,7 @@ export function AuditTreeView({ dbId, onPersonIssuesClick }: AuditTreeViewProps)
         </div>
         {pathResult && (
           <div className="mt-2 text-xs text-app-text-muted">
-            Path: {pathResult.path.length} persons &middot; {pathResult.issues.length} issues found
+            Path: {pathResult.path.length} persons &middot; {pathResult.issues.length} new issues
           </div>
         )}
       </div>
@@ -292,7 +293,7 @@ export function AuditTreeView({ dbId, onPersonIssuesClick }: AuditTreeViewProps)
                         {label.main}
                       </div>
                       {genIssues > 0 && (
-                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-red-500/20 text-red-400">
+                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-red-500/20 text-app-error dark:text-red-400">
                           {genIssues}
                         </span>
                       )}
@@ -372,7 +373,6 @@ const ISSUE_TYPE_SHORT: Record<string, string> = {
   parent_age_conflict: 'Parent age',
   placeholder_name: 'Placeholder',
   missing_gender: 'No gender',
-  unlinked_provider: 'Unlinked provider',
   date_mismatch: 'Date mismatch',
   place_mismatch: 'Place mismatch',
   name_mismatch: 'Name mismatch',
@@ -416,22 +416,23 @@ function AuditPersonNode({
     >
       {/* Person row */}
       <div className="flex items-center gap-2 p-2 bg-app-card">
-        <Link to={`/person/${dbId}/${person.id}`} className="flex-shrink-0">
+        <Link to={`/person/${dbId}/${person.id}`} className="flex-1 min-w-0 flex items-center gap-2">
           <div
-            className="w-8 h-8 rounded-full overflow-hidden flex items-center justify-center"
+            className="w-8 h-8 rounded-full overflow-hidden flex items-center justify-center flex-shrink-0"
             style={{ borderWidth: '2px', borderColor: genderColors.border }}
           >
             <AvatarPlaceholder gender={person.gender} className="w-full h-full" />
           </div>
-        </Link>
-        <Link to={`/person/${dbId}/${person.id}`} className="flex-1 min-w-0">
-          <div className="text-xs font-semibold text-app-text truncate">{person.name}</div>
-          <div className="text-[10px] text-app-text-muted">{person.lifespan}</div>
+          <div className="flex-1 min-w-0">
+            <div className="text-xs font-semibold text-app-text truncate">{person.name}</div>
+            <div className="text-[10px] text-app-text-muted">{person.lifespan}</div>
+          </div>
         </Link>
         {onExpand && (
           <button
             onClick={(e) => { e.stopPropagation(); e.preventDefault(); onExpand(); }}
             disabled={isExpanding}
+            aria-label={`Load ancestors of ${person.name}`}
             className="flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center bg-app-bg-secondary hover:bg-app-hover"
           >
             {isExpanding ? (
@@ -461,10 +462,10 @@ function AuditPersonNode({
                 <span
                   key={type}
                   className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-medium ${
-                    severity === 'error' ? 'bg-red-500/20 text-red-400' :
-                    severity === 'warning' ? 'bg-yellow-500/20 text-yellow-400' :
+                    severity === 'error' ? 'bg-red-500/20 text-app-error dark:text-red-400' :
+                    severity === 'warning' ? 'bg-yellow-500/20 text-app-warning dark:text-yellow-400' :
                     severity === 'hint' ? 'bg-gray-500/20 text-gray-400' :
-                    'bg-blue-400/20 text-blue-400'
+                    'bg-blue-400/20 text-app-accent'
                   }`}
                 >
                   <Icon size={8} />
@@ -479,7 +480,7 @@ function AuditPersonNode({
       {/* Audited clean vs unaudited */}
       {!hasIssues && isAudited && (
         <div className="px-2 py-1 border-t border-app-border/50 bg-green-500/5">
-          <span className="text-[9px] text-green-500/70">Clean</span>
+          <span className="text-[9px] text-app-success dark:text-green-500/70">Clean</span>
         </div>
       )}
       {!hasIssues && !isAudited && (

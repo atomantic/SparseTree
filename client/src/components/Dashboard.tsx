@@ -1,27 +1,38 @@
 import { getProviderDisplay, PROVIDER_DISPLAY } from '../constants/providers';
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Trash2, Users, GitBranch, Search, Route, Loader2, Database, FlaskConical, Eye, EyeOff, RefreshCw, Calculator, Download, BarChart3 } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { Link } from '../lib/router';
+import { Trash2, Users, GitBranch, Search, Route, Loader2, Database, FlaskConical, Eye, EyeOff, RefreshCw, Calculator, Download, BarChart3 } from '../lib/icons';
+import { AccessibleDialog } from './ui/AccessibleDialog';
 import { CopyButton } from './ui/CopyButton';
 import { OnThisDay } from './dashboard/OnThisDay';
 import toast from 'react-hot-toast';
 import type { DatabaseInfo } from '@fsf/shared';
 import { api } from '../services/api';
+import { useSidebar } from '../context/SidebarContext';
 
 interface DeleteConfirmModalProps {
   database: DatabaseInfo | null;
   onConfirm: () => void;
   onCancel: () => void;
   isDeleting: boolean;
+  error: string | null;
 }
 
-function DeleteConfirmModal({ database, onConfirm, onCancel, isDeleting }: DeleteConfirmModalProps) {
+function DeleteConfirmModal({ database, onConfirm, onCancel, isDeleting, error }: DeleteConfirmModalProps) {
+  const headingId = useId();
+  const cancelRef = useRef<HTMLButtonElement>(null);
   if (!database) return null;
 
   return (
-    <div className="fixed inset-0 bg-app-overlay flex items-center justify-center z-50 p-4">
-      <div className="bg-app-card border border-app-border rounded-lg p-4 sm:p-6 max-w-md w-full">
-        <h2 className="text-lg sm:text-xl font-bold text-app-text mb-3 sm:mb-4">Remove Root?</h2>
+    <AccessibleDialog
+      open
+      labelledBy={headingId}
+      initialFocusRef={cancelRef}
+      canClose={!isDeleting}
+      onClose={onCancel}
+    >
+      <div className="bg-app-card border border-app-border rounded-lg p-4 sm:p-6 max-w-md w-full max-h-full overflow-y-auto">
+        <h2 id={headingId} className="text-lg sm:text-xl font-bold text-app-text mb-3 sm:mb-4">Remove Root?</h2>
         <p className="text-app-text-muted mb-2 text-sm sm:text-base">
           Are you sure you want to remove the root entry for:
         </p>
@@ -31,8 +42,13 @@ function DeleteConfirmModal({ database, onConfirm, onCancel, isDeleting }: Delet
         <p className="text-app-text-muted text-xs sm:text-sm mb-4 sm:mb-6">
           This removes the root entry only. The {database.personCount.toLocaleString()} ancestors remain in the database and can be accessed from other roots or by making this person a root again.
         </p>
+        {error && (
+          <p role="alert" className="mb-4 text-sm text-app-error">{error}</p>
+        )}
         <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 sm:justify-end">
           <button
+            type="button"
+            ref={cancelRef}
             onClick={onCancel}
             disabled={isDeleting}
             className="px-4 py-2.5 min-h-[40px] bg-app-border text-app-text rounded hover:opacity-80 transition-colors disabled:opacity-50 order-2 sm:order-1"
@@ -40,6 +56,7 @@ function DeleteConfirmModal({ database, onConfirm, onCancel, isDeleting }: Delet
             Cancel
           </button>
           <button
+            type="button"
             onClick={onConfirm}
             disabled={isDeleting}
             className="px-4 py-2.5 min-h-[40px] bg-red-600 text-app-text rounded hover:bg-red-500 transition-colors disabled:opacity-50 flex items-center justify-center gap-2 order-1 sm:order-2"
@@ -58,16 +75,18 @@ function DeleteConfirmModal({ database, onConfirm, onCancel, isDeleting }: Delet
           </button>
         </div>
       </div>
-    </div>
+    </AccessibleDialog>
   );
 }
 
 export function Dashboard() {
+  const { refreshDatabases } = useSidebar();
   const [databases, setDatabases] = useState<DatabaseInfo[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DatabaseInfo | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [refreshingId, setRefreshingId] = useState<string | null>(null);
   const [calculatingGenId, setCalculatingGenId] = useState<string | null>(null);
   const [showSamples, setShowSamples] = useState(() => {
@@ -97,21 +116,23 @@ export function Dashboard() {
     if (!deleteTarget) return;
 
     setIsDeleting(true);
+    setDeleteError(null);
 
     const deleted = await api.deleteDatabase(deleteTarget.id)
       .then(() => true)
       .catch(err => {
-        toast.error(`Failed to delete: ${err.message}`);
+        setDeleteError(`Failed to remove root: ${err.message}`);
         return false;
       });
 
     if (deleted) {
       setDatabases(prev => prev.filter(db => db.id !== deleteTarget.id));
+      await refreshDatabases();
       toast.success(`Root "${deleteTarget.rootName || deleteTarget.rootId}" removed`);
+      setDeleteTarget(null);
     }
 
     setIsDeleting(false);
-    setDeleteTarget(null);
   };
 
   const handleRefresh = async (db: DatabaseInfo) => {
@@ -222,7 +243,12 @@ export function Dashboard() {
                     </button>
                     {!db.isSample && (
                       <button
-                        onClick={() => setDeleteTarget(db)}
+                        onClick={event => {
+                          event.currentTarget.focus();
+                          setDeleteError(null);
+                          setDeleteTarget(db);
+                        }}
+                        aria-haspopup="dialog"
                         className="p-2 sm:p-1.5 min-h-[40px] sm:min-h-0 min-w-[40px] sm:min-w-0 flex items-center justify-center text-app-text-muted hover:text-app-error hover:bg-app-error-subtle rounded transition-colors"
                         title="Remove root"
                       >
@@ -346,6 +372,7 @@ export function Dashboard() {
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}
         isDeleting={isDeleting}
+        error={deleteError}
       />
     </div>
   );

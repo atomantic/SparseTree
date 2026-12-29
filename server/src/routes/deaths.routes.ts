@@ -1,8 +1,8 @@
-import { Router, Request, Response } from 'express';
-import { deathsService } from '../services/deaths.service.js';
-import { asyncHandler } from '../utils/asyncHandler.js';
+import { createRouter, type Request, type Response } from '../lib/http.ts';
+import { deathsService } from '../services/deaths.service.ts';
+import { asyncHandler } from '../utils/asyncHandler.ts';
 
-export const deathsRouter = Router();
+export const deathsRouter = createRouter();
 
 // List / search deaths
 deathsRouter.get('/', asyncHandler(async (req: Request, res: Response) => {

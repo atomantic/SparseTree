@@ -1,6 +1,6 @@
 import { getProviderDisplay } from '../constants/providers';
 import { useEffect, useState, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../lib/router';
 import {
   Database,
   RefreshCw,
@@ -18,7 +18,7 @@ import {
   ExternalLink,
   Monitor,
   AlertCircle
-} from 'lucide-react';
+} from '../lib/icons';
 import toast from 'react-hot-toast';
 import { api, CredentialsStatus } from '../services/api';
 import type { BuiltInProvider, ProviderSessionStatus, UserProviderConfig, AutoLoginMethod } from '@fsf/shared';
@@ -77,13 +77,15 @@ export function GenealogyProvidersPage() {
   }, []);
 
   const loadStatus = useCallback(async () => {
-    await refreshBrowser();
     const providerData = await api.listProviders().catch(() => null);
     if (providerData) {
       setProviders(providerData.providers);
-      await loadCredentialsStatus(providerData.providers.map(p => p.provider));
+      setLoading(false);
+      void loadCredentialsStatus(providerData.providers.map(p => p.provider));
+    } else {
+      setLoading(false);
     }
-    setLoading(false);
+    void refreshBrowser();
   }, [loadCredentialsStatus, refreshBrowser]);
 
   useEffect(() => {
@@ -327,6 +329,7 @@ export function GenealogyProvidersPage() {
           const status = sessionStatus[provider];
           const sessionError = sessionErrors[provider];
           const creds = credentialsStatus[provider];
+          if (provider === '23andme' && creds?.hasCredentials !== true) return null;
           const isCheckingThis = checkingSession === provider;
           const isOpeningLoginThis = openingLogin === provider;
           const isDeletingCreds = deletingCredentials === provider;
@@ -421,7 +424,7 @@ export function GenealogyProvidersPage() {
                   <button
                     onClick={() => handleOpenLogin(provider)}
                     disabled={isOpeningLoginThis || !browserStatus?.connected}
-                    className="flex items-center gap-2 px-4 py-2 min-h-[40px] bg-app-accent text-app-text rounded-lg hover:bg-app-accent/80 transition-colors disabled:opacity-50"
+                    className="flex items-center gap-2 px-4 py-2 min-h-[40px] bg-app-accent text-white rounded-lg hover:bg-app-accent-hover transition-colors disabled:opacity-50"
                   >
                     {isOpeningLoginThis ? (
                       <Loader2 size={16} className="animate-spin" />

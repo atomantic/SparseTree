@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react';
-import { X, Upload, Loader2, Check, AlertCircle, ArrowRight, RefreshCw, Camera, User } from 'lucide-react';
+import { useState, useEffect, useId, useRef } from 'react';
+import { X, Upload, Loader2, Check, AlertCircle, ArrowRight, RefreshCw, Camera, User } from '../../lib/icons';
 import toast from 'react-hot-toast';
-import { api, BASE_URL, UploadComparisonResult } from '../../services/api';
+import { api, BASE_URL, type UploadComparisonResult } from '../../services/api';
+import { AccessibleDialog } from '../ui/AccessibleDialog';
 
 interface UploadToFamilySearchDialogProps {
   dbId: string;
@@ -11,14 +12,20 @@ interface UploadToFamilySearchDialogProps {
 }
 
 export function UploadToFamilySearchDialog({ dbId, personId, onClose, onPhotoSynced }: UploadToFamilySearchDialogProps) {
+  const titleId = useId();
+  const closeRef = useRef<HTMLButtonElement>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [comparison, setComparison] = useState<UploadComparisonResult | null>(null);
   const [selectedFields, setSelectedFields] = useState<Set<string>>(new Set());
   const [uploadPhoto, setUploadPhoto] = useState(false);
   const [needsRefresh, setNeedsRefresh] = useState(false);
+  const photo = comparison?.photo;
+  const canUploadPhoto = Boolean(photo?.localPhotoUrl && photo.localPhotoPath);
+  const includePhoto = uploadPhoto && canUploadPhoto;
 
   useEffect(() => {
     loadComparison();
@@ -98,40 +105,31 @@ export function UploadToFamilySearchDialog({ dbId, personId, onClose, onPhotoSyn
 
   const handleUpload = async () => {
     const fieldsToUpload = Array.from(selectedFields);
-    if (uploadPhoto && comparison?.photo?.localPhotoPath) {
+    if (includePhoto) {
       fieldsToUpload.push('photo');
     }
 
     if (fieldsToUpload.length === 0) return;
 
     setUploading(true);
+    setUploadError(null);
 
     const result = await api.uploadToFamilySearch(dbId, personId, fieldsToUpload).catch(err => {
-      toast.error(err.message);
+      setUploadError(err.message);
       return null;
     });
 
     if (result) {
+      if (result.photoSynced) onPhotoSynced?.();
+
       if (result.success) {
-        const photoNote = uploadPhoto ? ' (including photo)' : '';
+        const photoNote = includePhoto ? ' (including photo)' : '';
         toast.success(`Successfully uploaded ${result.uploaded.length} field(s) to FamilySearch${photoNote}`);
-        // Notify parent if photo was synced to local cache (so UI updates without re-download)
-        if (result.photoSynced && onPhotoSynced) {
-          onPhotoSynced();
-        }
         onClose();
-      } else if (result.errors.length > 0) {
-        const uploadedCount = result.uploaded.length;
-        const errorCount = result.errors.length;
-        if (uploadedCount > 0) {
-          toast.success(`Uploaded ${uploadedCount} field(s), ${errorCount} failed`);
-          // Still notify if photo was synced even with partial success
-          if (result.photoSynced && onPhotoSynced) {
-            onPhotoSynced();
-          }
-        } else {
-          toast.error(`Failed to upload: ${result.errors[0]?.error}`);
-        }
+      } else {
+        const details = result.errors.map(({ field, error }) => field === '*' ? error : `${field}: ${error}`).join('\n');
+        const summary = result.uploaded.length ? `Uploaded ${result.uploaded.length} field(s). Some changes failed.` : 'Upload failed.';
+        setUploadError(details ? `${summary}\n${details}` : summary);
       }
     }
 
@@ -146,21 +144,23 @@ export function UploadToFamilySearchDialog({ dbId, personId, onClose, onPhotoSyn
     return value || '(empty)';
   };
 
+  const selectedCount = selectedFields.size + (includePhoto ? 1 : 0);
   const uploadableCount = comparison?.differences.filter(d => d.canUpload).length ?? 0;
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={onClose}>
-      <div
-        className="bg-app-card rounded-lg border border-app-border shadow-xl max-w-2xl w-full mx-4 max-h-[80vh] flex flex-col"
-        onClick={e => e.stopPropagation()}
-      >
+    <AccessibleDialog open labelledBy={titleId} initialFocusRef={closeRef} canClose={!uploading} onClose={onClose}>
+      <div className="bg-app-card rounded-lg border border-app-border shadow-xl max-w-2xl w-full max-h-[80vh] flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-app-border">
-          <h2 className="text-lg font-semibold text-app-text flex items-center gap-2">
+          <h2 id={titleId} className="text-lg font-semibold text-app-text flex items-center gap-2">
             <Upload size={20} className="text-sky-500" />
             Upload to FamilySearch
           </h2>
           <button
+            type="button"
+            ref={closeRef}
+            aria-label="Close"
+            disabled={uploading}
             onClick={onClose}
             className="text-app-text-muted hover:text-app-text transition-colors"
           >
@@ -177,7 +177,7 @@ export function UploadToFamilySearchDialog({ dbId, personId, onClose, onPhotoSyn
             </span>
             <button
               onClick={handleRefresh}
-              disabled={refreshing || loading}
+              disabled={refreshing || loading || uploading}
               className="inline-flex items-center gap-2 px-3 py-1.5 text-sm bg-app-bg border border-app-border rounded hover:bg-app-card hover:border-sky-500/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
@@ -218,81 +218,76 @@ export function UploadToFamilySearchDialog({ dbId, personId, onClose, onPhotoSyn
               </p>
 
               {/* Photo Comparison */}
-              {comparison.photo && comparison.photo.localPhotoUrl && (
-                <div
-                  className={`p-3 rounded-lg border ${
-                    uploadPhoto
+              {photo?.localPhotoUrl && (
+                <label
+                  className={`block p-3 rounded-lg border ${
+                    includePhoto
                       ? 'bg-sky-500/10 border-sky-500/30'
                       : 'bg-app-bg border-app-border hover:border-sky-500/30'
                   } cursor-pointer`}
-                  onClick={() => setUploadPhoto(!uploadPhoto)}
                 >
-                  <div className="flex items-start gap-3">
-                    {/* Checkbox */}
-                    <div className={`flex-shrink-0 w-5 h-5 rounded border mt-0.5 flex items-center justify-center ${
-                      uploadPhoto
-                        ? 'bg-sky-500 border-sky-500'
-                        : 'border-app-border'
-                    }`}>
-                      {uploadPhoto && <Check size={14} className="text-white" />}
-                    </div>
+                  <span className="flex items-start gap-3">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 size-5 shrink-0 accent-sky-600"
+                      aria-label={`Profile Photo, Local photo, FamilySearch ${photo.fsHasPhoto ? 'has a photo' : 'has no photo'}`}
+                      checked={includePhoto}
+                      disabled={uploading || !canUploadPhoto}
+                      onChange={event => setUploadPhoto(event.target.checked)}
+                    />
 
                     {/* Photo Content */}
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-2">
+                    <span className="flex-1 min-w-0">
+                      <span className="flex items-center gap-2 mb-2">
                         <Camera size={16} className="text-app-accent" />
                         <span className="font-medium text-app-text">Profile Photo</span>
-                        {comparison.photo.photoDiffers && (
-                          <span className="text-xs px-1.5 py-0.5 bg-amber-500/20 text-amber-600 dark:text-amber-400 rounded">
+                        {photo.photoDiffers && (
+                          <span className="text-xs px-1.5 py-0.5 bg-amber-500/20 text-app-warning dark:text-amber-400 rounded">
                             Different from FS
                           </span>
                         )}
-                      </div>
+                      </span>
 
                       {/* Photo Preview */}
-                      <div className="flex items-center gap-4">
+                      <span className="flex items-center gap-4">
                         {/* Local Photo */}
-                        <div className="text-center">
+                        <span className="text-center">
                           <span className="text-xs text-app-text-subtle block mb-1">Local</span>
-                          {comparison.photo.localPhotoUrl ? (
-                            <img
-                              src={`${BASE_URL}${comparison.photo.localPhotoUrl}`}
-                              alt="Local photo"
-                              className="w-16 h-16 rounded object-cover border border-app-success"
-                            />
-                          ) : (
-                            <div className="w-16 h-16 rounded bg-app-bg border border-app-border flex items-center justify-center">
-                              <User size={24} className="text-app-text-subtle" />
-                            </div>
-                          )}
-                        </div>
+                          <img
+                            src={`${BASE_URL}${photo.localPhotoUrl}`}
+                            alt="Local photo"
+                            className="w-16 h-16 rounded object-cover border border-app-success"
+                          />
+                        </span>
 
                         <ArrowRight size={16} className="text-app-text-subtle" />
 
                         {/* FamilySearch Photo */}
-                        <div className="text-center">
+                        <span className="text-center">
                           <span className="text-xs text-app-text-subtle block mb-1">FamilySearch</span>
-                          {comparison.photo.fsHasPhoto ? (
-                            <div className="w-16 h-16 rounded bg-app-bg border border-app-border flex items-center justify-center">
+                          {photo.fsHasPhoto ? (
+                            <span className="w-16 h-16 rounded bg-app-bg border border-app-border flex items-center justify-center">
                               <span className="text-xs text-app-text-muted">Has photo</span>
-                            </div>
+                            </span>
                           ) : (
-                            <div className="w-16 h-16 rounded bg-app-bg border border-app-border flex items-center justify-center">
+                            <span className="w-16 h-16 rounded bg-app-bg border border-app-border flex items-center justify-center">
                               <User size={24} className="text-app-text-subtle" />
-                            </div>
+                            </span>
                           )}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                        </span>
+                      </span>
+                    </span>
+                  </span>
+                </label>
               )}
 
               {/* Select All */}
               {uploadableCount > 0 && (
                 <div className="flex items-center gap-2 pb-2 border-b border-app-border">
                   <button
+                    type="button"
                     onClick={toggleAll}
+                    disabled={uploading}
                     className="text-sm text-app-accent hover:underline"
                   >
                     {selectedFields.size === uploadableCount ? 'Deselect All' : 'Select All'}
@@ -306,72 +301,77 @@ export function UploadToFamilySearchDialog({ dbId, personId, onClose, onPhotoSyn
               {/* Differences List */}
               <div className="space-y-3">
                 {comparison.differences.map(diff => (
-                  <div
+                  <label
                     key={diff.field}
-                    className={`p-3 rounded-lg border ${
+                    className={`block p-3 rounded-lg border ${
                       diff.canUpload
                         ? selectedFields.has(diff.field)
                           ? 'bg-sky-500/10 border-sky-500/30'
                           : 'bg-app-bg border-app-border hover:border-sky-500/30'
                         : 'bg-app-bg border-app-border opacity-60'
                     } ${diff.canUpload ? 'cursor-pointer' : 'cursor-not-allowed'}`}
-                    onClick={() => diff.canUpload && toggleField(diff.field)}
                   >
-                    <div className="flex items-start gap-3">
-                      {/* Checkbox */}
-                      <div className={`flex-shrink-0 w-5 h-5 rounded border mt-0.5 flex items-center justify-center ${
-                        diff.canUpload
-                          ? selectedFields.has(diff.field)
-                            ? 'bg-sky-500 border-sky-500'
-                            : 'border-app-border'
-                          : 'border-app-border bg-app-bg'
-                      }`}>
-                        {selectedFields.has(diff.field) && <Check size={14} className="text-white" />}
-                      </div>
+                    <span className="flex items-start gap-3">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 size-5 shrink-0 accent-sky-600"
+                        checked={selectedFields.has(diff.field)}
+                        disabled={!diff.canUpload || uploading}
+                        onChange={() => toggleField(diff.field)}
+                      />
 
                       {/* Content */}
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-1">
+                      <span className="flex-1 min-w-0">
+                        <span className="flex items-center gap-2 mb-1">
                           <span className="font-medium text-app-text">{diff.label}</span>
                           {!diff.canUpload && (
                             <span className="text-xs px-1.5 py-0.5 bg-app-warning/20 text-app-warning rounded">
                               Read-only
                             </span>
                           )}
-                        </div>
+                        </span>
 
                         {/* Values comparison */}
-                        <div className="flex items-center gap-2 text-sm">
-                          <div className="flex-1">
-                            <span className="text-app-text-subtle">Local:</span>
-                            <span className="ml-1 text-app-success">{formatValue(diff.localValue)}</span>
-                          </div>
+                        <span className="flex items-center gap-2 text-sm">
+                          <span className="flex-1">
+                            <span className="text-app-text-subtle">Local: </span>
+                            <span className="text-app-success">{formatValue(diff.localValue)}</span>
+                          </span>
                           <ArrowRight size={16} className="text-app-text-subtle flex-shrink-0" />
-                          <div className="flex-1">
-                            <span className="text-app-text-subtle">FamilySearch:</span>
-                            <span className="ml-1 text-app-text-muted">{formatValue(diff.fsValue)}</span>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+                          <span className="flex-1">
+                            <span className="text-app-text-subtle">FamilySearch: </span>
+                            <span className="text-app-text-muted">{formatValue(diff.fsValue)}</span>
+                          </span>
+                        </span>
+                      </span>
+                    </span>
+                  </label>
                 ))}
               </div>
             </div>
           ) : null}
         </div>
 
+        {uploadError && (
+          <p role="alert" className="px-6 py-3 text-sm whitespace-pre-line text-app-error bg-app-error/10">
+            {uploadError}
+          </p>
+        )}
+
         {/* Footer */}
         <div className="flex items-center justify-between px-6 py-4 border-t border-app-border bg-app-bg/50">
           <button
+            type="button"
+            disabled={uploading}
             onClick={onClose}
             className="px-4 py-2 text-app-text-muted hover:text-app-text transition-colors"
           >
             Cancel
           </button>
           <button
+            type="button"
             onClick={handleUpload}
-            disabled={uploading || loading || (selectedFields.size === 0 && !uploadPhoto)}
+            disabled={uploading || refreshing || loading || Boolean(error) || needsRefresh || selectedCount === 0}
             className="inline-flex items-center gap-2 px-4 py-2 bg-sky-600 text-white rounded hover:bg-sky-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {uploading ? (
@@ -382,12 +382,12 @@ export function UploadToFamilySearchDialog({ dbId, personId, onClose, onPhotoSyn
             ) : (
               <>
                 <ArrowRight size={16} />
-                Upload {(selectedFields.size + (uploadPhoto ? 1 : 0)) > 0 ? `(${selectedFields.size + (uploadPhoto ? 1 : 0)})` : ''}
+                Upload {selectedCount > 0 ? `(${selectedCount})` : ''}
               </>
             )}
           </button>
         </div>
       </div>
-    </div>
+    </AccessibleDialog>
   );
 }

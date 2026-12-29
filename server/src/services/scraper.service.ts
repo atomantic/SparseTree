@@ -1,13 +1,14 @@
-import { Page } from 'playwright';
+import type { Page } from 'playwright';
 import fs from 'fs';
-import { browserService, isFamilySearchAuthUrl } from './browser.service';
-import { idMappingService } from './id-mapping.service';
-import { checkForRedirect, type RedirectInfo } from './familysearch-redirect.service.js';
-import { isPlaceholderImage } from './scrapers/base.scraper.js';
-import { logger } from '../lib/logger.js';
-import { PHOTOS_DIR, SCRAPE_DIR, requireFileId, resolveInside } from '../utils/paths.js';
-import { downloadImage } from '../utils/downloadImage.js';
-import { sanitizePersonId } from '../utils/validation.js';
+import { browserService, isFamilySearchAuthUrl } from './browser.service.ts';
+import { idMappingService } from './id-mapping.service.ts';
+import { providerService } from './provider.service.ts';
+import { checkForRedirect, type RedirectInfo } from './familysearch-redirect.service.ts';
+import { isPlaceholderImage } from './scrapers/base.scraper.ts';
+import { logger, urlForLog } from '../lib/logger.ts';
+import { BROWSER_PHOTO_SOURCES, findLocalPhoto, PHOTOS_DIR, SCRAPE_DIR, requireFileId, resolveInside } from '../utils/paths.ts';
+import { downloadImage } from '../utils/downloadImage.ts';
+import { sanitizePersonId } from '../utils/validation.ts';
 
 export interface ScrapedPersonData {
   id: string;
@@ -31,6 +32,62 @@ export interface ScrapeProgress {
   redirectInfo?: RedirectInfo;
 }
 
+export const PERSON_PHOTO_EVALUATOR = `
+  (function() {
+    var pickSrcFromImg = function(img) {
+      if (!img) return null;
+      var srcset = img.getAttribute('srcset') || img.getAttribute('data-srcset');
+      var srcsetUrl = srcset ? srcset.split(',')[0].trim().split(' ')[0] : null;
+      return img.currentSrc || img.src || img.getAttribute('src') || img.getAttribute('data-src') || srcsetUrl || null;
+    };
+    var pickSrcFromBackground = function(el) {
+      if (!el) return null;
+      var style = window.getComputedStyle(el);
+      var bg = style && style.backgroundImage;
+      if (bg && bg !== 'none') {
+        var match = bg.match(/url\\(["']?(.+?)["']?\\)/);
+        if (match && match[1]) return match[1];
+      }
+      return null;
+    };
+    var pickSrcFromElement = function(el) {
+      if (!el) return null;
+      if (el.tagName === 'IMG') return pickSrcFromImg(el);
+      var imgSrc = pickSrcFromImg(el.querySelector('img'));
+      if (imgSrc) return imgSrc;
+      var svgImg = el.querySelector('image');
+      var svgSrc = svgImg && (svgImg.getAttribute('href') || svgImg.getAttribute('xlink:href'));
+      return svgSrc || pickSrcFromBackground(el);
+    };
+    var isUsable = function(src) {
+      return src && src.indexOf('silhouette') === -1 && src.indexOf('default') === -1 && src.indexOf('placeholder') === -1;
+    };
+    var portraitBtn = document.querySelector('[data-testid="update-portrait-button"]');
+    var roots = [];
+    if (portraitBtn) {
+      roots.push(portraitBtn.parentElement, portraitBtn.previousElementSibling,
+        portraitBtn.parentElement && portraitBtn.parentElement.previousElementSibling,
+        portraitBtn.parentElement && portraitBtn.parentElement.parentElement);
+    }
+    var h1 = document.querySelector('h1');
+    if (h1) {
+      var rowContainer = h1.closest('[class*="rowCss"]');
+      roots.push(rowContainer && rowContainer.parentElement, h1.closest('.person-header'), h1.closest('[data-testid="person-header"]'), h1.closest('header'));
+    }
+    var portraitSelectors = '[data-testid="person-portrait"], .person-portrait, .portrait-container, .fs-person-portrait, [data-testid="artifact-image"], .artifact-image';
+    for (var i = 0; i < roots.length; i++) {
+      var root = roots[i];
+      if (!root) continue;
+      var portrait = root.matches(portraitSelectors) ? root : root.querySelector(portraitSelectors);
+      var portraitSrc = pickSrcFromElement(portrait);
+      if (isUsable(portraitSrc)) return portraitSrc;
+      var rootSrc = pickSrcFromElement(root);
+      if (isUsable(rootSrc)) return rootSrc;
+    }
+    return null;
+  })()
+`;
+
 type ProgressCallback = (progress: ScrapeProgress) => void;
 
 /**
@@ -40,14 +97,18 @@ type ProgressCallback = (progress: ScrapeProgress) => void;
  * @param page - The Playwright page
  * @param targetUrl - The URL to navigate back to after login (e.g., person details page)
  */
-async function handleLoginIfNeeded(page: Page, targetUrl: string, signal?: AbortSignal): Promise<string | null> {
+export async function handleLoginIfNeeded(page: Page, targetUrl: string, signal?: AbortSignal): Promise<string | null> {
   const url = page.url();
-  logger.auth('scraper', `Checking if login needed, current URL: ${url}`);
+  logger.auth('scraper', `Checking if login needed, current URL: ${urlForLog(url)}`);
 
   if (!isFamilySearchAuthUrl(url)) {
     logger.auth('scraper', 'Not on login page, no login needed');
     return null;
   }
+
+  signal?.throwIfAborted();
+  const autoLoginError = providerService.getAutoLoginError('familysearch');
+  if (autoLoginError) throw new Error(autoLoginError);
 
   logger.auth('scraper', '🔐 Login page detected, looking for Google button...');
 
@@ -67,17 +128,17 @@ async function handleLoginIfNeeded(page: Page, targetUrl: string, signal?: Abort
   logger.auth('scraper', '🖱️ Clicking Continue with Google button...');
   signal?.throwIfAborted();
   await googleButton.click();
-  logger.auth('scraper', `After click, URL: ${page.url()}`);
+  logger.auth('scraper', `After click, URL: ${urlForLog(page.url())}`);
 
   // Wait for Google OAuth flow to complete and redirect back to FamilySearch
   logger.auth('scraper', 'Waiting for OAuth redirect back to familysearch.org/tree/ (30s timeout)...');
   signal?.throwIfAborted();
   await page.waitForURL(url => url.toString().includes('familysearch.org/tree/'), { timeout: 30000 })
     .catch(() => {
-      logger.auth('scraper', `OAuth redirect wait timed out, current URL: ${page.url()}`);
+      logger.auth('scraper', `OAuth redirect wait timed out, current URL: ${urlForLog(page.url())}`);
     });
 
-  logger.auth('scraper', `After OAuth wait, URL: ${page.url()}`);
+  logger.auth('scraper', `After OAuth wait, URL: ${urlForLog(page.url())}`);
 
   // Wait for page to be interactive
   signal?.throwIfAborted();
@@ -85,22 +146,22 @@ async function handleLoginIfNeeded(page: Page, targetUrl: string, signal?: Abort
 
   const finalUrl = page.url();
   if (isFamilySearchAuthUrl(finalUrl)) {
-    logger.error('scraper', `❌ Still on login page after OAuth: ${finalUrl}`);
+    logger.error('scraper', `❌ Still on login page after OAuth: ${urlForLog(finalUrl)}`);
     return null;
   }
 
   // After successful login, navigate directly to our target URL
   // This avoids the extra hop through the pedigree page
   if (!finalUrl.includes(targetUrl.split('/').pop() || '')) {
-    logger.auth('scraper', `📍 Navigating to target URL: ${targetUrl}`);
+    logger.auth('scraper', `📍 Navigating to target URL: ${urlForLog(targetUrl)}`);
     signal?.throwIfAborted();
     await page.goto(targetUrl, { waitUntil: 'domcontentloaded' });
     signal?.throwIfAborted();
     await page.waitForTimeout(2000);
-    logger.auth('scraper', `After navigation, URL: ${page.url()}`);
+    logger.auth('scraper', `After navigation, URL: ${urlForLog(page.url())}`);
   }
 
-  logger.ok('scraper', `✅ Successfully logged in via Google, final URL: ${page.url()}`);
+  logger.ok('scraper', `✅ Successfully logged in via Google, final URL: ${urlForLog(page.url())}`);
   return page.url();
 }
 
@@ -122,37 +183,8 @@ export const scraperService = {
     return this.getPhotoPath(personId) !== null;
   },
 
-  /** Check if a FamilySearch-specific photo exists */
-  hasFsPhoto(personId: string): boolean {
-    const safeId = sanitizePersonId(personId);
-    const extensions = ['.jpg', '.png'];
-    for (const ext of extensions) {
-      const filePath = resolveInside(PHOTOS_DIR, `${safeId}-familysearch${ext}`);
-      if (fs.existsSync(filePath)) return true;
-    }
-    return false;
-  },
-
   getPhotoPath(personId: string): string | null {
-    const safeId = sanitizePersonId(personId);
-    const extensions = ['.jpg', '.png'];
-
-    // First check for primary photo (user-selected, no suffix)
-    for (const ext of extensions) {
-      const primaryPath = resolveInside(PHOTOS_DIR, `${safeId}${ext}`);
-      if (fs.existsSync(primaryPath)) return primaryPath;
-    }
-
-    // Then check provider-specific photos
-    const suffixes = ['-familysearch', '-wiki', '-ancestry', '-wikitree', '-linkedin'];
-    for (const suffix of suffixes) {
-      for (const ext of extensions) {
-        const filePath = resolveInside(PHOTOS_DIR, `${safeId}${suffix}${ext}`);
-        if (fs.existsSync(filePath)) return filePath;
-      }
-    }
-
-    return null;
+    return findLocalPhoto(sanitizePersonId(personId), BROWSER_PHOTO_SOURCES, PHOTOS_DIR)?.path ?? null;
   },
 
   async scrapePerson(personId: string, onProgress?: ProgressCallback, signal?: AbortSignal): Promise<ScrapedPersonData> {
@@ -164,7 +196,7 @@ export const scraperService = {
       const sendProgress = (progress: ScrapeProgress) => {
         signal?.throwIfAborted();
         if (onProgress) onProgress(progress);
-        logger.browser('scraper', `${progress.phase}: ${progress.message}`);
+        logger.browser('scraper', `Phase: ${progress.phase}`);
       };
 
       // Resolve canonical ULID and FamilySearch external ID
@@ -185,15 +217,12 @@ export const scraperService = {
 
       // Use FamilySearch ID for the URL, but track with canonical ID
       const url = `https://www.familysearch.org/tree/person/details/${familySearchId}`;
-      // A cancellable request must never close a shared/user browser tab.
+      // Keep the requested person isolated from other browser operations.
       signal?.throwIfAborted();
-      const page = signal ? await browserService.createPage() : await browserService.navigateTo(url);
-      if (signal) {
-        ownedPage = page;
-        signal.addEventListener('abort', abortPage, { once: true });
-        signal.throwIfAborted();
-        await page.goto(url, { waitUntil: 'domcontentloaded' });
-      }
+      const page = ownedPage = await browserService.createPage();
+      signal?.addEventListener('abort', abortPage, { once: true });
+      signal?.throwIfAborted();
+      await page.goto(url, { waitUntil: 'domcontentloaded' });
 
       // Wait for page to load - use domcontentloaded with shorter timeout
       // FamilySearch pages never fully "idle" due to continuous API calls
@@ -212,7 +241,7 @@ export const scraperService = {
       if (isFamilySearchAuthUrl(page.url())) {
         sendProgress({
           phase: 'navigating',
-          message: 'Login required - attempting auto-login via Google...',
+          message: 'Checking whether automatic sign-in is enabled...',
           personId: canonicalId
         });
 
@@ -220,13 +249,9 @@ export const scraperService = {
         signal?.throwIfAborted();
         const postLoginUrl = await handleLoginIfNeeded(page, url, signal);
         if (postLoginUrl === null || isFamilySearchAuthUrl(page.url())) {
-          sendProgress({
-            phase: 'error',
-            message: 'Not logged in to FamilySearch. Please log in via the browser.',
-            personId: canonicalId,
-            error: 'Not authenticated'
-          });
-          throw new Error('Not authenticated - please log in to FamilySearch in the browser');
+          const message = 'Not logged in to FamilySearch. Log in on the Providers page.';
+          sendProgress({ phase: 'error', message, personId: canonicalId, error: 'Not authenticated' });
+          throw new Error(message);
         }
 
         // Wait for the target page to load after login redirect
@@ -238,9 +263,7 @@ export const scraperService = {
 
       // Check for FamilySearch redirect/merge (person deleted and merged into another)
       signal?.throwIfAborted();
-      const redirectInfo = await checkForRedirect(page, familySearchId, canonicalId, {
-        purgeCachedData: true,
-      });
+      const redirectInfo = await checkForRedirect(page, familySearchId, canonicalId);
 
       // If redirect detected, notify and navigate to the new page
       if (redirectInfo.wasRedirected && redirectInfo.newFsId) {
@@ -311,217 +334,11 @@ export const scraperService = {
       scrapedAt: new Date().toISOString()
     };
 
-    const getImageUrlFromSelector = async (selector: string): Promise<string | null> => {
-      return page.evaluate((sel) => {
-        const pickSrcFromImg = (img: any): string | null => {
-          if (!img) return null;
-          const srcset = img.getAttribute('srcset') || img.getAttribute('data-srcset');
-          const srcsetUrl = srcset ? srcset.split(',')[0]?.trim().split(' ')[0] : null;
-          return img.currentSrc || img.src || img.getAttribute('src') || img.getAttribute('data-src') || srcsetUrl || null;
-        };
-
-        const pickSrcFromPicture = (picture: any): string | null => {
-          if (!picture) return null;
-          const source = picture.querySelector('source[srcset], source[data-srcset]');
-          const srcset = source?.getAttribute('srcset') || source?.getAttribute('data-srcset');
-          if (srcset) return srcset.split(',')[0]?.trim().split(' ')[0] || null;
-          const img = picture.querySelector('img');
-          return pickSrcFromImg(img);
-        };
-
-        const pickSrcFromBackground = (el: any): string | null => {
-          if (!el) return null;
-          const style = window.getComputedStyle(el);
-          const bg = style?.backgroundImage;
-          if (bg && bg !== 'none') {
-            const match = bg.match(/url\\([\"']?(.+?)[\"']?\\)/);
-            if (match?.[1]) return match[1];
-          }
-          return null;
-        };
-
-        const pickSrcFromSvgImage = (el: any): string | null => {
-          if (!el) return null;
-          const svgImg = el.querySelector('image');
-          if (!svgImg) return null;
-          return svgImg.getAttribute('href') || svgImg.getAttribute('xlink:href');
-        };
-
-        const extractFromElement = (el: any): string | null => {
-          if (!el) return null;
-          if (el.tagName === 'IMG') return pickSrcFromImg(el);
-          const picture = el.querySelector('picture');
-          const pictureSrc = pickSrcFromPicture(picture);
-          if (pictureSrc) return pictureSrc;
-          const img = el.querySelector('img');
-          const imgSrc = pickSrcFromImg(img);
-          if (imgSrc) return imgSrc;
-          const svgSrc = pickSrcFromSvgImage(el);
-          if (svgSrc) return svgSrc;
-          return pickSrcFromBackground(el);
-        };
-
-        const target = document.querySelector(sel);
-        if (!target) return null;
-
-        if (sel === '[data-testid="update-portrait-button"]') {
-          const candidates: Array<any> = [
-            target.parentElement,
-            target.previousElementSibling,
-            target.parentElement?.previousElementSibling,
-            target.parentElement?.parentElement,
-          ];
-          for (const candidate of candidates) {
-            const src = extractFromElement(candidate);
-            if (src) return src;
-          }
-        }
-
-        return extractFromElement(target);
-      }, selector).catch(() => null);
-    };
-
-    // Try multiple selectors for profile photo - FamilySearch uses various structures
-    // The person portrait is near the update-portrait-button, NOT the user's profile photo
-    const photoSelectors = [
-      // Primary: Avatar image near the update portrait button (person's portrait)
-      '[data-testid="update-portrait-button"]',  // We'll get sibling image
-      // Main portrait selectors
-      '[data-testid="person-portrait"]',
-      '[data-testid="person-portrait"] img',
-      '.person-portrait',
-      '.person-portrait img',
-      '.portrait-container',
-      '.portrait-container img',
-      '.fs-person-portrait',
-      '.fs-person-portrait img',
-      // Artifact/photo gallery
-      '[data-testid="artifact-image"]',
-      '.artifact-image',
-      '.artifact-image img',
-    ];
-
-    for (const selector of photoSelectors) {
-      if (data.photoUrl) break;
-
-      const src = await getImageUrlFromSelector(selector);
-      if (src && !isPlaceholderImage(src)) {
-        data.photoUrl = src.startsWith('//') ? `https:${src}` : src;
-        logger.photo('scraper', `Found photo URL: ${data.photoUrl.slice(0, 100)}`);
-      }
-    }
-
-    // If still no photo, use page.evaluate to find the correct portrait
-    // This is more reliable than scanning all images since we can use DOM context
-    if (!data.photoUrl) {
-      // Use a string function to avoid TypeScript __name decorator issues in page.evaluate
-      const photoResult = await page.evaluate(`
-        (function() {
-          var debug = [];
-
-          var pickSrcFromImg = function(img) {
-            if (!img) return null;
-            var srcset = img.getAttribute('srcset') || img.getAttribute('data-srcset');
-            var srcsetUrl = srcset ? srcset.split(',')[0].trim().split(' ')[0] : null;
-            return img.currentSrc || img.src || img.getAttribute('src') || img.getAttribute('data-src') || srcsetUrl || null;
-          };
-
-          var pickSrcFromBackground = function(el) {
-            if (!el) return null;
-            var style = window.getComputedStyle(el);
-            var bg = style && style.backgroundImage;
-            if (bg && bg !== 'none') {
-              var match = bg.match(/url\\(["']?(.+?)["']?\\)/);
-              if (match && match[1]) return match[1];
-            }
-            return null;
-          };
-
-          var pickSrcFromElement = function(el) {
-            if (!el) return null;
-            if (el.tagName === 'IMG') return pickSrcFromImg(el);
-            var img = el.querySelector('img');
-            var imgSrc = pickSrcFromImg(img);
-            if (imgSrc) return imgSrc;
-            var svgImg = el.querySelector('image');
-            var svgSrc = svgImg && (svgImg.getAttribute('href') || svgImg.getAttribute('xlink:href'));
-            if (svgSrc) return svgSrc;
-            return pickSrcFromBackground(el);
-          };
-
-          // First try: Look for avatar image in the portrait button's parent container
-          var portraitBtn = document.querySelector('[data-testid="update-portrait-button"]');
-          debug.push('portraitBtn: ' + (portraitBtn ? 'found' : 'not found'));
-          if (portraitBtn) {
-            var avatarContainer = portraitBtn.parentElement;
-            debug.push('avatarContainer: ' + (avatarContainer ? avatarContainer.tagName : 'not found'));
-            if (avatarContainer) {
-              var src = pickSrcFromElement(avatarContainer);
-              debug.push('avatarContainer src: ' + (src ? src.slice(0, 80) : 'none'));
-              if (src && src.indexOf('silhouette') === -1 && src.indexOf('default') === -1) {
-                return { src: src, debug: debug };
-              }
-            }
-          }
-
-          // Second try: Look for tree-portraits images directly
-          var portraitImages = document.querySelectorAll('img[src*="tree-portraits"], img[src*="familysearchcdn"]');
-          debug.push('portrait images query: found ' + portraitImages.length);
-          for (var i = 0; i < portraitImages.length; i++) {
-            var pSrc = pickSrcFromImg(portraitImages[i]);
-            debug.push('portrait img src: ' + (pSrc ? pSrc.slice(0, 80) : 'none'));
-            if (pSrc && pSrc.indexOf('silhouette') === -1 && pSrc.indexOf('default') === -1 && pSrc.indexOf('portraits') !== -1) {
-              return { src: pSrc, debug: debug };
-            }
-          }
-
-          // Try all images with familysearchcdn in src without the portraits filter
-          var allFsCdnImages = document.querySelectorAll('img[src*="familysearchcdn"]');
-          debug.push('familysearchcdn images: found ' + allFsCdnImages.length);
-          for (var j = 0; j < allFsCdnImages.length; j++) {
-            var fSrc = pickSrcFromImg(allFsCdnImages[j]);
-            debug.push('fscdn img: ' + (fSrc ? fSrc.slice(0, 80) : 'none'));
-            if (fSrc && fSrc.indexOf('silhouette') === -1 && fSrc.indexOf('default') === -1) {
-              return { src: fSrc, debug: debug };
-            }
-          }
-
-          // Third try: Look for image inside the person details header (near h1)
-          var h1 = document.querySelector('h1');
-          if (h1) {
-            var rowContainer = h1.closest('[class*="rowCss"]');
-            var container = rowContainer && rowContainer.parentElement;
-            if (container) {
-              var hSrc = pickSrcFromElement(container);
-              debug.push('h1 container src: ' + (hSrc ? hSrc.slice(0, 80) : 'none'));
-              if (hSrc && hSrc.indexOf('silhouette') === -1 && hSrc.indexOf('default') === -1) {
-                return { src: hSrc, debug: debug };
-              }
-            }
-          }
-
-          var scope = document.querySelector('main') || document.body;
-
-          // Fourth try: Look for artifact images in the main content
-          var artifactEl = scope.querySelector('[data-testid="artifact-image"], .artifact-image, [data-testid*="portrait"], [data-testid*="photo"]');
-          var artifactSrc = pickSrcFromElement(artifactEl);
-          debug.push('artifact src: ' + (artifactSrc ? artifactSrc.slice(0, 80) : 'none'));
-          if (artifactSrc && artifactSrc.indexOf('silhouette') === -1 && artifactSrc.indexOf('default') === -1) {
-            return { src: artifactSrc, debug: debug };
-          }
-
-          return { src: null, debug: debug };
-        })()
-      `).catch(err => ({ src: null, debug: [`error: ${err.message}`] })) as { src: string | null; debug: string[] };
-
-      if (photoResult.debug?.length > 0) {
-        logger.data('scraper', `Photo extraction debug: ${photoResult.debug.join(' | ')}`);
-      }
-
-      if (photoResult.src) {
-        data.photoUrl = photoResult.src.startsWith('//') ? `https:${photoResult.src}` : photoResult.src;
-        logger.photo('scraper', `Found photo from DOM context: ${data.photoUrl.slice(0, 100)}`);
-      }
+    // The evaluator searches only within the person's portrait control or header.
+    const photoSrc = await page.evaluate(PERSON_PHOTO_EVALUATOR).catch(() => null) as string | null;
+    if (photoSrc && !isPlaceholderImage(photoSrc)) {
+      data.photoUrl = photoSrc.startsWith('//') ? `https:${photoSrc}` : photoSrc;
+      logger.photo('scraper', 'Found FamilySearch photo from person context');
     }
 
     // Get full name - multiple selector options
@@ -629,15 +446,6 @@ export const scraperService = {
       }
     }
 
-    logger.data('scraper', `Extracted: ${data.fullName || 'unknown'}, birth: ${data.birthDate || 'n/a'}, death: ${data.deathDate || 'n/a'}, photo: ${data.photoUrl ? 'yes' : 'no'}`);
     return data;
   },
-
-  getPhotoUrl(personId: string): string | null {
-    const photoPath = this.getPhotoPath(personId);
-    if (photoPath) {
-      return `/api/photos/${personId}`;
-    }
-    return null;
-  }
 };

@@ -21,8 +21,6 @@ shared/types/
 # Test outputs (generated reports, not source)
 test-results/
 client/public/code-coverage/
-client/public/coverage-report/
-client/public/playwright-report/
 
 # IDE
 .vscode/

@@ -6,10 +6,14 @@ import type {
   GedcomFamily,
   GedcomFile
 } from '@fsf/shared';
-import { postgresWriter } from '../lib/postgres-writer.js';
-import { isPossiblyLiving } from '../utils/isPossiblyLiving.js';
-import { DATA_DIR, resolveInside } from '../utils/paths.js';
-import { databaseService } from './database.service.js';
+import { postgresWriter } from '../lib/postgres-writer.ts';
+import { isPossiblyLiving } from '../utils/isPossiblyLiving.ts';
+import { DATA_DIR, resolveInside } from '../utils/paths.ts';
+import { databaseService } from './database.service.ts';
+
+function existingTreeError(dbId: string): Error {
+  return Object.assign(new Error(`A tree named "${dbId}" already exists.`), { status: 409 });
+}
 
 /**
  * GEDCOM 5.5.1 Parser and Generator
@@ -317,7 +321,11 @@ export const gedcomService = {
    * The first individual is the home person. PostgreSQL, when configured,
    * stores the tree under a gedcom id namespace scoped to this database.
    */
-  async importGedcom(content: string, dbName: string): Promise<{ dbId: string; personCount: number; rootId: string }> {
+  async importGedcom(
+    content: string,
+    dbName: string,
+    replace = false,
+  ): Promise<{ dbId: string; personCount: number; rootId: string }> {
     const gedcom = this.parseGedcom(content);
 
     // Create database from GEDCOM data
@@ -381,9 +389,20 @@ export const gedcomService = {
     // Save database
     const dbId = dbName.toLowerCase().replace(/[^a-z0-9]/g, '-');
     const dbPath = resolveInside(DATA_DIR, `db-${dbId}.json`);
-    fs.writeFileSync(dbPath, JSON.stringify(db, null, 2));
+    const usePostgres = postgresWriter.isConfigured();
+    if (!replace && (fs.existsSync(dbPath) || (usePostgres && await postgresWriter.databaseExists(dbId)))) {
+      throw existingTreeError(dbId);
+    }
 
-    const rebuilt = postgresWriter.isConfigured()
+    try {
+      // Exclusive creation also protects against another import creating the file during the DB check.
+      fs.writeFileSync(dbPath, JSON.stringify(db, null, 2), { flag: replace ? 'w' : 'wx' });
+    } catch (error) {
+      if (!replace && (error as NodeJS.ErrnoException).code === 'EEXIST') throw existingTreeError(dbId);
+      throw error;
+    }
+
+    const rebuilt = usePostgres
       ? await postgresWriter.rebuildDatabase({
         rootExternalId: homeId,
         database: db,
@@ -459,24 +478,6 @@ export const gedcomService = {
     return person;
   },
 
-  /**
-   * Convert a Person to GEDCOM person
-   */
-  personToGedcom(person: Person, id: string): GedcomPerson {
-    const nameParts = parseNameParts(person.name);
-
-    return {
-      id,
-      name: person.name,
-      givenName: nameParts.given,
-      surname: nameParts.surname,
-      gender: person.gender === 'male' ? 'M' : person.gender === 'female' ? 'F' : 'U',
-      birth: person.birth ? { date: person.birth.date, place: person.birth.place } : undefined,
-      death: person.death ? { date: person.death.date, place: person.death.place } : undefined,
-      burial: person.burial ? { date: person.burial.date, place: person.burial.place } : undefined,
-      notes: person.bio
-    };
-  }
 };
 
 /**
@@ -525,8 +526,8 @@ function buildFamilyRecords(db: Database): Record<string, GedcomFamily> {
   for (const [personId, person] of Object.entries(db)) {
     if (person.parents.length === 0) continue;
 
-    const fatherId = person.parents[0];
-    const motherId = person.parents[1];
+    const fatherId = person.parents[0] || undefined;
+    const motherId = person.parents[1] || undefined;
 
     // Create unique key for parent pair
     const pairKey = `${fatherId || ''}_${motherId || ''}`;
@@ -534,8 +535,8 @@ function buildFamilyRecords(db: Database): Record<string, GedcomFamily> {
       const famId = `F${Object.keys(families).length + 1}`;
       families[famId] = {
         id: famId,
-        husbandId: fatherId || undefined,
-        wifeId: motherId || undefined,
+        husbandId: fatherId,
+        wifeId: motherId,
         childIds: []
       };
       parentPairsProcessed.add(pairKey);

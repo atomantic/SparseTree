@@ -3,14 +3,17 @@ import os from 'node:os';
 import path from 'node:path';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createPostgresService } from '../../../server/src/db/postgres.service.js';
-import { createPostgresWriter } from '../../../server/src/lib/postgres-writer.js';
-import { createLocalOverrideService } from '../../../server/src/services/local-override.service.js';
-import { createDeathsService } from '../../../server/src/services/deaths.service.js';
-import { createPostgresDatabase } from '../../../server/src/services/postgres-database.js';
+import { createPostgresService } from '../../../server/src/db/postgres.service.ts';
+import { createPostgresWriter } from '../../../server/src/lib/postgres-writer.ts';
+import { createLocalOverrideService } from '../../../server/src/services/local-override.service.ts';
+import { createDeathsService } from '../../../server/src/services/deaths.service.ts';
+import { createPostgresDatabase } from '../../../server/src/services/postgres-database.ts';
 
-vi.mock('../../../server/src/services/database.service.js', () => ({ databaseService: { isPostgresEnabled: async () => false } }));
-import { createAugmentationService } from '../../../server/src/services/augmentation.service.js';
+vi.mock('../../../server/src/services/database.service.ts', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../server/src/services/database.service.ts')>(),
+  databaseService: { isPostgresEnabled: async () => false },
+}));
+import { createAugmentationService } from '../../../server/src/services/augmentation.service.ts';
 
 const connectionString = process.env.SPARSETREE_TEST_DATABASE_URL;
 const describePostgres = connectionString ? describe : describe.skip;

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createCredentialsService, credentialsService } from '../../../server/src/services/credentials.service.js';
+import { createCredentialsService, credentialsService } from '../../../server/src/services/credentials.service.ts';
 
 const SECRET = 'correct-horse-battery-staple';
 const provider = 'familysearch' as const;
