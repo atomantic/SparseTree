@@ -107,7 +107,7 @@ const getPerson = async (id: string, generation: number): Promise<void> => {
     contents = fs.readFileSync(file).toString();
     apidata = JSON.parse(contents);
     const person = json2person(apidata);
-    if (person && person.parents.length !== 2) getAPIData = true;
+    if (person && person.parents.filter(Boolean).length !== 2) getAPIData = true;
   }
 
   if (getAPIData) {

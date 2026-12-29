@@ -180,6 +180,26 @@ describe('multiPlatformComparisonService.getProviderData', () => {
     expect(mocks.augmentationService.addPlatform).toHaveBeenCalledExactlyOnceWith('father', 'ancestry', fatherUrl, '789', { registerIdentity: false });
   });
 
+  it('refreshes only the mother when the local father is unknown', async () => {
+    const people: Record<string, { name: string; parents?: (string | null)[] }> = {
+      'person-1': { name: 'Example Child', parents: [null, 'mother'] },
+      mother: { name: 'Example Mother' },
+    };
+    mocks.databaseService.getPerson.mockImplementation(async (_dbId: string, personId: string) => people[personId]);
+    mocks.idMappingService.registerMissingExternalId.mockResolvedValue(true);
+    mocks.scraper.scrapePersonById.mockResolvedValue({
+      externalId: '456', name: 'Example Child',
+      fatherExternalId: '789', fatherName: 'Example Father',
+      motherExternalId: '790', motherName: 'Example Mother',
+    });
+
+    await getProviderData();
+
+    const motherUrl = 'https://www.ancestry.com/family-tree/person/tree/123/person/790/facts';
+    expect(mocks.idMappingService.registerMissingExternalId).toHaveBeenCalledExactlyOnceWith('mother', 'ancestry', '790', motherUrl);
+    expect(mocks.augmentationService.addPlatform).toHaveBeenCalledExactlyOnceWith('mother', 'ancestry', motherUrl, '790', { registerIdentity: false });
+  });
+
   it('closes the page and preserves the navigation error when Ancestry setup fails', async () => {
     const navigationError = new Error('navigation unavailable');
     mocks.page.goto.mockRejectedValue(navigationError);
