@@ -93,6 +93,7 @@ async function* discoverAllMissingLinks(
     let discovered = 0;
     let skipped = 0;
     let errors = 0;
+    const nameMismatches: NonNullable<BulkDiscoveryProgress['nameMismatches']> = [];
 
     for (const childId of uniqueChildIds) {
       // Check cancellation
@@ -150,6 +151,16 @@ async function* discoverAllMissingLinks(
       } else {
         discovered += result.discovered.length;
         skipped += result.skipped.length;
+        for (const skippedParent of result.skipped) {
+          if (skippedParent.reason !== 'name_mismatch_below_threshold' || !skippedParent.localName || !skippedParent.providerName) continue;
+          nameMismatches.push({
+            childId,
+            childName,
+            parentId: skippedParent.parentId,
+            localName: skippedParent.localName,
+            providerName: skippedParent.providerName,
+          });
+        }
       }
 
       // Rate limiting between requests
@@ -172,6 +183,7 @@ async function* discoverAllMissingLinks(
       discovered,
       skipped,
       errors,
+      nameMismatches,
       message: `Discovery complete. ${discovered} parent links discovered, ${skipped} skipped, ${errors} errors.`,
     };
   } finally {

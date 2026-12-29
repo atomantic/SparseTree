@@ -36,6 +36,8 @@ interface DiscoverParentsResult {
     parentId: string;
     parentRole: string;
     reason: 'already_linked' | 'not_found_on_provider' | 'name_mismatch_below_threshold';
+    localName?: string;
+    providerName?: string;
   }>;
   error?: string;
 }
@@ -205,6 +207,17 @@ export const parentDiscoveryService = {
       const nameMatch = matchedName && parent.name
         ? namesMatch(parent.name, matchedName)
         : false;
+
+      if (matchedName && parent.name && !nameMatch) {
+        result.skipped.push({
+          parentId: parent.parentId,
+          parentRole: parent.role,
+          reason: 'name_mismatch_below_threshold',
+          localName: parent.name,
+          providerName: matchedName,
+        });
+        continue;
+      }
 
       const confidence = nameMatch ? 1.0 : 0.7;
 
