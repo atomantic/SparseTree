@@ -154,6 +154,14 @@ describe('PostgreSQL query service', () => {
     expect(client.release).toHaveBeenCalledOnce();
   });
 
+  it('preserves the transaction error when rollback fails', async () => {
+    const { client, pool } = createPoolMock();
+    client.query.mockResolvedValueOnce(queryResult()).mockRejectedValueOnce(new Error('rollback failed'));
+    const original = new Error('write failed');
+    await expect(createPostgresService({ pool }).transaction(async () => { throw original; })).rejects.toBe(original);
+    expect(client.release).toHaveBeenCalledOnce();
+  });
+
   it('applies and records the baseline once, then retries after a failed initialization', async () => {
     const { client, pool } = createPoolMock();
     client.query.mockRejectedValueOnce(new Error('schema unavailable'));

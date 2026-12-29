@@ -1,5 +1,7 @@
 # Unreleased Changes
 
+- **[issue-436] Survive PostgreSQL connection loss** — A dropped connection during a save or tree audit no longer exits the server.
+
 - **[issue-388] Report ignored search filters** — JSON-only searches now say when Has photo or Generations Away was not applied.
 
 - **[issue-375] Remove retired Tree Auditor options** — Configure the depth limit and filter by checks and statuses the auditor produces. See missing provider links in Integrity → Coverage. Paused audits can still resume.
