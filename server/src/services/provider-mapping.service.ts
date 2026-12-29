@@ -98,12 +98,3 @@ export async function getProviderMappings(personId: string): Promise<ProviderPer
   const augmentation = await augmentationService.getAugmentation(personId);
   return augmentation?.providerMappings || [];
 }
-
-/**
- * Check if a person has a mapping to a specific provider
- */
-export async function hasProviderMapping(personId: string, providerId: string): Promise<boolean> {
-  const augmentation = await augmentationService.getAugmentation(personId);
-  if (!augmentation?.providerMappings) return false;
-  return augmentation.providerMappings.some(m => m.providerId === providerId);
-}

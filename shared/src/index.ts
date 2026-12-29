@@ -1,6 +1,3 @@
-// Re-export fact types
-export * from './fact-types.js';
-
 // Vital event (birth, death, burial)
 export interface VitalEvent {
   date?: string;               // Original format (supports BC notation)
@@ -12,40 +9,6 @@ export interface VitalEvent {
 // ============================================================================
 // Expanded Data Model (Phase 15.6+)
 // ============================================================================
-
-// Life event - comprehensive event storage for all GEDCOM-X and provider fact types
-export interface LifeEvent {
-  eventId: string;             // ULID
-  personId: string;
-  eventType: string;           // GEDCOM-X URI or custom type
-  eventRole?: string;          // principal, witness, officiant, etc.
-
-  // Temporal data
-  dateOriginal?: string;       // Original text (e.g., "abt 1523", "12 Mar 1847")
-  dateFormal?: string;         // GEDCOM-X formal date
-  dateYear?: number;           // Extracted year for range queries
-  dateMonth?: number;
-  dateDay?: number;
-  dateEndYear?: number;        // For date ranges
-
-  // Location data
-  placeOriginal?: string;      // Original place text
-  placeNormalized?: string;    // Standardized place name
-  placeId?: string;            // FamilySearch/GeoNames place ID
-
-  // Event details
-  value?: string;              // Primary value (e.g., occupation name, title)
-  description?: string;        // Extended description/notes
-  cause?: string;              // For death events
-
-  // Provenance
-  source: string;              // Provider: 'familysearch', 'ancestry', 'local'
-  sourceId?: string;           // Provider's fact ID
-  confidence?: number;
-
-  createdAt?: string;
-  updatedAt?: string;
-}
 
 // Note - for LifeSketch, stories, research notes
 export interface Note {
@@ -417,15 +380,6 @@ export interface PersonAugmentation {
   updatedAt: string;
 }
 
-// External identity mapping (for multi-provider support)
-export interface ExternalIdentity {
-  source: string;              // 'familysearch', 'ancestry', 'wikitree', etc.
-  externalId: string;          // Provider's ID for this person
-  url?: string;                // Profile URL on provider
-  confidence?: number;         // 0.0-1.0 confidence this is the same person
-  lastSeenAt?: string;
-}
-
 // Claim/fact with provenance
 export interface Claim {
   claimId: string;             // ULID
@@ -580,34 +534,6 @@ export interface IndexerProgress {
   currentPerson?: string;
 }
 
-// SSE event types
-export type IndexerEventType = 'started' | 'progress' | 'person' | 'completed' | 'error' | 'stopped';
-
-export interface IndexerEvent {
-  type: IndexerEventType;
-  timestamp: string;
-  data: {
-    jobId?: string;
-    rootId?: string;
-    options?: IndexOptions;
-    progress?: IndexerProgress;
-    personId?: string;
-    personName?: string;
-    generation?: number;
-    personStatus?: 'new' | 'cached' | 'refreshed';
-    totalPersons?: number;
-    databaseFile?: string;
-    message?: string;
-  };
-}
-
-// API response wrapper
-export interface ApiResponse<T> {
-  success: boolean;
-  data?: T;
-  error?: string;
-}
-
 // Sparse tree node for favorites visualization
 export interface SparseTreeNode {
   id: string;
@@ -689,7 +615,6 @@ export interface AncestryFamilyUnit {
 // Full ancestry tree result
 export interface AncestryTreeResult {
   rootPerson: AncestryPersonCard;
-  rootSpouse?: AncestryPersonCard;
   parentUnits?: AncestryFamilyUnit[];
   maxGenerationLoaded: number;
 }
