@@ -1,5 +1,7 @@
 # Unreleased Changes
 
+- **[issue-406] Reuse one provider link updater** — Wikipedia, Ancestry, LinkedIn, and WikiTree share platform metadata updates; missing scrape data preserves saved photos and descriptions, and provider identity registration stays consistent.
+
 - **[issue-401] Remove unused provider readers and routes** — Deleted the obsolete FamilySearch person reader, provider tree and scrape endpoints, photo existence routes, and unused scraper helpers. Ancestry now always uses its working page-side vital reader.
 
 - **[issue-426] Clear tree-scoped page results when switching trees** — Search, Find Path, and Data Integrity remount for a different tree, clearing results while preserving state across tabs within the same tree.
