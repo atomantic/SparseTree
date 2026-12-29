@@ -1,5 +1,7 @@
 # Unreleased Changes
 
+- **[issue-373] Audit controls work immediately after starting a run** — Pause and Cancel use the new run ID as soon as it appears in run history; pausing and resuming refreshes the controls without a page reload.
+
 - **[issue-399] Remove unused code** — Deleted unused exports, helpers, the ancestry card component, and obsolete fact type constants.
 
 - **[issue-371] Remember tree audit decisions** — Repeat tree and path audits skip open, rejected, and dismissed findings with the same description. Audit runs report how many new issues they added, and the database upgrade removes repeated open copies while keeping review history.
