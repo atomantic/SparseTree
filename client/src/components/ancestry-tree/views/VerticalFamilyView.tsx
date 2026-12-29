@@ -599,8 +599,16 @@ export function VerticalFamilyView({
       };
 
       removeAncestors(nodeId);
-      node.fatherId = undefined;
-      node.motherId = undefined;
+      // Shared parent cards may have been removed from another open branch too.
+      for (const [id, remaining] of positions) {
+        const fatherId = id !== nodeId && remaining.fatherId && positions.has(remaining.fatherId)
+          ? remaining.fatherId : undefined;
+        const motherId = id !== nodeId && remaining.motherId && positions.has(remaining.motherId)
+          ? remaining.motherId : undefined;
+        if (fatherId !== remaining.fatherId || motherId !== remaining.motherId) {
+          positions.set(id, { ...remaining, fatherId, motherId });
+        }
+      }
 
       // Only recalculate Y positions (X positions stay fixed)
       recalculateYPositions(positions);
@@ -654,10 +662,10 @@ export function VerticalFamilyView({
     const paths: ConnectorPath[] = [];
 
     nodes.forEach(node => {
-      if (!node.fatherId && !node.motherId) return;
-
       const father = node.fatherId ? nodeMap.get(node.fatherId) : undefined;
       const mother = node.motherId ? nodeMap.get(node.motherId) : undefined;
+      const parent = father ?? mother;
+      if (!parent) return;
 
       const childTopY = node.y;
       const parentY = node.y - VERTICAL_GAP;
@@ -716,7 +724,6 @@ export function VerticalFamilyView({
         });
       } else {
         // Single parent - simple L-shaped connector
-        const parent = father || mother!;
         paths.push({
           points: [
             { x: node.x, y: childTopY },
