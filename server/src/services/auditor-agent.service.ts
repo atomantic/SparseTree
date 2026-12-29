@@ -6,16 +6,9 @@ import { postgresService } from '../db/postgres.service.js';
 import { logger } from '../lib/logger.js';
 import { createAuditChecks } from './audit-checks.js';
 import { createAuditMutations } from './audit-mutations.js';
-import { AuditStartError, createAuditPersistence, type AuditCheckpoint, type AuditStore } from './audit-persistence.js';
+import { AuditStartError, DEFAULT_CONFIG, createAuditPersistence, type AuditCheckpoint, type AuditStore } from './audit-persistence.js';
 
 export { AuditStartError } from './audit-persistence.js';
-
-const DEFAULT_CONFIG: AuditRunConfig = {
-  depthLimit: null,
-  checksEnabled: ['impossible_date', 'parent_age_conflict', 'placeholder_name', 'missing_gender', 'orphaned_edge', 'date_mismatch', 'place_mismatch',
-    'name_mismatch', 'missing_parents', 'duplicate_suspect'],
-  autoAccept: false, autoAcceptTypes: [], batchSize: 50,
-};
 
 export function createAuditorService(store: AuditStore = postgresService) {
   const persistence = createAuditPersistence(store);
@@ -34,11 +27,6 @@ export function createAuditorService(store: AuditStore = postgresService) {
   const release = (owner: string) => {
     if (activeOwner === owner) { activeOwner = null; activeRunId = null; }
   };
-  const configure = (input?: Partial<AuditRunConfig>): AuditRunConfig => {
-    const config = { ...DEFAULT_CONFIG, ...input };
-    config.batchSize = Number.isFinite(config.batchSize) ? Math.max(1, Math.floor(config.batchSize)) : DEFAULT_CONFIG.batchSize;
-    return config;
-  };
   const progress = (run: AuditRun, total: number, type: AuditProgress['type'], message: string, currentPerson?: string): AuditProgress => ({
     type, runId: run.runId, current: run.personsChecked, total, generation: run.cursor?.currentGeneration ?? 0,
     personsChecked: run.personsChecked, issuesFound: run.issuesFound, fixesApplied: run.fixesApplied, message, currentPerson,
@@ -54,7 +42,7 @@ export function createAuditorService(store: AuditStore = postgresService) {
     let total = 0;
     try {
       releaseWorker = await persistence.acquireWorker();
-      run = await persistence.claimRun(dbId, configure(inputConfig), owner, resumeRunId);
+      run = await persistence.claimRun(dbId, inputConfig, owner, resumeRunId);
       activeRunId = run.runId;
       const count = await store.queryOne<{ count: number }>(
         'SELECT COUNT(*)::integer AS count FROM database_membership WHERE db_id = @dbId', { dbId: run.dbId },
@@ -81,14 +69,12 @@ export function createAuditorService(store: AuditStore = postgresService) {
 
         const [personId, ...remaining] = cursor.pendingPersonIds;
         const checked = new Set(cursor.checkedPersonIds);
-        const reachable = new Set(cursor.childAncestryReachable ?? []);
         let issues: AuditIssue[] = [];
         let displayName: string | undefined;
         const next = new Set(cursor.nextGenerationPersonIds ?? []);
         const alreadyChecked = checked.has(personId);
         if (!alreadyChecked) {
-          const result = await auditPerson(run.runId, run.dbId, personId, run.config.checksEnabled,
-            cursor.currentGeneration === 0 || reachable.has(personId), checked);
+          const result = await auditPerson(run.runId, run.dbId, personId, run.config.checksEnabled, checked);
           issues = result.issues;
           displayName = result.displayName;
           checked.add(personId);
@@ -97,12 +83,11 @@ export function createAuditorService(store: AuditStore = postgresService) {
           );
           for (const parent of parents) {
             if (!checked.has(parent.parent_id)) next.add(parent.parent_id);
-            if (result.linkedSources.has('ancestry')) reachable.add(parent.parent_id);
           }
         }
         cursor = { ...cursor, pendingPersonIds: remaining, checkedPersonIds: [...checked],
-          nextGenerationPersonIds: [...next], childAncestryReachable: [...reachable] };
-        // Issues, counters, next-generation frontier and chain reachability commit together.
+          nextGenerationPersonIds: [...next] };
+        // Issues, counters, and the next-generation frontier commit together.
         ({ run } = await persistence.checkpoint(run.runId, owner, { cursor, issues, personsChecked: alreadyChecked ? 0 : 1 }));
         if (run.status !== 'running') { yield stopped(run, total); return; }
         if (!alreadyChecked && run.personsChecked % run.config.batchSize === 0) {
@@ -135,15 +120,13 @@ export function createAuditorService(store: AuditStore = postgresService) {
     let releaseWorker: Awaited<ReturnType<typeof persistence.acquireWorker>> | undefined;
     try {
       releaseWorker = await persistence.acquireWorker();
-      run = await persistence.claimRun(dbId, configure({ checksEnabled }), owner);
+      run = await persistence.claimRun(dbId, { checksEnabled }, owner);
       activeRunId = run.runId;
       const checked = new Set<string>();
       const allIssues: AuditIssue[] = [];
-      let childHasAncestry = true;
       for (const personId of new Set(personIds)) {
-        const result = await auditPerson(run.runId, run.dbId, personId, checksEnabled, childHasAncestry, checked);
+        const result = await auditPerson(run.runId, run.dbId, personId, run.config.checksEnabled, checked);
         checked.add(personId);
-        childHasAncestry = result.linkedSources.has('ancestry');
         allIssues.push(...result.issues);
       }
       const saved = await persistence.checkpoint(run.runId, owner, {

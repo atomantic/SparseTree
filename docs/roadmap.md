@@ -211,7 +211,8 @@ This phase planned to replace SSE with Socket.IO. Socket.IO was added and later 
 ## Phase 18: Tree Auditor ✅
 
 - Breadth-first walk with pause, resume and cancel, persisted in PostgreSQL
-- Checks for impossible dates, parent age conflicts, placeholder names, missing gender, orphaned edges, unlinked providers, and date or place mismatches
+- Checks for impossible dates, parent age conflicts, placeholder names, missing gender, orphaned edges, date, place or name mismatches, missing parents, and potential duplicates
+- The Integrity page’s Coverage tab shows missing provider links
 - Accept, reject and undo with a change log
 - Audit dashboard with filters and a tree overlay
 
