@@ -209,6 +209,8 @@
 
 - **[issue-338] Tree auditor person cards have clear accessible controls** — Each person card uses one named link for the avatar and details, and the ancestor control announces who it loads.
 
+- **[issue-345] Keep the latest person field edit** — Typed edits and provider values applied with Use share one override. Both upload comparisons use the current value, and you can revert applied places on the person page. The database upgrade keeps the newest existing override for each field.
+
 - **[issue-347] Compare only FamilySearch aliases as already uploaded** — Locally added aliases remain visible as alternate names that can be uploaded.
 
 - **[issue-350] Bad requests and missing trees return client errors** — Malformed or oversized JSON, missing request bodies, unknown trees and invalid root creation now return their appropriate 400, 404, 409 or 413 status with the standard error response. Expected client errors are logged as warnings; unexpected failures keep their 500 stack-trace logging.
