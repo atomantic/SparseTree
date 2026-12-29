@@ -1,9 +1,6 @@
 @import "tailwindcss";
 @config "../tailwind.config.js";
 
-/* Scan portos-ai-toolkit for Tailwind classes */
-@source "../../node_modules/portos-ai-toolkit/src/client/**/*.{js,ts,jsx,tsx}";
-
 /* Light theme (default) */
 :root {
   /* Core colors */
@@ -256,14 +253,6 @@ input:focus, select:focus, textarea:focus {
 }
 .border-tree-line {
   border-color: var(--color-tree-line) !important;
-}
-
-/* Override hardcoded text-white in portos-ai-toolkit for light mode */
-:root:not(.dark) h1.text-white,
-:root:not(.dark) h2.text-white,
-:root:not(.dark) h3.text-white,
-:root:not(.dark) p.text-white {
-  color: var(--color-app-text) !important;
 }
 
 /* Tree connector lines */
