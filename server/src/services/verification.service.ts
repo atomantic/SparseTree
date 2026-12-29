@@ -94,7 +94,7 @@ export function createVerificationService(store: PostgresStore = postgresService
            UNION ALL SELECT child_id, 'child' FROM parent_edge WHERE parent_id = @personId
            UNION ALL SELECT person2_id, 'spouse' FROM spouse_edge WHERE person1_id = @personId
            UNION ALL SELECT person1_id, 'spouse' FROM spouse_edge WHERE person2_id = @personId
-         ) r JOIN person p ON p.person_id = r.id
+         ) r JOIN person_effective p ON p.person_id = r.id
          JOIN database_membership dm ON dm.db_id = @dbId AND dm.person_id = r.id
          ORDER BY r.relationship, p.display_name, p.person_id`, { dbId: tree.dbId, personId },
     );
@@ -156,8 +156,8 @@ export function createVerificationService(store: PostgresStore = postgresService
              p.display_name AS "personName", parent.display_name AS "parentName",
              d.decision, d.note, d.decided_at AS "decidedAt"
            FROM review_decision d
-           JOIN person p ON p.person_id = d.person_id
-           LEFT JOIN person parent ON parent.person_id = d.parent_id
+           JOIN person_effective p ON p.person_id = d.person_id
+           LEFT JOIN person_effective parent ON parent.person_id = d.parent_id
            WHERE d.db_id = @dbId AND d.decision = @decision
            ORDER BY d.decided_at DESC, d.decision_id DESC
            LIMIT 500`, { dbId, decision },

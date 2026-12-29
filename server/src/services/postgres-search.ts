@@ -33,23 +33,35 @@ export function createPostgresSearch(store: PostgresStore, database: Pick<Return
       if (!values.query) return empty;
       conditions.push(PERSON_SEARCH_MATCH);
     }
-    if (location) {
-      conditions.push(`EXISTS (SELECT 1 FROM vital_event ve WHERE ve.person_id = p.person_id
-        AND ve.event_type IN ('birth', 'death') AND ve.place ILIKE @location)`);
-      values.location = `%${location}%`;
-    }
     if (occupation) {
-      conditions.push(`EXISTS (SELECT 1 FROM claim c WHERE c.person_id = p.person_id
+      conditions.push(`EXISTS (SELECT 1 FROM claim_effective c WHERE c.person_id = p.person_id
         AND c.predicate = 'occupation' AND c.value_text ILIKE @occupation)`);
       values.occupation = `%${occupation}%`;
     }
+    const birthConditions: string[] = [];
     for (const [value, name, operator] of [[birthAfter, 'birthAfter', '>='], [birthBefore, 'birthBefore', '<=']] as const) {
       const year = value ? parseYear(value) : null;
       if (year !== null) {
-        conditions.push(`EXISTS (SELECT 1 FROM vital_event ve WHERE ve.person_id = p.person_id
-          AND ve.event_type = 'birth' AND ve.date_year ${operator} @${name})`);
+        birthConditions.push(`ve.date_year ${operator} @${name}`);
         values[name] = year;
       }
+    }
+    // Search both vitals once. The place may match the death even when the
+    // year bounds must match the birth.
+    const vitalConditions: string[] = [];
+    if (location) {
+      vitalConditions.push('BOOL_OR(ve.place ILIKE @location)');
+      values.location = `%${location}%`;
+    }
+    if (birthConditions.length) {
+      vitalConditions.push(`BOOL_OR(ve.event_type = 'birth' AND ${birthConditions.join(' AND ')})`);
+    }
+    if (vitalConditions.length) {
+      conditions.push(`p.person_id IN (
+        SELECT ve.person_id FROM vital_event_effective ve
+        WHERE ve.event_type IN (${location ? "'birth', 'death'" : "'birth'"})
+        GROUP BY ve.person_id HAVING ${vitalConditions.join(' AND ')}
+      )`);
     }
     if (generationMin !== undefined) {
       conditions.push('dm.generation >= @generationMin');
@@ -61,14 +73,22 @@ export function createPostgresSearch(store: PostgresStore, database: Pick<Return
     }
     if (hasPhoto) conditions.push('EXISTS (SELECT 1 FROM media m WHERE m.person_id = p.person_id)');
     if (hasBio) conditions.push("p.bio IS NOT NULL AND p.bio != ''");
-    const from = `FROM person p JOIN database_membership dm ON dm.person_id = p.person_id
-      WHERE ${conditions.join(' AND ')}`;
-    const count = await store.queryOne<{ count: string }>(`SELECT COUNT(*) AS count ${from}`, values);
-    const total = Number(count?.count ?? 0);
-    const rows = await store.queryAll<{ person_id: string }>(`SELECT p.person_id ${from}
-      ORDER BY p.display_name COLLATE "C", p.person_id COLLATE "C" LIMIT @limit OFFSET @offset`,
-    { ...values, limit, offset: (page - 1) * limit });
-    const results = await database.getPersonsBatch(rows.map(row => row.person_id));
+    // Compute effective fields and filters once, including for pages beyond the end.
+    const matches = await store.queryOne<{ total: number; ids: string[] }>(
+      `WITH matches AS (
+         SELECT p.person_id, p.display_name
+         FROM person_effective p JOIN database_membership dm ON dm.person_id = p.person_id
+         WHERE ${conditions.join(' AND ')}
+       )
+       SELECT COUNT(*)::int AS total, ARRAY(
+         SELECT person_id FROM matches
+         ORDER BY display_name COLLATE "C", person_id COLLATE "C" LIMIT @limit OFFSET @offset
+       ) AS ids FROM matches`,
+      { ...values, limit, offset: (page - 1) * limit },
+    );
+    if (!matches) return empty;
+    const { total, ids } = matches;
+    const results = await database.getPersonsBatch(ids);
     return { results, total, page, limit, totalPages: Math.ceil(total / limit) };
   }
 
@@ -81,8 +101,8 @@ export function createPostgresSearch(store: PostgresStore, database: Pick<Return
     const rows = await store.queryAll<{
       person_id: string; display_name: string; gender: string; birth_name: string | null; birth_year: number | null;
     }>(`SELECT p.person_id, p.display_name, p.gender, p.birth_name,
-        (SELECT MIN(date_year) FROM vital_event WHERE person_id = p.person_id AND event_type = 'birth') AS birth_year
-      FROM person p JOIN database_membership dm ON dm.person_id = p.person_id
+        (SELECT date_year FROM vital_event_effective WHERE person_id = p.person_id AND event_type = 'birth') AS birth_year
+      FROM person_effective p JOIN database_membership dm ON dm.person_id = p.person_id
       WHERE dm.db_id = @dbId AND ${PERSON_SEARCH_MATCH}
       ORDER BY p.display_name COLLATE "C", p.person_id COLLATE "C" LIMIT 20`, { dbId: internalId, query });
     return rows.map(row => ({ personId: row.person_id, displayName: row.display_name, gender: row.gender,

@@ -29,10 +29,9 @@ export function createAuditChecks(store: AuditStore) {
       date_year: number | null;
     }>(
       `SELECT p.person_id, p.display_name, p.gender, ve.event_type, ve.date_year
-       FROM person p
-       LEFT JOIN vital_event ve ON p.person_id = ve.person_id
-       WHERE p.person_id = @personId
-       ORDER BY ve.id`,
+       FROM person_effective p
+       LEFT JOIN vital_event_effective ve ON p.person_id = ve.person_id
+       WHERE p.person_id = @personId`,
       { personId }
     );
 
@@ -45,7 +44,7 @@ export function createAuditChecks(store: AuditStore) {
       personId: first.person_id,
       displayName: first.display_name,
       gender: first.gender,
-      birthYear: rows.find(r => r.event_type === 'birth' && r.date_year !== null)?.date_year ?? null,
+      birthYear: yearFor('birth'),
       deathYear: yearFor('death'),
       burialYear: yearFor('burial'),
       christeningYear: yearFor('christening'),
@@ -83,7 +82,7 @@ export function createAuditChecks(store: AuditStore) {
   async function checkParentAgeConflict(runId: string, personId: string, displayName: string, birthYear: number | null): Promise<AuditIssue[]> {
     if (!birthYear) return [];
 
-    // Single query with JOIN to get parent info + birth year
+    // Scope aggregation to these parents, since this query runs for every child.
     const parents = await store.queryAll<{
       parent_id: string;
       parent_role: string;
@@ -91,10 +90,10 @@ export function createAuditChecks(store: AuditStore) {
       parent_birth_year: number | null;
     }>(
       `SELECT pe.parent_id, pe.parent_role, p.display_name,
-              ve.date_year as parent_birth_year
+              (SELECT date_year FROM vital_event_effective
+               WHERE person_id = pe.parent_id AND event_type = 'birth') AS parent_birth_year
        FROM parent_edge pe
-       JOIN person p ON pe.parent_id = p.person_id
-       LEFT JOIN vital_event ve ON ve.person_id = pe.parent_id AND ve.event_type = 'birth'
+       JOIN person_effective p ON pe.parent_id = p.person_id
        WHERE pe.child_id = @personId`,
       { personId }
     );

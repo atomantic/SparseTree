@@ -13,7 +13,7 @@ function isOverrideBatchQuery(sql: string): boolean {
   return /\bFROM\s+local_override\b/i.test(sql) && /\bUNION\s+ALL\b/i.test(sql);
 }
 
-describePostgres('PostgreSQL local overrides load once per person batch', () => {
+describePostgres('PostgreSQL local overrides in person batches', () => {
   const schema = `sparsetree_override_batch_${process.pid}_${Date.now()}`;
   let admin: Pool;
   let store: ReturnType<typeof createPostgresService>;
@@ -83,7 +83,7 @@ describePostgres('PostgreSQL local overrides load once per person batch', () => 
     }
   });
 
-  it('uses the same number of override queries for a batch of 1 and a batch of 100', async () => {
+  it('reads effective values without extra override queries for 1 or 100 people', async () => {
     const db = createPostgresDatabase(countedStore());
     overrideQueries = 0;
     const one = await db.getPersonsBatch([ids[0]]);
@@ -91,7 +91,7 @@ describePostgres('PostgreSQL local overrides load once per person batch', () => 
     overrideQueries = 0;
     const many = await db.getPersonsBatch(ids);
     expect(oneCount).toBe(overrideQueries);
-    expect(overrideQueries).toBe(1);
+    expect(overrideQueries).toBe(0);
     expect(one.map(person => person.id)).toEqual([ids[0]]);
     expect(many.map(person => person.id)).toEqual(ids);
     const first = many[0];
@@ -110,7 +110,7 @@ describePostgres('PostgreSQL local overrides load once per person batch', () => 
     expect(many[99].name).toBe('Edited 99');
   });
 
-  it('keeps single-person override application on the same loader', async () => {
+  it('still loads overrides when applying them to an external provider record', async () => {
     overrideQueries = 0;
     const person = {
       name: 'Provider 0', birthName: 'Birth 0', gender: 'unknown', bio: 'Bio 0',

@@ -258,22 +258,16 @@ export function createDeathsService(store: ReturnType<typeof createPostgresServi
       // CTE: aggregated per-person cause data
       const baseCte = `
         WITH cause_claim AS (
-          SELECT DISTINCT ON (c.person_id) c.person_id,
-                 CASE WHEN o.override_id IS NOT NULL THEN o.override_value ELSE c.value_text END AS value_text
-          FROM claim c
-          LEFT JOIN local_override o
-            ON o.entity_type = 'claim' AND o.entity_id = c.claim_id AND o.field_name = 'value_text'
+          SELECT DISTINCT ON (c.person_id) c.person_id, c.value_text
+          FROM claim_effective c
           WHERE c.predicate = 'causeOfDeath'
-          ORDER BY c.person_id, o.updated_at DESC NULLS LAST, c.created_at, c.claim_id
+          ORDER BY c.person_id, c.edited_at DESC NULLS LAST, c.created_at, c.claim_id
         ),
         circumstance_claim AS (
-          SELECT DISTINCT ON (c.person_id) c.person_id,
-                 CASE WHEN o.override_id IS NOT NULL THEN o.override_value ELSE c.value_text END AS value_text
-          FROM claim c
-          LEFT JOIN local_override o
-            ON o.entity_type = 'claim' AND o.entity_id = c.claim_id AND o.field_name = 'value_text'
+          SELECT DISTINCT ON (c.person_id) c.person_id, c.value_text
+          FROM claim_effective c
           WHERE c.predicate = 'deathCircumstance'
-          ORDER BY c.person_id, o.updated_at DESC NULLS LAST, c.created_at, c.claim_id
+          ORDER BY c.person_id, c.edited_at DESC NULLS LAST, c.created_at, c.claim_id
         ),
         death_event AS (
           SELECT person_id,
@@ -284,28 +278,22 @@ export function createDeathsService(store: ReturnType<typeof createPostgresServi
           WHERE event_type LIKE '%Death%'
           GROUP BY person_id
         ),
-        death_vital AS (
-          SELECT DISTINCT ON (person_id) person_id, date_year, place
-          FROM vital_event
-          WHERE event_type = 'death'
-          ORDER BY person_id, (source = 'local') DESC NULLS LAST, id
-        ),
         person_death AS (
           SELECT
             p.person_id,
             p.display_name,
             p.is_unusual_death,
-            (SELECT date_year FROM vital_event WHERE person_id = p.person_id AND event_type = 'birth' LIMIT 1) AS birth_year,
-            COALESCE(dv.date_year, de.date_year) AS death_year,
-            COALESCE(dv.place,     de.place)     AS death_place,
+            (SELECT date_year FROM vital_event_effective WHERE person_id = p.person_id AND event_type = 'birth') AS birth_year,
+            CASE WHEN dv.date_edited THEN dv.date_year ELSE COALESCE(dv.date_year, de.date_year) END AS death_year,
+            CASE WHEN dv.place_edited THEN dv.place ELSE COALESCE(dv.place, de.place) END AS death_place,
             CASE WHEN cc.person_id IS NOT NULL THEN cc.value_text ELSE de.le_cause END AS cause_text,
             ic.value_text                          AS circumstance_text
-          FROM person p
+          FROM person_effective p
           ${dbJoin}
           LEFT JOIN cause_claim cc ON cc.person_id = p.person_id
           LEFT JOIN circumstance_claim ic ON ic.person_id = p.person_id
           LEFT JOIN death_event de ON de.person_id = p.person_id
-          LEFT JOIN death_vital dv ON dv.person_id = p.person_id
+          LEFT JOIN vital_event_effective dv ON dv.person_id = p.person_id AND dv.event_type = 'death'
           WHERE (cc.value_text IS NOT NULL OR ic.value_text IS NOT NULL OR de.le_cause IS NOT NULL OR p.is_unusual_death = TRUE)
         )
       `;

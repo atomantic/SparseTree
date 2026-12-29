@@ -203,14 +203,14 @@ export function createAuditPersistence(store: AuditStore) {
     }
     return (await store.queryAll<IssueRow>(
       `SELECT ai.*, p.display_name FROM audit_issue ai JOIN audit_run ar ON ai.run_id = ar.run_id
-       LEFT JOIN person p ON ai.person_id = p.person_id WHERE ${conditions.join(' AND ')}
+       LEFT JOIN person_effective p ON ai.person_id = p.person_id WHERE ${conditions.join(' AND ')}
        ORDER BY CASE ai.severity WHEN 'error' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END, ai.created_at DESC LIMIT 500`, params,
     )).map(rowToIssue);
   };
 
   const getIssue = async (issueId: string) => {
     const row = await store.queryOne<IssueRow>(
-      `SELECT ai.*, p.display_name FROM audit_issue ai LEFT JOIN person p ON ai.person_id = p.person_id
+      `SELECT ai.*, p.display_name FROM audit_issue ai LEFT JOIN person_effective p ON ai.person_id = p.person_id
        WHERE ai.issue_id = @issueId`, { issueId },
     );
     return row && rowToIssue(row);
