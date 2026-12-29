@@ -314,6 +314,8 @@
 
 - **[issue-358] Run Prompt shows results without reloading** — Rebuilt the AI Providers page on the existing HTTP API. Prompts show completed output or a run error, and the browser no longer loads Socket.IO.
 
+- **[issue-340] Fetch missing photos from the desktop provider table** — The fetch action stays visible on missing photos for linked providers.
+
 ## Security
 
 - **[issue-320] FamilySearch test fixture anonymized** — Replaced real contributor and genealogy record identifiers, identity details, dates, and places with synthetic values while preserving the response structure used by both specs. The original fixture remains in Git history.
