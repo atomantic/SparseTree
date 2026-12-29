@@ -1,6 +1,7 @@
 # Unreleased Changes
 
 - **[issue-425] Refresh the sidebar after tree changes** — Removing a root, finishing or stopping indexing, or importing a GEDCOM tree updates the sidebar immediately.
+- **[issue-432] Recover from page rendering errors** — A page drawing failure keeps the sidebar available and offers reload or dashboard navigation; switching pages clears the error.
 - **[issue-376] Filter audit findings by person** — Tree Auditor badges and person pages show the person's findings even when the tree has more than 500 issues.
 - **[issue-424] Open the current tree in the sidebar** — Tree-scoped pages expand their matching sidebar section for current tree IDs.
 - **[issue-436] Survive PostgreSQL connection loss** — A dropped connection during a save or tree audit no longer exits the server.
