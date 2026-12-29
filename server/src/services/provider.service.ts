@@ -5,7 +5,6 @@ import type {
   ProviderRegistry,
   UserProviderConfig,
   ProviderSessionStatus,
-  ProviderTreeInfo,
   ProviderOperation,
   ProviderOperationResult,
   EnsureAuthResult
@@ -278,26 +277,6 @@ export const providerService = {
 
     logger.error('auth', `Auto-login to ${provider} failed`);
     return { authenticated: false, method: 'credentials', error: 'Login failed. Check credentials or complete verification in the browser.' };
-  },
-
-  /**
-   * Discover available trees for a provider
-   */
-  async discoverTrees(provider: BuiltInProvider): Promise<ProviderOperationResult<ProviderTreeInfo[]>> {
-    return runProviderOperation(provider, 'discover-trees', async () => {
-      const scraper = getScraper(provider);
-
-      if (!browserService.isConnected()) {
-        await browserService.connect();
-      }
-
-      if (!browserService.isConnected()) {
-        throw new Error('Browser connection was not established');
-      }
-
-      const page = await browserService.getWorkerPage();
-      return scraper.listTrees(page);
-    });
   },
 
   /**

@@ -1,5 +1,5 @@
 import { Page } from 'playwright';
-import type { ProviderTreeInfo, ScrapedPersonData } from '@fsf/shared';
+import type { ScrapedPersonData } from '@fsf/shared';
 import type { ProviderScraper, LoginSelectors } from './base.scraper.js';
 import { PROVIDER_DEFAULTS, performLoginWithSelectors } from './base.scraper.js';
 
@@ -9,7 +9,6 @@ const LOGIN_SELECTORS: LoginSelectors = {
   usernameInput: '#wpName1, input[name="wpName"]',
   passwordInput: '#wpPassword1, input[name="wpPassword"]',
   submitButton: '#wpLoginAttempt, input[type="submit"]',
-  successIndicator: '#my-wikitree, .my-wikitree, a[href*="/wiki/"][href*="User:"]',
   errorIndicator: '.error, .errorbox, .loginError'
 };
 
@@ -19,10 +18,7 @@ const LOGIN_SELECTORS: LoginSelectors = {
  */
 export const wikiTreeScraper: ProviderScraper = {
   provider: 'wikitree',
-  displayName: PROVIDER_INFO.displayName,
   loginUrl: PROVIDER_INFO.loginUrl,
-  treeUrlPattern: PROVIDER_INFO.treeUrlPattern,
-  loginSelectors: LOGIN_SELECTORS,
 
   async checkLoginStatus(page: Page): Promise<boolean> {
     const url = page.url();
@@ -72,17 +68,6 @@ export const wikiTreeScraper: ProviderScraper = {
     return { name, userId };
   },
 
-  async listTrees(_page: Page): Promise<ProviderTreeInfo[]> {
-    // WikiTree is a single shared tree (like FamilySearch)
-    return [{
-      provider: 'wikitree',
-      treeId: 'shared',
-      treeName: 'WikiTree Shared Tree',
-      personCount: undefined,
-      rootPersonId: undefined
-    }];
-  },
-
   async scrapePersonById(page: Page, externalId: string): Promise<ScrapedPersonData> {
     // WikiTree IDs are like "Smith-12345" or "Smith-12345"
     const url = `https://www.wikitree.com/wiki/${externalId}`;
@@ -119,14 +104,6 @@ export const wikiTreeScraper: ProviderScraper = {
       fatherName: names.fatherName,
       motherName: names.motherName,
     };
-  },
-
-  getPersonUrl(externalId: string): string {
-    return `https://www.wikitree.com/wiki/${externalId}`;
-  },
-
-  getPersonEditUrl(externalId: string): string {
-    return `https://www.wikitree.com/index.php?title=Special:EditPerson&u=${externalId}`;
   },
 
   async performLogin(page: Page, username: string, password: string): Promise<boolean> {

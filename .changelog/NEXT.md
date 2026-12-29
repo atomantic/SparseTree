@@ -1,5 +1,7 @@
 # Unreleased Changes
 
+- **[issue-401] Remove unused provider readers and routes** — Deleted the obsolete FamilySearch person reader, provider tree and scrape endpoints, photo existence routes, and unused scraper helpers. Ancestry now always uses its working page-side vital reader.
+
 - **[issue-426] Clear tree-scoped page results when switching trees** — Search, Find Path, and Data Integrity remount for a different tree, clearing results while preserving state across tabs within the same tree.
 
 - **[issue-419] Load more ancestors in Focus view** — Focus navigation fetches a person's parents when reaching the loaded generation limit and shows a loading state until they arrive.

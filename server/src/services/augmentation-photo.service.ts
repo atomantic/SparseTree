@@ -18,21 +18,12 @@ export function getPhotoPath(personId: string, platform: string): string | null 
   return findPhoto(sanitizePersonId(personId), platform);
 }
 
-export function hasPhoto(personId: string, platform: string): boolean {
-  return getPhotoPath(personId, platform) !== null;
-}
-
-// Platform-specific aliases (used by routes and other services)
+// Platform-specific photo paths used by routes.
 export function getWikiPhotoPath(personId: string): string | null { return getPhotoPath(personId, 'wiki'); }
-export function hasWikiPhoto(personId: string): boolean { return hasPhoto(personId, 'wiki'); }
 export function getAncestryPhotoPath(personId: string): string | null { return getPhotoPath(personId, 'ancestry'); }
-export function hasAncestryPhoto(personId: string): boolean { return hasPhoto(personId, 'ancestry'); }
 export function getWikiTreePhotoPath(personId: string): string | null { return getPhotoPath(personId, 'wikitree'); }
-export function hasWikiTreePhoto(personId: string): boolean { return hasPhoto(personId, 'wikitree'); }
 export function getLinkedInPhotoPath(personId: string): string | null { return getPhotoPath(personId, 'linkedin'); }
-export function hasLinkedInPhoto(personId: string): boolean { return hasPhoto(personId, 'linkedin'); }
 export function getFamilySearchPhotoPath(personId: string): string | null { return getPhotoPath(personId, 'familysearch'); }
-export function hasFamilySearchPhoto(personId: string): boolean { return hasPhoto(personId, 'familysearch'); }
 
 /**
  * Mark an existing or new photo entry as primary for the given platform, then save.

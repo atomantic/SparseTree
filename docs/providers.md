@@ -69,14 +69,11 @@ Scrapers implement the `ProviderScraper` interface:
 ```typescript
 interface ProviderScraper {
   provider: BuiltInProvider;
-  displayName: string;
   loginUrl: string;
 
   checkLoginStatus(page): Promise<boolean>;
   getLoggedInUser(page): Promise<{name?, userId?} | null>;
-  listTrees(page): Promise<ProviderTreeInfo[]>;
-  scrapePersonById(page, id): Promise<ScrapedPersonData>;
-  loginSelectors: LoginSelectors;
+  scrapePersonById?(page, id): Promise<ScrapedPersonData>;
   performLogin(page, username, password): Promise<boolean>;
 }
 ```

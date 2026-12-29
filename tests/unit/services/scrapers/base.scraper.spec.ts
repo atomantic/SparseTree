@@ -6,7 +6,6 @@ const selectors: LoginSelectors = {
   usernameInput: '#user',
   passwordInput: '#pass',
   submitButton: '#submit',
-  successIndicator: '#account',
 };
 const PASSWORD = 'invented-pw-7Qx';
 

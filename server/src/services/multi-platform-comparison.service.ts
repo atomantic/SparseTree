@@ -22,7 +22,7 @@ import { augmentationService } from './augmentation.service.js';
 import { idMappingService } from './id-mapping.service.js';
 import { familySearchRefreshService } from './familysearch-refresh.service.js';
 import { browserService } from './browser.service.js';
-import { getScraper } from './scrapers/index.js';
+import { getScraper, getProviderInfo } from './scrapers/index.js';
 import { json2person } from '../lib/familysearch/index.js';
 import { logger } from '../lib/logger.js';
 import { namesMatch } from '../utils/normalizeName.js';
@@ -624,6 +624,7 @@ export const multiPlatformComparisonService = {
         await page.waitForTimeout(2000);
       }
 
+      if (!scraper.scrapePersonById) throw new Error(`${getProviderInfo(provider).displayName} person scraping is unavailable`);
       scrapedData = await scraper.scrapePersonById(page, externalId);
     } finally {
       await page.close().catch(err => {
@@ -632,7 +633,7 @@ export const multiPlatformComparisonService = {
     }
 
     if (!scrapedData.name?.trim()) {
-      throw new Error(`${scraper.displayName} profile has no person name`);
+      throw new Error(`${getProviderInfo(provider).displayName} profile has no person name`);
     }
 
     // Extract tree ID for Ancestry parent URLs
