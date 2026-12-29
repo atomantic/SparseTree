@@ -127,7 +127,11 @@ export function SearchPage() {
         <h1 className="text-xl sm:text-2xl font-bold text-app-text">Search</h1>
         <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
           <button
-            onClick={() => setShowAiModal(true)}
+            onClick={event => {
+              event.currentTarget.focus();
+              setShowAiModal(true);
+            }}
+            aria-haspopup="dialog"
             className="flex items-center gap-2 px-3 py-2 min-h-[40px] text-sm bg-app-accent/10 text-app-accent border border-app-accent/30 rounded-md hover:bg-app-accent/20 transition-colors"
           >
             <Sparkles size={16} />
