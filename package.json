@@ -30,7 +30,6 @@
     "test:ci": "vitest run --coverage",
     "test:watch": "vitest watch",
     "test:coverage": "vitest run --coverage && node scripts/generate-code-coverage-report.ts",
-    "validate:mocks": "node scripts/validate-mock-selectors.ts",
     "check:file-sizes": "node scripts/check-file-sizes.ts",
     "migrate": "node scripts/migrate.ts",
     "migrate:status": "node scripts/migrate.ts --status",
