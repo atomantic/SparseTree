@@ -9,7 +9,7 @@
  * - Spouse display below root
  */
 import { useRef, useEffect, useState, useCallback } from 'react';
-import * as d3 from 'd3';
+import { usePanZoom } from '../../../lib/usePanZoom';
 import type { AncestryTreeResult, AncestryFamilyUnit, AncestryPersonCard, ExpandAncestryRequest } from '@fsf/shared';
 import { AncestorNode, RootPersonNode } from '../shared/AncestorNode';
 import { TreeControls } from '../shared/TreeControls';
@@ -161,7 +161,6 @@ export function HorizontalPedigreeView({
 }: HorizontalPedigreeViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const zoomRef = useRef<d3.ZoomBehavior<HTMLDivElement, unknown> | null>(null);
   const [currentZoom, setCurrentZoom] = useState(0.7);
   const [generations, setGenerations] = useState(data.maxGenerationLoaded);
 
@@ -169,68 +168,38 @@ export function HorizontalPedigreeView({
     setGenerations(data.maxGenerationLoaded);
   }, [data.maxGenerationLoaded]);
 
-  // Calculate dynamic centering based on content size
+  const { moveTo, zoomBy } = usePanZoom(containerRef, {
+    min: 0.15,
+    max: 2,
+    onChange: ({ x, y, k }) => {
+      if (contentRef.current) {
+        contentRef.current.style.transform = `translate(${x}px, ${y}px) scale(${k})`;
+      }
+      setCurrentZoom(k);
+    },
+  });
+
   const centerTree = useCallback(() => {
-    const container = containerRef.current;
-    const content = contentRef.current;
-    if (!container || !content || !zoomRef.current) return;
-
-    const containerRect = container.getBoundingClientRect();
-    const contentRect = content.getBoundingClientRect();
-
-    // Calculate scale to fit (with some padding)
-    const scaleX = (containerRect.width - 80) / contentRect.width;
-    const scaleY = (containerRect.height - 80) / contentRect.height;
-    const scale = Math.min(scaleX, scaleY, 1);
-    const finalScale = Math.max(0.3, Math.min(scale, 0.9));
-
-    // Center the content
-    const scaledWidth = contentRect.width * finalScale;
-    const scaledHeight = contentRect.height * finalScale;
-    const x = (containerRect.width - scaledWidth) / 2;
-    const y = (containerRect.height - scaledHeight) / 2;
-
-    const containerSelection = d3.select(container);
-    containerSelection
-      .transition()
-      .duration(300)
-      .call(zoomRef.current.transform, d3.zoomIdentity.translate(x, y).scale(finalScale));
-  }, []);
-
-  // Setup D3 zoom behavior (only on mount)
-  useEffect(() => {
     const container = containerRef.current;
     const content = contentRef.current;
     if (!container || !content) return;
 
-    const containerSelection = d3.select(container);
-    const contentSelection = d3.select(content);
+    const { width, height } = container.getBoundingClientRect();
+    // Layout dimensions stay the same as the user zooms.
+    const { offsetWidth, offsetHeight } = content;
+    if (!offsetWidth || !offsetHeight) return;
 
-    const zoom = d3.zoom<HTMLDivElement, unknown>()
-      .scaleExtent([0.15, 2])
-      .on('zoom', (event) => {
-        const { x, y, k } = event.transform;
-        contentSelection.style(
-          'transform',
-          `translate(${x}px, ${y}px) scale(${k})`
-        );
-        contentSelection.style('transform-origin', '0 0');
-        setCurrentZoom(k);
-      });
+    const scale = Math.min((width - 80) / offsetWidth, (height - 80) / offsetHeight);
+    const k = Math.max(0.3, Math.min(scale, 0.9));
+    const x = (width - offsetWidth * k) / 2;
+    const y = (height - offsetHeight * k) / 2;
+    moveTo({ x, y, k }, 300);
+  }, [moveTo]);
 
-    containerSelection.call(zoom);
-    zoomRef.current = zoom;
-
-    // Initial centering after content renders
-    requestAnimationFrame(() => {
-      centerTree();
-    });
-
-    return () => {
-      containerSelection.on('.zoom', null);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  useEffect(() => {
+    const frame = requestAnimationFrame(centerTree);
+    return () => cancelAnimationFrame(frame);
+  }, [centerTree]);
 
   // Handle expansion
   const handleExpand = useCallback(async (personId: string, isFather: boolean) => {
@@ -240,23 +209,6 @@ export function HorizontalPedigreeView({
       : { motherId: personId };
     await onExpand(request, `expand_${personId}`);
   }, [onExpand]);
-
-  // Zoom controls
-  const handleZoomIn = useCallback(() => {
-    const container = containerRef.current;
-    if (!container || !zoomRef.current) return;
-    d3.select(container).transition().duration(200).call(zoomRef.current.scaleBy, 1.3);
-  }, []);
-
-  const handleZoomOut = useCallback(() => {
-    const container = containerRef.current;
-    if (!container || !zoomRef.current) return;
-    d3.select(container).transition().duration(200).call(zoomRef.current.scaleBy, 0.7);
-  }, []);
-
-  const handleResetZoom = useCallback(() => {
-    centerTree();
-  }, [centerTree]);
 
   const hasParents = data.parentUnits && data.parentUnits.length > 0;
 
@@ -271,9 +223,9 @@ export function HorizontalPedigreeView({
           maxGenerations={data.maxGenerationLoaded}
           maxGenerationsLoaded={data.maxGenerationLoaded}
           currentZoom={currentZoom}
-          onZoomIn={handleZoomIn}
-          onZoomOut={handleZoomOut}
-          onResetZoom={handleResetZoom}
+          onZoomIn={() => zoomBy(1.3)}
+          onZoomOut={() => zoomBy(0.7)}
+          onResetZoom={centerTree}
         />
       </TreeToolbar>
 
@@ -282,7 +234,7 @@ export function HorizontalPedigreeView({
         ref={containerRef}
         className="min-h-0 flex-1 bg-tree-bg overflow-hidden cursor-grab active:cursor-grabbing"
       >
-        <div ref={contentRef} className="p-8 inline-block min-w-min min-h-min">
+        <div ref={contentRef} className="p-8 inline-block min-w-min min-h-min" style={{ transformOrigin: '0 0' }}>
           <div className="flex items-center">
             {/* Root Person */}
             <div className="py-1">
