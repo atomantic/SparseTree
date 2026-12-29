@@ -131,6 +131,8 @@
 
 ## Fixed
 
+- **[issue-343] Keep known parents when linking Ancestry profiles** — Matching parents can gain an Ancestry identity without adding another person or relationship. The comparison table offers Use for missing parents only.
+
 - Preserve typed aliases and occupations when saving fails; report failed add and remove requests.
 
 - **[issue-346] Include provider-added parents in the tree** — Parents added from provider data or by linking an Ancestry profile show up in searches, person lists, and exports. A migration restores eligible parents added before the fix.

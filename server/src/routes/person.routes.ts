@@ -573,6 +573,9 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
     const [parent] = await relationshipService.linkProviderParents(childCanonicalId, provider, [{
       externalId: parentExternalId, name: parentName, role: parentType, url: parentUrl,
     }]);
+    if (parent.status !== 'created') {
+      return res.status(409).json({ success: false, error: `This person already has a ${parentType}` });
+    }
     const parentCanonicalId = parent.personId;
 
     // Also add platform reference for the parent in augmentation data

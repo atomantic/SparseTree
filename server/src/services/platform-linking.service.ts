@@ -422,8 +422,9 @@ export async function linkAncestry(personId: string, ancestryUrl: string): Promi
     return [{ externalId, role, name: role === 'father' ? parentData.fatherName : parentData.motherName,
       url: `https://www.ancestry.com/family-tree/person/tree/${parsed.treeId}/person/${externalId}/facts` }];
   });
-  const linkedParents = await relationshipService.linkProviderParents(canonicalId, 'ancestry', parents);
+  const linkedParents = await relationshipService.linkProviderParents(canonicalId, 'ancestry', parents, { registerMatchingParents: true });
   for (const parent of linkedParents) {
+    if (parent.status === 'skipped') continue;
     await augmentationService.addPlatform(parent.personId, 'ancestry', parent.url!, parent.externalId, { registerIdentity: false });
   }
 

@@ -21,7 +21,7 @@ const mocks = vi.hoisted(() => ({
   idMappingService: {
     resolveId: vi.fn(),
     getExternalId: vi.fn(),
-    registerExternalId: vi.fn(),
+    registerMissingExternalId: vi.fn(),
   },
   databaseService: {
     getPerson: vi.fn(),
@@ -127,7 +127,7 @@ function expectNoPartialMutation(): void {
   expect(mocks.downloadImage).not.toHaveBeenCalled();
   expect(mocks.augmentationService.saveAugmentation).not.toHaveBeenCalled();
   expect(mocks.augmentationService.addPlatform).not.toHaveBeenCalled();
-  expect(mocks.idMappingService.registerExternalId).not.toHaveBeenCalled();
+  expect(mocks.idMappingService.registerMissingExternalId).not.toHaveBeenCalled();
 }
 
 describe('multiPlatformComparisonService.getProviderData', () => {
@@ -157,6 +157,27 @@ describe('multiPlatformComparisonService.getProviderData', () => {
       name: 'Example Person',
       scrapedAt: '2026-08-30T00:00:00.000Z',
     });
+  });
+
+  it('registers a scraped parent identity only for a matching local name', async () => {
+    const people: Record<string, { name?: string; parents?: string[] }> = {
+      'person-1': { parents: ['father', 'mother'] },
+      father: { name: 'Example Father' },
+      mother: { name: 'Example Mother' },
+    };
+    mocks.databaseService.getPerson.mockImplementation(async (_dbId: string, personId: string) => people[personId]);
+    mocks.idMappingService.registerMissingExternalId.mockResolvedValue(true);
+    mocks.scraper.scrapePersonById.mockResolvedValue({
+      externalId: '456', name: 'Example Child',
+      fatherExternalId: '789', fatherName: ' Example Fáther ',
+      motherExternalId: '790', motherName: 'Unrelated Profile',
+    });
+
+    await getProviderData();
+
+    const fatherUrl = 'https://www.ancestry.com/family-tree/person/tree/123/person/789/facts';
+    expect(mocks.idMappingService.registerMissingExternalId).toHaveBeenCalledExactlyOnceWith('father', 'ancestry', '789', fatherUrl);
+    expect(mocks.augmentationService.addPlatform).toHaveBeenCalledExactlyOnceWith('father', 'ancestry', fatherUrl, '789', { registerIdentity: false });
   });
 
   it('closes the page and preserves the navigation error when Ancestry setup fails', async () => {

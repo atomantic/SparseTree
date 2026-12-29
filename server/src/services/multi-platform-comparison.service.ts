@@ -545,30 +545,20 @@ async function linkScrapedParentsToLocal(
   ];
 
   for (const link of parentLinks) {
-    if (!link.parentId || !link.externalId) continue;
+    if (!link.parentId || !link.externalId || !link.providerName) continue;
 
-    const existing = await idMappingService.getExternalId(link.parentId, provider);
-    if (existing) continue;
-
-    let confidence = 0.7;
-    if (link.providerName) {
-      const localParent = await databaseService.getPerson(dbId, link.parentId).catch(() => null);
-      if (localParent?.name && namesMatch(localParent.name, link.providerName)) {
-        confidence = 1.0;
-      }
-    }
+    const localParent = await databaseService.getPerson(dbId, link.parentId).catch(() => null);
+    if (!localParent?.name || !namesMatch(localParent.name, link.providerName)) continue;
 
     const providerUrl =
       link.providerUrl ||
       providerPersonUrl(provider, link.externalId, treeId);
     if (!providerUrl) continue;
 
-    await idMappingService.registerExternalId(link.parentId, provider, link.externalId, {
-      url: providerUrl,
-      confidence,
-    });
-
-    await augmentationService.addPlatform(link.parentId, provider, providerUrl, link.externalId);
+    const registered = await idMappingService.registerMissingExternalId(link.parentId, provider, link.externalId, providerUrl);
+    if (registered) {
+      await augmentationService.addPlatform(link.parentId, provider, providerUrl, link.externalId, { registerIdentity: false });
+    }
   }
 }
 
