@@ -61,7 +61,17 @@ export function createAuditPersistence(store: AuditStore) {
       throw new AuditStartError('An audit is already running', 409);
     }
     // Session ownership outlives individual transactions and vanishes on process exit.
-    return () => client.query(`SELECT pg_advisory_unlock(${key})`).finally(() => client.release());
+    let connectionLost = false;
+    const check = async () => {
+      try { await client.query('SELECT 1'); }
+      catch (error) { connectionLost = true; throw error; }
+    };
+    const release = async () => {
+      try { if (!connectionLost) await client.query(`SELECT pg_advisory_unlock(${key})`); }
+      catch (error) { connectionLost = true; throw error; }
+      finally { client.release(connectionLost); }
+    };
+    return Object.assign(release, { check });
   };
 
   const getRun = async (runId: string) => {

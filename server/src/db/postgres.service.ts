@@ -21,7 +21,7 @@ interface QueryExecutor {
 }
 
 interface PoolClientLike extends QueryExecutor {
-  release(): void;
+  release(error?: Error | boolean): void;
 }
 
 interface PoolLike extends QueryExecutor {

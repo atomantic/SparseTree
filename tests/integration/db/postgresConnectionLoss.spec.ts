@@ -47,14 +47,19 @@ describePostgres('PostgreSQL checked-out connection loss', () => {
       INSERT INTO database_membership (db_id, person_id) VALUES ('db', 'root');`);
     const auditor = createAuditorService(store);
     const generator = auditor.runAudit('db', { checksEnabled: [] });
-    expect((await generator.next()).value).toMatchObject({ type: 'started' });
+    const started = (await generator.next()).value;
+    expect(started).toMatchObject({ type: 'started' });
     const lock = await admin.query<{ pid: number }>(
       `SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND granted
        AND classid = hashtext($1)::oid AND objid = hashtext('sparsetree:audit:worker')::oid`, [schema],
     );
     expect(lock.rows).toHaveLength(1);
     expect((await admin.query('SELECT pg_terminate_backend($1) AS terminated', [lock.rows[0].pid])).rows[0].terminated).toBe(true);
-    await expect((async () => { for await (const _ of generator) { /* drain */ } })()).rejects.toThrow();
+    const events = [];
+    for await (const event of generator) events.push(event);
+    expect(events.map(event => event.type)).toContain('error');
+    expect(events.map(event => event.type)).not.toContain('completed');
+    expect(await auditor.getRun(started!.runId)).toMatchObject({ status: 'error' });
     expect(auditor.isRunning()).toBe(false);
     expect(await store.queryOne('SELECT 1 AS value')).toEqual({ value: 1 });
   });
