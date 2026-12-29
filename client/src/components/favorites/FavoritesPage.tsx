@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Star, User, Search, Filter, X, Network, Loader2 } from 'lucide-react';
+import { Star, Network, Loader2 } from 'lucide-react';
 import { api } from '../../services/api';
 import type { FavoriteWithPerson, DatabaseInfo } from '@fsf/shared';
+import { FavoriteCard, FavoritesEmptyState, FavoritesFilterBar, FavoritesPagination } from './FavoritesList';
 
 export function FavoritesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -100,65 +101,20 @@ export function FavoritesPage() {
         </div>
       </div>
 
-      {/* Filters bar */}
-      <div className="bg-app-card border border-app-border rounded-lg p-3 sm:p-4">
-        <div className="flex flex-wrap gap-2 sm:gap-3">
-          {/* Search */}
-          <div className="relative flex-1 min-w-[180px]">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-app-text-subtle" />
-            <input
-              type="text"
-              aria-label="Search favorites"
-              value={searchQuery}
-              onChange={e => updateFilter('q', e.target.value)}
-              placeholder="Search favorites..."
-              className="w-full pl-9 pr-3 py-2 min-h-[40px] bg-app-bg border border-app-border rounded text-app-text placeholder-app-placeholder focus:border-app-accent focus:outline-none"
-            />
-          </div>
-
-          {/* Tag filter */}
-          <div className="relative">
-            <Filter size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-app-text-subtle" />
-            <select
-              aria-label="Filter favorites by tag"
-              value={selectedTag}
-              onChange={e => updateFilter('tag', e.target.value)}
-              className="pl-9 pr-8 py-2 min-h-[40px] bg-app-bg border border-app-border rounded text-app-text focus:border-app-accent focus:outline-none appearance-none cursor-pointer"
-            >
-              <option value="">All Tags</option>
-              {allTags.map(tag => (
-                <option key={tag} value={tag}>{tag}</option>
-              ))}
-            </select>
-          </div>
-
-          {/* Database filter */}
-          <select
-            aria-label="Filter favorites by database"
-            value={selectedDb}
-            onChange={e => updateFilter('db', e.target.value)}
-            className="px-3 py-2 min-h-[40px] bg-app-bg border border-app-border rounded text-app-text focus:border-app-accent focus:outline-none appearance-none cursor-pointer"
-          >
+      <FavoritesFilterBar
+        searchQuery={searchQuery}
+        selectedTag={selectedTag}
+        allTags={allTags}
+        hasFilters={!!hasFilters}
+        updateFilter={updateFilter}
+        clearFilters={clearFilters}
+        extraFilter={(
+          <select aria-label="Filter favorites by database" value={selectedDb} onChange={e => updateFilter('db', e.target.value)} className="px-3 py-2 min-h-[40px] bg-app-bg border border-app-border rounded text-app-text focus:border-app-accent focus:outline-none appearance-none cursor-pointer">
             <option value="">All Databases</option>
-            {databasesWithFavorites.map(db => (
-              <option key={db.id} value={db.id}>
-                {db.rootName || db.id}
-              </option>
-            ))}
+            {databasesWithFavorites.map(db => <option key={db.id} value={db.id}>{db.rootName || db.id}</option>)}
           </select>
-
-          {/* Clear filters */}
-          {hasFilters && (
-            <button
-              onClick={clearFilters}
-              className="flex items-center gap-1 px-3 py-2 min-h-[40px] text-app-text-muted hover:text-app-text transition-colors"
-            >
-              <X size={16} />
-              Clear
-            </button>
-          )}
-        </div>
-      </div>
+        )}
+      />
 
       {/* Sparse Tree Links for databases with favorites */}
       {databasesWithFavorites.length > 0 && (
@@ -185,134 +141,14 @@ export function FavoritesPage() {
         </div>
       )}
 
-      {/* Results */}
       {filteredFavorites.length === 0 ? (
-        <div className="text-center py-16">
-          <Star size={48} className="mx-auto text-app-text-subtle mb-4" />
-          <h3 className="text-lg font-medium text-app-text-muted mb-2">
-            {hasFilters ? 'No favorites match your filters' : 'No favorites yet'}
-          </h3>
-          <p className="text-app-text-subtle">
-            {hasFilters
-              ? 'Try adjusting your search or filters'
-              : 'Mark people as favorites from their detail pages'
-            }
-          </p>
-        </div>
+        <FavoritesEmptyState hasFilters={!!hasFilters} emptyTitle="No favorites yet" />
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-          {filteredFavorites.map(fav => (
-            <FavoriteCard key={fav.personId} favorite={fav} databases={databases} />
-          ))}
+          {filteredFavorites.map(fav => <FavoriteCard key={fav.personId} favorite={fav} databases={databases} />)}
         </div>
       )}
-
-      {/* Pagination */}
-      {totalPages > 1 && (
-        <div className="flex justify-center items-center gap-2">
-          <button
-            onClick={() => setPage(p => Math.max(1, p - 1))}
-            disabled={page === 1}
-            className="px-3 py-2 min-h-[40px] bg-app-border text-app-text-secondary rounded hover:bg-app-hover disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            Previous
-          </button>
-          <span className="px-3 py-2 min-h-[40px] flex items-center text-app-text-muted text-sm whitespace-nowrap">
-            Page {page} of {totalPages}
-          </span>
-          <button
-            onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-            disabled={page === totalPages}
-            className="px-3 py-2 min-h-[40px] bg-app-border text-app-text-secondary rounded hover:bg-app-hover disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            Next
-          </button>
-        </div>
-      )}
+      <FavoritesPagination page={page} totalPages={totalPages} setPage={setPage} />
     </div>
-  );
-}
-
-interface FavoriteCardProps {
-  favorite: FavoriteWithPerson;
-  databases: DatabaseInfo[];
-}
-
-function FavoriteCard({ favorite, databases }: FavoriteCardProps) {
-  const { personId, name, lifespan, photoUrl, favorite: favData } = favorite;
-
-  // Find the first database that contains this person for linking
-  const primaryDbId = favorite.databases[0];
-  const personLink = primaryDbId ? `/person/${primaryDbId}/${personId}` : '#';
-
-  return (
-    <Link
-      to={personLink}
-      className="min-w-0 bg-app-card border border-app-border rounded-lg p-4 hover:border-app-accent transition-colors group"
-    >
-      <div className="flex gap-4 min-w-0">
-        {/* Photo */}
-        <div className="flex-shrink-0">
-          {photoUrl ? (
-            <img
-              src={photoUrl}
-              alt={name}
-              className="w-16 h-16 rounded-lg object-cover border border-app-border"
-            />
-          ) : (
-            <div className="w-16 h-16 rounded-lg bg-app-bg border border-app-border flex items-center justify-center">
-              <User size={24} className="text-app-text-subtle" />
-            </div>
-          )}
-        </div>
-
-        {/* Info */}
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-1">
-            <Star size={14} className="text-yellow-400 fill-current flex-shrink-0" />
-            <h3 className="text-app-text font-medium truncate group-hover:text-app-accent transition-colors">
-              {name}
-            </h3>
-          </div>
-          <p className="text-sm text-app-text-muted mb-2">{lifespan}</p>
-
-          {/* Why interesting - truncated */}
-          <p className="text-xs text-app-text-subtle line-clamp-2">
-            {favData.whyInteresting}
-          </p>
-        </div>
-      </div>
-
-      {/* Tags */}
-      {favData.tags.length > 0 && (
-        <div className="flex flex-wrap gap-1 mt-3">
-          {favData.tags.map(tag => (
-            <span
-              key={tag}
-              className="px-2 py-0.5 bg-app-accent/10 text-app-accent rounded text-xs"
-            >
-              {tag}
-            </span>
-          ))}
-        </div>
-      )}
-
-      {/* Databases */}
-      {favorite.databases.length > 0 && (
-        <div className="flex flex-wrap gap-1 mt-2">
-          {favorite.databases.map(dbId => {
-            const db = databases.find(d => d.id === dbId);
-            return (
-              <span
-                key={dbId}
-                className="px-2 py-0.5 bg-app-border text-app-text-subtle rounded text-xs"
-              >
-                {db?.rootName || dbId}
-              </span>
-            );
-          })}
-        </div>
-      )}
-    </Link>
   );
 }

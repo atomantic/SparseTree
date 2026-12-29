@@ -1,5 +1,10 @@
 # Unreleased Changes
 
+- **[issue-359] Replace the AI toolkit runner** — AI discovery and prompt runs handle split streaming replies, recover from rate limits on the selected provider, and pass prompts directly to CLI providers. Provider responses report whether a key is saved.
+- **[issue-373] Audit controls work immediately after starting a run** — Pause and Cancel use the new run ID as soon as it appears in run history; pausing and resuming refreshes the controls without a page reload.
+- **[issue-398] Attribute imported facts to GEDCOM** — New imports record GEDCOM as the fact source. The database upgrade corrects older rows for people with GEDCOM identities and no FamilySearch identity while preserving local edits.
+- **[issue-411] Share favorites list components** — Both favorites pages use the same cards, filters, empty state, and pagination while keeping their tree-specific controls.
+
 - **[issue-399] Remove unused code** — Deleted unused exports, helpers, the ancestry card component, and obsolete fact type constants.
 
 - **[issue-371] Remember tree audit decisions** — Repeat tree and path audits skip open, rejected, and dismissed findings with the same description. Audit runs report how many new issues they added, and the database upgrade removes repeated open copies while keeping review history.
@@ -209,6 +214,8 @@
 
 - **[issue-338] Tree auditor person cards have clear accessible controls** — Each person card uses one named link for the avatar and details, and the ancestor control announces who it loads.
 
+- **[issue-345] Keep the latest person field edit** — Typed edits and provider values applied with Use share one override. Both upload comparisons use the current value, and you can revert applied places on the person page. The database upgrade keeps the newest existing override for each field.
+
 - **[issue-347] Compare only FamilySearch aliases as already uploaded** — Locally added aliases remain visible as alternate names that can be uploaded.
 
 - **[issue-350] Bad requests and missing trees return client errors** — Malformed or oversized JSON, missing request bodies, unknown trees and invalid root creation now return their appropriate 400, 404, 409 or 413 status with the standard error response. Expected client errors are logged as warnings; unexpected failures keep their 500 stack-trace logging.
@@ -241,6 +248,8 @@
 - SSRF guard on browser navigation: `browserService.navigateTo()` (and the `POST /api/browser/navigate` route) now reject any URL outside an allowlist of genealogy domains (`familysearch.org`, `ancestry.com`, `wikitree.com`, `23andme.com`, `wikipedia.org`, `wikimedia.org`, `linkedin.com`, `findagrave.com`, `geni.com` and their subdomains). Previously the authenticated CDP browser could be driven to arbitrary request-supplied URLs (cloud metadata endpoints, internal services). The guard validates the request-supplied URL; it intentionally does not chase redirect hops, since allowlisted genealogy sites legitimately redirect off-domain during auth (e.g. FamilySearch → Google SSO) — acceptable for a single-user private-network deployment. Allowlist + `isAllowedNavigationUrl()` live in `server/src/utils/validation.ts` with unit coverage in `tests/unit/utils/validation.spec.ts`.
 
 ## Removed
+
+- **[issue-389] Remove unused whole-tree scraper API** — Provider scrapers now expose single-person downloads only; goals and provider docs describe supported imports and uploads.
 
 - Removed the legacy per-person favorites API and unused PostgreSQL-era client and server code. The global favorites list still shows saved legacy records.
 

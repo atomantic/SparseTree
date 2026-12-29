@@ -6,6 +6,7 @@ import {
   normalizeFullDiscoveryOptions,
 } from '../services/ai-discovery.service.js';
 import { favoritesService as defaultFavoritesService } from '../services/favorites.service.js';
+import { aiRunner } from '../services/ai-runner.service.js';
 import { logger } from '../lib/logger.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
@@ -254,10 +255,7 @@ export const createAiDiscoveryRouter = (services: AiDiscoveryRouterServices = {}
       res.status(403).json({ success: false, error: 'Debug endpoints disabled. Set ENABLE_AI_DEBUG=1 to enable.' });
       return;
     }
-    const toolkit = await import('../services/ai-toolkit.service.js').then(m => m.getAIToolkit());
-    const { runner } = toolkit.services;
-
-    const runs = await runner.listRuns(10, 0, 'ai-discovery');
+    const runs = await aiRunner.list(10, 0, 'ai-discovery');
     res.json({ success: true, data: runs });
   });
 
@@ -271,19 +269,12 @@ export const createAiDiscoveryRouter = (services: AiDiscoveryRouterServices = {}
       return;
     }
     const { runId } = req.params;
-    const toolkit = await import('../services/ai-toolkit.service.js').then(m => m.getAIToolkit());
-    const { runner } = toolkit.services;
-
-    const [metadata, output, prompt] = await Promise.all([
-      runner.getRun(runId),
-      runner.getRunOutput(runId),
-      runner.getRunPrompt(runId),
-    ]);
-
-    if (!metadata) {
+    const metadata = await aiRunner.get(runId);
+    if (metadata?.source !== 'ai-discovery') {
       res.status(404).json({ success: false, error: 'Run not found' });
       return;
     }
+    const [output, prompt] = await Promise.all([aiRunner.output(runId), aiRunner.prompt(runId)]);
 
     res.json({
       success: true,

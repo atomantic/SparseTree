@@ -1,7 +1,7 @@
 import { Page } from 'playwright';
 import type { ProviderTreeInfo, ScrapedPersonData } from '@fsf/shared';
 import type { ProviderScraper, LoginSelectors } from './base.scraper.js';
-import { PROVIDER_DEFAULTS, performLoginWithSelectors, scrapeAncestorsBFS } from './base.scraper.js';
+import { PROVIDER_DEFAULTS, performLoginWithSelectors } from './base.scraper.js';
 
 const PROVIDER_INFO = PROVIDER_DEFAULTS.wikitree;
 
@@ -91,17 +91,6 @@ export const wikiTreeScraper: ProviderScraper = {
 
     // WikiTree profiles are public, but some content may be privacy-limited
     return extractWikiTreePerson(page, externalId);
-  },
-
-  async *scrapeAncestors(
-    page: Page,
-    rootId: string,
-    maxGenerations = 10
-  ): AsyncGenerator<ScrapedPersonData, void, undefined> {
-    yield* scrapeAncestorsBFS(page, rootId, (p, id) => this.scrapePersonById(p, id), {
-      maxGenerations,
-      ...PROVIDER_INFO.rateLimitDefaults,
-    });
   },
 
   async extractParentIds(page: Page, externalId: string): Promise<{

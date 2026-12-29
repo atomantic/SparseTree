@@ -12,7 +12,6 @@ import { parseAncestryUrl } from './platform-linking.service.js';
 import { idMappingService } from './id-mapping.service.js';
 import { credentialsService } from './credentials.service.js';
 import { personService } from './person.service.js';
-import { localOverrideService } from './local-override.service.js';
 import { getScraper } from './scrapers/index.js';
 import { logger } from '../lib/logger.js';
 import type { FieldDifference, PhotoComparison, UploadResult } from './familysearch-upload.service.js';
@@ -90,20 +89,12 @@ export const ancestryUploadService = {
       throw new Error('Person not found in database');
     }
 
-    // Get local overrides
-    const overrides = await localOverrideService.getAllOverridesForPerson(canonical);
-    const birthDateOverride = overrides.eventOverrides.find(o => o.fieldName === 'birth_date');
-    const birthPlaceOverride = overrides.eventOverrides.find(o => o.fieldName === 'birth_place');
-    const deathDateOverride = overrides.eventOverrides.find(o => o.fieldName === 'death_date');
-    const deathPlaceOverride = overrides.eventOverrides.find(o => o.fieldName === 'death_place');
-    const nameOverride = overrides.personOverrides.find(o => o.fieldName === 'display_name');
-
     const localData = {
-      name: nameOverride?.overrideValue || person.name,
-      birthDate: birthDateOverride?.overrideValue || person.birth?.date || undefined,
-      birthPlace: birthPlaceOverride?.overrideValue || person.birth?.place || undefined,
-      deathDate: deathDateOverride?.overrideValue || person.death?.date || undefined,
-      deathPlace: deathPlaceOverride?.overrideValue || person.death?.place || undefined,
+      name: person.name,
+      birthDate: person.birth?.date,
+      birthPlace: person.birth?.place,
+      deathDate: person.death?.date,
+      deathPlace: person.death?.place,
     };
 
     // Get cached Ancestry data
