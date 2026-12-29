@@ -1,11 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { scraperService } from '../../server/src/services/scraper.service.ts';
-
-async function extractPhoto(page: Parameters<typeof scraperService.extractPersonData>[0]) {
-  // These fixtures do not include vital records; avoid the production wait for them.
-  page.waitForSelector = async () => null as never;
-  return (await scraperService.extractPersonData(page, 'SYNTHETIC-PERSON')).photoUrl ?? null;
-}
+import { findPortraitUrl } from '../../server/src/services/scraper.service.ts';
 
 test.describe('FamilySearch person portrait selection', () => {
   test('ignores relative artifact and generic portrait elements when the person has none', async ({ page }) => {
@@ -19,7 +13,7 @@ test.describe('FamilySearch person portrait selection', () => {
       </main>
     `);
 
-    expect(await extractPhoto(page)).toBeNull();
+    expect(await findPortraitUrl(page)).toBeNull();
   });
 
   test('preserves the known person-header portrait fixture', async ({ page }) => {
@@ -29,24 +23,24 @@ test.describe('FamilySearch person portrait selection', () => {
         <div class="person-info"><h1 class="name">Person</h1></div>
       </div>
     `);
-    expect(await extractPhoto(page)).toBe('https://example.test/person.jpg');
+    expect(await findPortraitUrl(page)).toBe('https://example.test/person.jpg');
   });
 
   test('finds the person portrait by the update control, including lazy and srcset images', async ({ page }) => {
     await page.setContent('<div><button data-testid="update-portrait-button"></button><img src="https://example.test/person.jpg"></div>');
-    expect(await extractPhoto(page)).toBe('https://example.test/person.jpg');
+    expect(await findPortraitUrl(page)).toBe('https://example.test/person.jpg');
     await page.setContent('<div><button data-testid="update-portrait-button"></button><img data-src="https://example.test/lazy.jpg"></div>');
-    expect(await extractPhoto(page)).toBe('https://example.test/lazy.jpg');
+    expect(await findPortraitUrl(page)).toBe('https://example.test/lazy.jpg');
     await page.setContent('<div><button data-testid="update-portrait-button"></button><img srcset="https://example.test/srcset.jpg 1x"></div>');
-    expect(await extractPhoto(page)).toBe('https://example.test/srcset.jpg');
+    expect(await findPortraitUrl(page)).toBe('https://example.test/srcset.jpg');
   });
 
   test('finds SVG and CSS background person portraits and rejects placeholders', async ({ page }) => {
     await page.setContent('<div><button data-testid="update-portrait-button"></button><svg><image href="https://example.test/person.svg.jpg"></image></svg></div>');
-    expect(await extractPhoto(page)).toBe('https://example.test/person.svg.jpg');
+    expect(await findPortraitUrl(page)).toBe('https://example.test/person.svg.jpg');
     await page.setContent('<div style="background-image: url(https://example.test/background.jpg)"><button data-testid="update-portrait-button"></button></div>');
-    expect(await extractPhoto(page)).toBe('https://example.test/background.jpg');
+    expect(await findPortraitUrl(page)).toBe('https://example.test/background.jpg');
     await page.setContent('<div><button data-testid="update-portrait-button"></button><img src="https://example.test/placeholder.jpg"></div>');
-    expect(await extractPhoto(page)).toBeNull();
+    expect(await findPortraitUrl(page)).toBeNull();
   });
 });

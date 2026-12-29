@@ -6,7 +6,6 @@ export const DATA_DIR = path.resolve(import.meta.dirname, '../../../data');
 export const PHOTOS_DIR = path.join(DATA_DIR, 'photos');
 export const AUGMENT_DIR = path.join(DATA_DIR, 'augment');
 export const PROVIDER_CACHE_DIR = path.join(DATA_DIR, 'provider-cache');
-export const SCRAPE_DIR = path.join(DATA_DIR, 'scrape');
 
 export class InvalidPathError extends Error {
   constructor(message = 'Invalid file path') {
@@ -89,7 +88,7 @@ export function ensureDir(dir: string): void {
 }
 
 // Ensure core directories exist
-for (const dir of [DATA_DIR, PHOTOS_DIR, AUGMENT_DIR, PROVIDER_CACHE_DIR, SCRAPE_DIR]) {
+for (const dir of [DATA_DIR, PHOTOS_DIR, AUGMENT_DIR, PROVIDER_CACHE_DIR]) {
   ensureDir(dir);
 }
 
