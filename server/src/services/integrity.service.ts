@@ -8,7 +8,6 @@ import { databaseService } from './database.service.js';
 
 import * as fs from 'fs';
 import {
-  BUILT_IN_PROVIDERS,
   type IntegritySummary,
   type ProviderCoverageGap,
   type ParentLinkageGap,
@@ -21,7 +20,7 @@ import { logger } from '../lib/logger.js';
 import { resolveProviderCacheFile } from '../utils/providerCache.js';
 import { InvalidPathError } from '../utils/paths.js';
 
-const ALL_PROVIDERS = BUILT_IN_PROVIDERS;
+const COVERAGE_PROVIDERS: readonly BuiltInProvider[] = ['familysearch', 'ancestry', 'wikitree'];
 
 /**
  * Get full integrity summary with counts for all check types.
@@ -62,7 +61,7 @@ async function getIntegritySummary(dbId: string): Promise<IntegritySummary> {
 async function getProviderCoverageGapCount(dbId: string): Promise<number> {
   const row = await postgresService.queryOne<{ count: number }>(
     `WITH linked_counts AS (
-       SELECT dm.person_id, COUNT(DISTINCT ei.source) as provider_count
+       SELECT dm.person_id, COUNT(DISTINCT ei.source) FILTER (WHERE ei.source = ANY(@providers::text[])) as provider_count
        FROM database_membership dm
        JOIN external_identity ei ON dm.person_id = ei.person_id
        WHERE dm.db_id = @dbId
@@ -70,7 +69,7 @@ async function getProviderCoverageGapCount(dbId: string): Promise<number> {
      )
      SELECT COUNT(*)::int as count FROM linked_counts
      WHERE provider_count > 0 AND provider_count < @providerCount`,
-    { dbId, providerCount: ALL_PROVIDERS.length }
+    { dbId, providerCount: COVERAGE_PROVIDERS.length, providers: [...COVERAGE_PROVIDERS] }
   );
   return row?.count ?? 0;
 }
@@ -115,7 +114,8 @@ async function getOrphanedEdgeCount(dbId: string): Promise<number> {
  */
 async function getProviderCoverageGaps(dbId: string, providers?: string[]): Promise<ProviderCoverageGap[]> {
   const internalDbId = await databaseService.resolveDbId(dbId) || dbId;
-  const targetProviders = providers?.length ? providers : ALL_PROVIDERS;
+  const targetProviders = (providers?.length ? providers : COVERAGE_PROVIDERS)
+    .filter((provider): provider is BuiltInProvider => COVERAGE_PROVIDERS.includes(provider as BuiltInProvider));
 
   const rows = await postgresService.queryAll<{
     person_id: string;
@@ -126,21 +126,22 @@ async function getProviderCoverageGaps(dbId: string, providers?: string[]): Prom
     `SELECT
        dm.person_id,
        p.display_name,
-       string_agg(DISTINCT ei.source, ',' ORDER BY ei.source) as linked_sources,
+       string_agg(DISTINCT ei.source, ',' ORDER BY ei.source) FILTER (WHERE ei.source = ANY(@providers::text[])) as linked_sources,
        dm.generation
      FROM database_membership dm
      JOIN person p ON dm.person_id = p.person_id
      JOIN external_identity ei ON dm.person_id = ei.person_id
      WHERE dm.db_id = @dbId
      GROUP BY dm.person_id, p.display_name, dm.generation
-     HAVING COUNT(DISTINCT ei.source) < @providerCount
+     HAVING COUNT(DISTINCT ei.source) FILTER (WHERE ei.source = ANY(@providers::text[])) > 0
+        AND COUNT(DISTINCT ei.source) FILTER (WHERE ei.source = ANY(@providers::text[])) < @providerCount
      ORDER BY dm.generation NULLS FIRST, p.display_name
      LIMIT 500`,
-    { dbId: internalDbId, providerCount: targetProviders.length }
+    { dbId: internalDbId, providerCount: targetProviders.length, providers: targetProviders }
   );
 
   return rows.map(row => {
-    const linked = row.linked_sources.split(',');
+    const linked = row.linked_sources.split(',').filter(provider => targetProviders.includes(provider as BuiltInProvider));
     const missing = targetProviders.filter(p => !linked.includes(p));
     return {
       personId: row.person_id,

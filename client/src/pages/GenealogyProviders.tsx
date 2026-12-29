@@ -77,13 +77,15 @@ export function GenealogyProvidersPage() {
   }, []);
 
   const loadStatus = useCallback(async () => {
-    await refreshBrowser();
     const providerData = await api.listProviders().catch(() => null);
     if (providerData) {
       setProviders(providerData.providers);
-      await loadCredentialsStatus(providerData.providers.map(p => p.provider));
+      setLoading(false);
+      void loadCredentialsStatus(providerData.providers.map(p => p.provider));
+    } else {
+      setLoading(false);
     }
-    setLoading(false);
+    void refreshBrowser();
   }, [loadCredentialsStatus, refreshBrowser]);
 
   useEffect(() => {
@@ -327,6 +329,7 @@ export function GenealogyProvidersPage() {
           const status = sessionStatus[provider];
           const sessionError = sessionErrors[provider];
           const creds = credentialsStatus[provider];
+          if (provider === '23andme' && creds?.hasCredentials === false) return null;
           const isCheckingThis = checkingSession === provider;
           const isOpeningLoginThis = openingLogin === provider;
           const isDeletingCreds = deletingCredentials === provider;
