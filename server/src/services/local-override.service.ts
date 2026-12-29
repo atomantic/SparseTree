@@ -106,6 +106,33 @@ export function createLocalOverrideService(store: ReturnType<typeof createPostgr
     },
 
     /**
+     * Get the stored value of a person field, ignoring overrides.
+     * Event rows are chosen the same way as the vital_event_effective view.
+     */
+    async getStoredValue(personId: string, fieldName: string): Promise<string | null> {
+      if (fieldName === 'display_name' || fieldName === 'gender') {
+        const row = await store.queryOne<{ display_name: string; gender: string | null }>(
+          'SELECT display_name, gender FROM person WHERE person_id = @personId',
+          { personId }
+        );
+        return row?.[fieldName] ?? null;
+      }
+
+      const [eventType, part] = fieldName.split('_');
+      const column = part === 'date' ? 'date_original' : 'place';
+      const hasValue = part === 'date'
+        ? `NULLIF(trim(date_original), '') IS NOT NULL OR date_year IS NOT NULL OR NULLIF(trim(date_formal), '') IS NOT NULL`
+        : `NULLIF(trim(place), '') IS NOT NULL`;
+      const row = await store.queryOne<{ value: string | null }>(
+        `SELECT ${column} AS value FROM vital_event
+         WHERE person_id = @personId AND event_type = @eventType AND (${hasValue})
+         ORDER BY confidence DESC NULLS LAST, id LIMIT 1`,
+        { personId, eventType }
+      );
+      return row?.value ?? null;
+    },
+
+    /**
      * Get a specific override
      */
     async getOverride(entityType: string, entityId: string, fieldName: string): Promise<LocalOverride | null> {

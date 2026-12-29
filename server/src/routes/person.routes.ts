@@ -644,13 +644,14 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
       return res.status(400).json({ success: false, error: 'Could not resolve entity ID' });
     }
 
-    // Create the override
+    // Create the override. An existing override keeps its first originalValue.
+    const originalValue = await localOverrideService.getStoredValue(canonical, internalField);
     const override = await localOverrideService.setOverride(
       entityType,
       entityId,
       internalField,
       value,
-      null, // originalValue - could fetch from DB if needed
+      originalValue,
       { source: provider, reason: `Applied from ${provider}` }
     );
 
