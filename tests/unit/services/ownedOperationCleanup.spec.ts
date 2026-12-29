@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
   discover: vi.fn(async () => ({ discovered: [], skipped: [] })),
 }));
 vi.mock('../../../server/src/services/browser.service.js', () => ({ browserService: { verifyAndReconnect: mocks.verify } }));
-vi.mock('../../../server/src/services/provider.service.js', () => ({ providerService: { ensureAuthenticated: mocks.auth } }));
+vi.mock('../../../server/src/services/provider.service.js', () => ({ providerService: { ensureAuthenticated: mocks.auth, getConfig: () => ({ rateLimit: { minDelayMs: 0, maxDelayMs: 0 } }) } }));
 vi.mock('../../../server/src/services/augmentation.service.js', () => ({ augmentationService: { getAugmentation: () => ({ platforms: [{ platform: 'ancestry', url: 'url' }] }) } }));
 vi.mock('../../../server/src/services/platform-linking.service.js', () => ({ parseAncestryUrl: () => ({ treeId: 'tree', ancestryPersonId: 'person' }) }));
 vi.mock('../../../server/src/services/integrity.service.js', () => ({ integrityService: { getParentLinkageGaps: mocks.gaps } }));

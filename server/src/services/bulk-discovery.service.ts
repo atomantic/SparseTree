@@ -11,7 +11,6 @@ import type { BuiltInProvider, BulkDiscoveryProgress } from '@fsf/shared';
 import { integrityService } from './integrity.service.js';
 import { parentDiscoveryService } from './parent-discovery.service.js';
 import { providerService } from './provider.service.js';
-import { PROVIDER_DEFAULTS } from './scrapers/base.scraper.js';
 import { logger } from '../lib/logger.js';
 import { createOperationTracker } from '../utils/operationTracker.js';
 
@@ -29,8 +28,6 @@ async function* discoverAllMissingLinks(
   const operationId = tracker.generateId();
   tracker.start(operationId);
   try {
-    const delays = PROVIDER_DEFAULTS[provider].rateLimitDefaults;
-
     logger.start('bulk-discover', `Starting bulk discovery for ${provider} in db ${dbId}`);
 
     signal?.throwIfAborted();
@@ -92,6 +89,7 @@ async function* discoverAllMissingLinks(
     }
 
     let current = 0;
+    const delays = providerService.getConfig(provider).rateLimit;
     let discovered = 0;
     let skipped = 0;
     let errors = 0;

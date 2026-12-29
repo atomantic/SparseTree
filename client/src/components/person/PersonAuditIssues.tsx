@@ -70,10 +70,8 @@ export function PersonAuditIssues({ dbId, personId }: PersonAuditIssuesProps) {
 
   const loadIssues = useCallback(() => {
     setLoading(true);
-    // Filter issues for this specific person by fetching all and filtering client-side
-    // (the API filters by dbId; we filter by personId here)
-    api.getAuditIssues(dbId, {})
-      .then(all => setIssues(all.filter(i => i.personId === personId)))
+    api.getAuditIssues(dbId, { personId })
+      .then(setIssues)
       .catch(() => setIssues([]))
       .finally(() => setLoading(false));
   }, [dbId, personId]);

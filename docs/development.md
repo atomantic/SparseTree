@@ -122,8 +122,25 @@ pg_dump --format=custom --file=/path/to/sparsetree.dump "$DATABASE_URL"
 pg_restore --list /path/to/sparsetree.dump
 ```
 
-To restore, create or select the intended database first, then run
-`pg_restore --clean --if-exists --dbname="$DATABASE_URL" /path/to/sparsetree.dump`.
+To restore, stop the app and create a new, empty database on the same PostgreSQL
+host and port as your existing `DATABASE_URL`. Replace the placeholders below
+with your connection details. Use an administrative role that can create the
+database and restore its contents, and set the database owner to the app role.
+Supply credentials as appropriate for your PostgreSQL environment.
+
+```bash
+createdb --host=HOST --port=5432 --username=ADMIN --owner=APP_USER sparsetree_restored
+pg_restore --host=HOST --port=5432 --username=ADMIN --exit-on-error --dbname=sparsetree_restored /path/to/sparsetree.dump
+export DATABASE_URL="postgresql://APP_USER:PASSWORD@HOST:5432/sparsetree_restored"
+npm run migrate
+```
+
+After the restore succeeds, the new `DATABASE_URL` points the app at the restored
+database and migrations bring it up to date.
+
+Start the app and check the restored data before removing the old database. If the
+restore fails, keep the old database and backup; create another empty database
+before retrying.
 Raw provider JSON is separate and remains the rebuild source, so back up both the
 PostgreSQL database and `data/` when preserving a complete installation. A lost or
 empty query store can be recreated by applying migrations and rebuilding from the

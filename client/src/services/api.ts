@@ -350,12 +350,6 @@ export const api = {
       browserConnected: boolean;
     }>('/scrape-providers'),
 
-  toggleProvider: (provider: BuiltInProvider, enabled: boolean) =>
-    fetchJson<UserProviderConfig>(`/scrape-providers/${provider}/toggle`, {
-      method: 'POST',
-      body: JSON.stringify({ enabled })
-    }),
-
   checkProviderSession: (provider: BuiltInProvider) =>
     fetchJson<ProviderSessionStatus>(`/scrape-providers/${provider}/check-session`, {
       method: 'POST'

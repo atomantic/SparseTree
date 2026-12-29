@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { api } from '../../services/api';
 import { AuditPage } from './AuditPage';
 
-vi.mock('./AuditTreeView', () => ({ AuditTreeView: () => null }));
+vi.mock('./AuditTreeView', () => ({ AuditTreeView: ({ onPersonIssuesClick }: { onPersonIssuesClick: (id: string, name: string) => void }) => <button onClick={() => onPersonIssuesClick('person-1', 'Ada')}>Person badge</button> }));
 
 afterEach(() => {
   cleanup();
@@ -102,4 +102,18 @@ it('offers the depth limit and current filters while displaying a legacy finding
 
   fireEvent.click(screen.getByRole('button', { name: 'Start Audit' }));
   expect(start).toHaveBeenCalledWith('db', { depthLimit: 7 });
+});
+
+it('filters a badge selection by person and clears the filter', async () => {
+  vi.spyOn(api, 'getAuditRuns').mockResolvedValue([]);
+  vi.spyOn(api, 'getDatabase').mockResolvedValue({ id: 'db', rootName: 'Tree' } as never);
+  vi.spyOn(api, 'getAuditConfig').mockResolvedValue({ depthLimit: null } as never);
+  const getIssues = vi.spyOn(api, 'getAuditIssues').mockResolvedValue([]);
+  render(<MemoryRouter initialEntries={['/db/db/audit/tree']}><Routes><Route path="/db/:dbId/audit/:tab" element={<AuditPage />} /></Routes></MemoryRouter>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Person badge' }));
+  expect(await screen.findByText('Issues for Ada')).toBeDefined();
+  await vi.waitFor(() => expect(getIssues).toHaveBeenLastCalledWith('db', { status: 'open', personId: 'person-1' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Clear person filter' }));
+  await vi.waitFor(() => expect(getIssues).toHaveBeenLastCalledWith('db', { status: 'open' }));
+  expect(screen.queryByText('Issues for Ada')).toBeNull();
 });

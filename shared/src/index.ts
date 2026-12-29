@@ -103,7 +103,6 @@ export const BUILT_IN_PROVIDERS: readonly BuiltInProvider[] = ['familysearch', '
 // Provider session status (checked via browser)
 export interface ProviderSessionStatus {
   provider: BuiltInProvider;
-  enabled: boolean;
   loggedIn: boolean;
   lastChecked?: string;
   userName?: string;
@@ -131,11 +130,6 @@ export type ProviderOperationResult<T> =
   | { success: true; data: T }
   | { success: false; error: ProviderOperationFailure };
 
-export interface ProviderSessionCheckSummary {
-  statuses: Partial<Record<BuiltInProvider, ProviderSessionStatus>>;
-  failures: Partial<Record<BuiltInProvider, ProviderOperationFailure>>;
-}
-
 // Auto-login method type
 export type AutoLoginMethod = 'credentials' | 'google';
 
@@ -150,18 +144,10 @@ export interface EnsureAuthResult {
 // User configuration for a provider
 export interface UserProviderConfig {
   provider: BuiltInProvider;
-  enabled: boolean;
-  defaultTreeId?: string;
   rateLimit: {
     minDelayMs: number;
     maxDelayMs: number;
   };
-  // Browser scrape options
-  browserScrapeEnabled: boolean;  // Whether browser scraping is enabled for this provider
-  browserLoggedIn: boolean;       // User has confirmed they've logged into browser for this provider
-  browserLastLogin?: string;      // Last time user confirmed browser login (ISO date)
-  // Credential options
-  hasCredentials?: boolean;       // Whether credentials are stored for this provider
   autoLoginEnabled?: boolean;     // Whether to auto-login when session expires
   autoLoginMethod?: AutoLoginMethod; // 'credentials' or 'google' (FamilySearch only)
 }

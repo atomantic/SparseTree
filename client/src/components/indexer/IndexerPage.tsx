@@ -31,6 +31,7 @@ export function IndexerPage() {
   useEffect(() => {
     api.getIndexerStatus()
       .then(s => {
+        if (s?.error) setError(s.error);
         // If loading with a different rootId in URL, don't show stale stats from a previous run
         const urlRootId = searchParams.get('rootId');
         if (urlRootId && s?.status !== 'running') {
@@ -342,7 +343,7 @@ export function IndexerPage() {
 
             <button
               onClick={handleStart}
-              disabled={loading || !canStartIndexing || isRunning}
+              disabled={loading || !canStartIndexing || isRunning || status?.status === 'stopping'}
               className="w-full px-4 py-2 min-h-[40px] bg-app-accent text-white rounded-md hover:bg-app-accent-hover disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loading ? 'Starting...' : 'Start Indexing'}

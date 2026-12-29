@@ -5,6 +5,7 @@ import { logger } from '../lib/logger.js';
 import { spawn, ChildProcess } from 'child_process';
 import path from 'path';
 import fs from 'fs';
+import { createInterface } from 'node:readline';
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '../../../');
 
@@ -15,13 +16,22 @@ let currentStatus: IndexerStatus = {
 
 let currentProcess: ChildProcess | null = null;
 
+function finishStopped(jobId: string, progress: IndexerProgress): void {
+  currentStatus = { jobId: null, status: 'idle', progress };
+  sseManager.broadcast('stopped', {
+    type: 'stopped',
+    timestamp: new Date().toISOString(),
+    data: { jobId, progress }
+  });
+}
+
 export const indexerService = {
   getStatus(): IndexerStatus {
     return currentStatus;
   },
 
   async startIndexing(options: IndexOptions): Promise<IndexerStatus> {
-    if (currentStatus.status === 'running') {
+    if (currentStatus.status === 'running' || currentStatus.status === 'stopping') {
       throw new Error('Indexer is already running');
     }
 
@@ -80,6 +90,10 @@ export const indexerService = {
     }
 
     const { token } = await browserService.getFamilySearchToken();
+    if (currentStatus.status === 'stopping') {
+      finishStopped(jobId, progress);
+      return;
+    }
     if (!token) {
       throw new Error('No FamilySearch token found. Please log in via the browser.');
     }
@@ -87,7 +101,7 @@ export const indexerService = {
     logger.auth('indexer', `Got FamilySearch token, spawning CLI...`);
 
     // Build CLI arguments
-    const args: string[] = ['tsx', 'scripts/index.ts', rootId];
+    const args: string[] = ['--import', 'tsx', 'scripts/index.ts', rootId];
 
     if (maxGenerations !== undefined && maxGenerations !== null) {
       args.push(`--max=${maxGenerations}`);
@@ -105,7 +119,7 @@ export const indexerService = {
       args.push(`--oldest=${oldest}`);
     }
 
-    logger.start('indexer', `Running: npx ${args.join(' ')}`);
+    logger.start('indexer', `Running: node ${args.join(' ')}`);
 
     // Validate CLI executable exists before spawning
     const cliPath = path.join(PROJECT_ROOT, 'scripts/index.ts');
@@ -114,7 +128,7 @@ export const indexerService = {
     }
 
     // Spawn the CLI process with the token
-    currentProcess = spawn('npx', args, {
+    currentProcess = spawn(process.execPath, args, {
       cwd: PROJECT_ROOT,
       env: {
         ...process.env,
@@ -176,9 +190,15 @@ export const indexerService = {
       }
     });
 
-    currentProcess.stderr?.on('data', (data: Buffer) => {
-      logger.error('cli', data.toString().trim());
-    });
+    let lastError: string | undefined;
+    if (currentProcess.stderr) {
+      createInterface({ input: currentProcess.stderr }).on('line', (line) => {
+        const message = line.trim();
+        if (!message) return;
+        lastError = message;
+        logger.error('cli', message);
+      });
+    }
 
     // Wait for process to complete
     await new Promise<void>((resolve, reject) => {
@@ -186,7 +206,7 @@ export const indexerService = {
         logger.done('indexer', `CLI process exited with code ${code}`);
         currentProcess = null;
 
-        if (code === 0) {
+        if (code === 0 && currentStatus.status !== 'stopping') {
           currentStatus = {
             ...currentStatus,
             status: 'completed',
@@ -202,26 +222,11 @@ export const indexerService = {
             }
           });
           resolve();
-        } else if (code === null) {
-          // Process was killed (stopped by user)
-          currentStatus = {
-            jobId: null,
-            status: 'idle',
-            progress
-          };
-          sseManager.broadcast('stopped', {
-            type: 'stopped',
-            timestamp: new Date().toISOString(),
-            data: { jobId, progress }
-          });
+        } else if (code === 0 || (code === null && currentStatus.status === 'stopping')) {
+          finishStopped(jobId, progress);
           resolve();
         } else {
-          currentStatus = {
-            ...currentStatus,
-            status: 'error',
-            error: `CLI exited with code ${code}`
-          };
-          reject(new Error(`CLI exited with code ${code}`));
+          reject(new Error(lastError || `CLI exited with code ${code}`));
         }
       });
 
@@ -242,10 +247,8 @@ export const indexerService = {
 
     logger.warn('indexer', `Stop requested`);
 
-    if (currentProcess) {
-      // Send SIGINT to allow graceful shutdown (CLI handles SIGINT to save progress)
-      currentProcess.kill('SIGINT');
-      currentStatus.status = 'stopping';
-    }
+    currentStatus.status = 'stopping';
+    // The CLI handles SIGINT by finishing the walk from saved records.
+    currentProcess?.kill('SIGINT');
   }
 };

@@ -24,9 +24,6 @@ describe('provider log privacy', () => {
   beforeEach(() => {
     vi.spyOn(providerService, 'getConfig').mockImplementation(provider => ({
       provider,
-      enabled: true,
-      browserScrapeEnabled: true,
-      browserLoggedIn: false,
       rateLimit: { minDelayMs: 1000, maxDelayMs: 2000 },
       autoLoginEnabled: true,
     }));
