@@ -10,6 +10,13 @@ type SearchFilters = Omit<SearchParams, 'page' | 'limit'>;
 type SortField = 'name' | 'lifespan' | 'location' | 'occupation';
 type SortDirection = 'asc' | 'desc';
 
+const sortColumns: { field: SortField; label: string }[] = [
+  { field: 'name', label: 'Name' },
+  { field: 'lifespan', label: 'Lifespan' },
+  { field: 'location', label: 'Location' },
+  { field: 'occupation', label: 'Occupation' },
+];
+
 function SortIcon({ field, activeField, direction }: { field: SortField; activeField: SortField | null; direction: SortDirection }) {
   if (activeField !== field) {
     return <ArrowUpDown size={14} className="text-app-text-muted opacity-50" />;
@@ -330,11 +337,13 @@ export function SearchPage() {
         </div>
       )}
 
+      {/* Stays mounted so screen readers announce each new count. */}
+      <p role="status" aria-atomic="true" className="text-app-text-muted mb-4 empty:mb-0">
+        {searched && !loading && !searchError ? `Found ${total.toLocaleString()} ${total === 1 ? 'result' : 'results'}` : ''}
+      </p>
+
       {searched && !loading && !searchError && (
         <div>
-          <p className="text-app-text-muted mb-4">
-            Found {total.toLocaleString()} results
-          </p>
 
           {ignoredFilters.length > 0 && (
             <p className="text-app-text-muted mb-4" role="status">
@@ -350,42 +359,25 @@ export function SearchPage() {
               <table className="w-full min-w-[640px]">
                 <thead className="bg-app-bg">
                   <tr>
-                    <th
-                      className="px-4 py-3 text-left text-sm font-medium text-app-text-secondary cursor-pointer hover:text-app-text select-none"
-                      onClick={() => handleSort('name')}
-                    >
-                      <span className="flex items-center gap-1">
-                        Name
-                        <SortIcon field="name" activeField={sortField} direction={sortDirection} />
-                      </span>
-                    </th>
-                    <th
-                      className="px-4 py-3 text-left text-sm font-medium text-app-text-secondary cursor-pointer hover:text-app-text select-none"
-                      onClick={() => handleSort('lifespan')}
-                    >
-                      <span className="flex items-center gap-1">
-                        Lifespan
-                        <SortIcon field="lifespan" activeField={sortField} direction={sortDirection} />
-                      </span>
-                    </th>
-                    <th
-                      className="px-4 py-3 text-left text-sm font-medium text-app-text-secondary cursor-pointer hover:text-app-text select-none"
-                      onClick={() => handleSort('location')}
-                    >
-                      <span className="flex items-center gap-1">
-                        Location
-                        <SortIcon field="location" activeField={sortField} direction={sortDirection} />
-                      </span>
-                    </th>
-                    <th
-                      className="px-4 py-3 text-left text-sm font-medium text-app-text-secondary cursor-pointer hover:text-app-text select-none"
-                      onClick={() => handleSort('occupation')}
-                    >
-                      <span className="flex items-center gap-1">
-                        Occupation
-                        <SortIcon field="occupation" activeField={sortField} direction={sortDirection} />
-                      </span>
-                    </th>
+                    {sortColumns.map(({ field, label }) => (
+                      <th
+                        key={field}
+                        scope="col"
+                        aria-sort={sortField === field ? (sortDirection === 'asc' ? 'ascending' : 'descending') : undefined}
+                        className="text-left text-sm font-medium text-app-text-secondary"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleSort(field)}
+                          className="flex w-full items-center gap-1 px-4 py-3 text-left cursor-pointer select-none hover:text-app-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent"
+                        >
+                          {label}
+                          <span aria-hidden="true">
+                            <SortIcon field={field} activeField={sortField} direction={sortDirection} />
+                          </span>
+                        </button>
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-app-border">
