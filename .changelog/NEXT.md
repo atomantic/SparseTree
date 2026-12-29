@@ -1,5 +1,7 @@
 # Unreleased Changes
 
+- **[issue-391] Show failed searches clearly** — Search errors announce the failure, clear earlier results, and offer a retry with the same filters.
+
 - **[issue-390] Skip parent links when names conflict** — Bulk discovery leaves parents with two known, mismatching names unlinked and lists each child and both parent names in Integrity.
 
 - **[issue-422] Keep people from repeating in Find Path** — Shortest, Longest, and Random skip shared ancestors whose two lines would visit the same person twice.

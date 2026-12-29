@@ -7,7 +7,16 @@ import { SearchPage } from './SearchPage';
 vi.mock('../../services/api', () => ({ api: { search: vi.fn() } }));
 vi.mock('../ai/AiDiscoveryModal', () => ({ AiDiscoveryModal: () => null }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+const renderSearchPage = () => render(
+  <MemoryRouter initialEntries={['/search/db']}>
+    <Routes><Route path="/search/:dbId" element={<SearchPage />} /></Routes>
+  </MemoryRouter>,
+);
 
 it('paginates submitted filters and applies draft edits on Search or Enter', async () => {
   vi.mocked(api.search).mockImplementation(async (_dbId, { q, page = 1, limit = 50 }) => ({
@@ -61,4 +70,49 @@ it('paginates submitted filters and applies draft edits on Search or Enter', asy
   fireEvent.change(name, { target: { value: 'Grace Martin' } });
   fireEvent.click(screen.getByRole('button', { name: 'Search' }));
   await screen.findByRole('link', { name: 'Grace Martin page 1' });
+});
+
+it('shows a retryable error instead of empty results when the first search fails', async () => {
+  vi.mocked(api.search)
+    .mockRejectedValueOnce(new Error('Network unavailable'))
+    .mockResolvedValueOnce({
+      results: [], total: 0, totalPages: 0, page: 1, limit: 50,
+    });
+
+  renderSearchPage();
+  const name = screen.getByPlaceholderText('Name, bio, or occupation...');
+  fireEvent.change(name, { target: { value: 'Ada' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+
+  expect((await screen.findByRole('alert')).textContent).toContain('Search failed: Network unavailable');
+  expect(screen.queryByText(/Found .* results/)).toBeNull();
+  expect(screen.queryByText('No results found')).toBeNull();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await screen.findByText('No results found');
+  expect(api.search).toHaveBeenLastCalledWith('db', expect.objectContaining({ q: 'Ada', page: 1 }));
+});
+
+it('clears earlier results when a later search fails', async () => {
+  vi.mocked(api.search)
+    .mockResolvedValueOnce({
+      results: [{
+        id: 'person', name: 'Ada Lovelace', lifespan: '', gender: 'unknown',
+        living: false, parents: [], children: [],
+      }], total: 1, totalPages: 1, page: 1, limit: 50,
+    })
+    .mockRejectedValueOnce(new Error('Server unavailable'));
+
+  renderSearchPage();
+  const name = screen.getByPlaceholderText('Name, bio, or occupation...');
+  fireEvent.change(name, { target: { value: 'Ada' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  expect(await screen.findByRole('link', { name: 'Ada Lovelace' })).not.toBeNull();
+
+  fireEvent.change(name, { target: { value: 'Grace' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('Search failed: Server unavailable');
+  expect(screen.queryByRole('link', { name: 'Ada Lovelace' })).toBeNull();
+  expect(screen.queryByText(/Found .* results/)).toBeNull();
+  expect(screen.queryByText('No results found')).toBeNull();
 });
