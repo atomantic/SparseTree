@@ -72,6 +72,14 @@ describePostgres('PostgreSQL WikiTree identity links', () => {
     )).toEqual({ url });
   });
 
+  it('does not register LinkedIn profile IDs as provider identities', async () => {
+    await augmentation.addPlatform('FS-PERSON', 'linkedin', 'https://www.linkedin.com/in/test-person', 'test-person', {
+      registerIdentity: false,
+    });
+
+    expect(await identities.getExternalId(PERSON, 'linkedin')).toBeUndefined();
+  });
+
   it('changes and removes a provider link without affecting downloaded photos or other identities', async () => {
     const base = '/api/augment/FS-PERSON';
     const oldUrl = 'https://www.wikitree.com/wiki/Smith-42';
@@ -91,8 +99,11 @@ describePostgres('PostgreSQL WikiTree identity links', () => {
     expect(changed.body.data.platforms).toEqual([
       expect.objectContaining({ platform: 'wikitree', externalId: 'Jones-84', url: newUrl }),
     ]);
-    expect(changed.body.data.platforms[0].photoUrl).toBeUndefined();
-    expect(changed.body.data.descriptions).toEqual([expect.objectContaining({ source: 'local' })]);
+    expect(changed.body.data.platforms[0].photoUrl).toBe('https://www.wikitree.com/old.jpg');
+    expect(changed.body.data.descriptions).toEqual([
+      expect.objectContaining({ source: 'wikitree', text: 'Old description' }),
+      expect.objectContaining({ source: 'local', text: 'Research note' }),
+    ]);
     expect(await identities.getCanonicalId('wikitree', 'Smith-42')).toBeUndefined();
     expect(await identities.getCanonicalId('wikitree', 'Stale-93')).toBeUndefined();
     expect(await identities.getCanonicalId('wikitree', 'Jones-84')).toBe(PERSON);
