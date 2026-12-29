@@ -23,31 +23,6 @@ function safeJsonParse(str: string): unknown {
   return result;
 }
 
-class DiscoveryCancelledError extends Error {
-  constructor() {
-    super('Discovery cancelled');
-    this.name = 'DiscoveryCancelledError';
-  }
-}
-
-export class DiscoveryInputError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'DiscoveryInputError';
-  }
-}
-
-export class DiscoveryRunConflictError extends Error {
-  constructor(public readonly runId: string) {
-    super(`A discovery run is already active for this database (${runId}).`);
-    this.name = 'DiscoveryRunConflictError';
-  }
-}
-
-function throwIfCancelled(signal?: AbortSignal): void {
-  if (signal?.aborted) throw new DiscoveryCancelledError();
-}
-
 async function getDiscoveryProvider(): Promise<AiProvider> {
   const provider = await aiProvidersService.getActive();
   if (!provider) throw new Error('No active AI provider configured. Please configure one in Settings > AI.');
@@ -55,15 +30,13 @@ async function getDiscoveryProvider(): Promise<AiProvider> {
   return provider;
 }
 
-async function executeAiPrompt(provider: AiProvider, prompt: string, signal?: AbortSignal): Promise<string> {
-  throwIfCancelled(signal);
+async function executeAiPrompt(provider: AiProvider, prompt: string): Promise<string> {
   logger.start('ai-discovery', `Invoking ${provider.name} (${provider.type}), prompt: ${prompt.length} chars`);
   const { done } = aiRunner.run({
     provider, prompt, source: 'ai-discovery', timeoutMs: DEFAULT_AI_TIMEOUT_MS,
-    signal, persist: process.env.ENABLE_AI_DEBUG === '1',
+    persist: process.env.ENABLE_AI_DEBUG === '1',
   });
   const { metadata, output } = await done;
-  throwIfCancelled(signal);
   if (!metadata.success) throw new Error(`AI run failed: ${metadata.error ?? 'Unknown error'}`);
   logger.done('ai-discovery', `AI response: ${output.length} chars`);
   return output;
@@ -88,87 +61,6 @@ export interface DiscoveryResult {
   candidates: DiscoveryCandidate[];
   totalAnalyzed: number;
   runId: string;
-}
-
-export interface DiscoveryProgress {
-  status: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
-  totalPersons: number;
-  analyzedPersons: number;
-  candidatesFound: number;
-  currentBatch: number;
-  totalBatches: number;
-  error?: string;
-}
-
-// Store for tracking discovery runs and their results
-const MAX_STORED_RUNS = 100;
-export const FULL_DISCOVERY_LIMITS = {
-  defaultBatchSize: 50,
-  maxBatchSize: 100,
-  defaultMaxPersons: 500,
-  maxPersons: 1000,
-} as const;
-
-export interface FullDiscoveryOptions {
-  batchSize?: number;
-  maxPersons?: number;
-}
-
-export interface NormalizedFullDiscoveryOptions {
-  batchSize: number;
-  maxPersons: number;
-}
-
-const discoveryRuns = new Map<string, DiscoveryProgress>();
-const discoveryResults = new Map<string, DiscoveryResult>();
-const activeDiscoveryRuns = new Map<string, { runId: string; controller: AbortController }>();
-let discoveryRunCounter = 0;
-
-function createDiscoveryRunId(dbId: string): string {
-  discoveryRunCounter += 1;
-  return `discovery-${dbId}-${Date.now()}-${discoveryRunCounter}`;
-}
-
-function normalizeBoundedInteger(
-  value: unknown,
-  fallback: number,
-  maximum: number,
-  field: 'batchSize' | 'maxPersons',
-): number {
-  if (value === undefined) return fallback;
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > maximum) {
-    throw new DiscoveryInputError(`${field} must be a positive integer no greater than ${maximum}`);
-  }
-  return value;
-}
-
-/** Validate request and programmatic full-discovery options before a run is created. */
-export function normalizeFullDiscoveryOptions(options?: FullDiscoveryOptions): NormalizedFullDiscoveryOptions {
-  return {
-    batchSize: normalizeBoundedInteger(
-      options?.batchSize,
-      FULL_DISCOVERY_LIMITS.defaultBatchSize,
-      FULL_DISCOVERY_LIMITS.maxBatchSize,
-      'batchSize',
-    ),
-    maxPersons: normalizeBoundedInteger(
-      options?.maxPersons,
-      FULL_DISCOVERY_LIMITS.defaultMaxPersons,
-      FULL_DISCOVERY_LIMITS.maxPersons,
-      'maxPersons',
-    ),
-  };
-}
-
-function evictOldestRun(): void {
-  if (discoveryRuns.size >= MAX_STORED_RUNS) {
-    const activeRunIds = new Set([...activeDiscoveryRuns.values()].map(({ runId }) => runId));
-    const oldestKey = [...discoveryRuns.keys()].find(runId => !activeRunIds.has(runId));
-    if (oldestKey) {
-      discoveryRuns.delete(oldestKey);
-      discoveryResults.delete(oldestKey);
-    }
-  }
 }
 
 function buildPersonSummary(person: Person & { canonicalId?: string }, personId: string): string {
@@ -295,187 +187,6 @@ async function writeDismissal(
 }
 
 export const aiDiscoveryService = {
-  /**
-   * Start an AI discovery run for interesting ancestors in a database
-   */
-  async startDiscovery(
-    dbId: string,
-    options?: FullDiscoveryOptions,
-  ): Promise<{ runId: string; message: string }> {
-    const { batchSize, maxPersons } = normalizeFullDiscoveryOptions(options);
-    const activeRun = activeDiscoveryRuns.get(dbId);
-    if (activeRun) throw new DiscoveryRunConflictError(activeRun.runId);
-
-    const runId = createDiscoveryRunId(dbId);
-    const controller = new AbortController();
-    activeDiscoveryRuns.set(dbId, { runId, controller });
-
-    // Initialize progress tracking. Eviction never removes an active run,
-    // because its background operation must retain both progress and its guard.
-    evictOldestRun();
-    discoveryRuns.set(runId, {
-      status: 'pending',
-      totalPersons: 0,
-      analyzedPersons: 0,
-      candidatesFound: 0,
-      currentBatch: 0,
-      totalBatches: 0,
-    });
-
-    // Run discovery asynchronously. Always release the scope guard, including
-    // provider failures and cancellations, before a later request can start.
-    void this.runDiscovery(runId, dbId, batchSize, maxPersons, controller.signal)
-      .catch((err: Error) => {
-        const progress = discoveryRuns.get(runId);
-        if (!progress) return;
-        if (controller.signal.aborted || err instanceof DiscoveryCancelledError) {
-          progress.status = 'cancelled';
-          logger.warn('ai-discovery', `Discovery ${runId} cancelled for dbId=${dbId}`);
-          return;
-        }
-        progress.status = 'failed';
-        progress.error = err.message;
-        logger.error('ai-discovery', `Discovery ${runId} failed for dbId=${dbId}: ${err.message}`);
-      })
-      .finally(() => {
-        if (activeDiscoveryRuns.get(dbId)?.runId === runId) {
-          activeDiscoveryRuns.delete(dbId);
-        }
-      });
-
-    return { runId, message: 'Discovery started' };
-  },
-
-  /**
-   * Get progress of a discovery run
-   */
-  getProgress(runId: string): DiscoveryProgress | null {
-    return discoveryRuns.get(runId) || null;
-  },
-
-  /** Request cancellation for the active full discovery in a database. */
-  cancelDiscovery(dbId: string): { runId: string } | null {
-    const activeRun = activeDiscoveryRuns.get(dbId);
-    if (!activeRun) return null;
-
-    logger.warn('ai-discovery', `Cancellation requested for discovery ${activeRun.runId} in dbId=${dbId}`);
-    activeRun.controller.abort();
-    return { runId: activeRun.runId };
-  },
-
-  getActiveDiscoveryRunId(dbId: string): string | null {
-    return activeDiscoveryRuns.get(dbId)?.runId ?? null;
-  },
-
-  /**
-   * Internal method to run discovery
-   */
-  async runDiscovery(
-    runId: string,
-    dbId: string,
-    batchSize: number,
-    maxPersons: number,
-    signal?: AbortSignal,
-  ): Promise<DiscoveryResult> {
-    throwIfCancelled(signal);
-    const progress = discoveryRuns.get(runId);
-    if (!progress) throw new Error('Run not found');
-
-    progress.status = 'running';
-
-    // Get existing favorites to exclude
-    const existingFavorites = await favoritesService.getFavoritesInDatabase(dbId);
-    const existingFavoriteIds = new Set(existingFavorites.map(f => f.personId));
-
-    // Get all persons in the database
-    const db = await databaseService.getDatabase(dbId);
-    const allPersonIds = Object.keys(db);
-
-    // Exclude existing favorites and possibly living people before sampling.
-    const personsToAnalyze = allPersonIds
-      .filter(id => !existingFavoriteIds.has(id) && !isPossiblyLiving(db[id]))
-      .slice(0, maxPersons);
-
-    progress.totalPersons = personsToAnalyze.length;
-    progress.totalBatches = Math.ceil(personsToAnalyze.length / batchSize);
-
-    const candidates: DiscoveryCandidate[] = [];
-
-    // Keep one provider for all batches in this discovery.
-    const provider = personsToAnalyze.length ? await getDiscoveryProvider() : null;
-    // Process in batches
-    for (let i = 0; provider && i < personsToAnalyze.length; i += batchSize) {
-      throwIfCancelled(signal);
-      progress.currentBatch = Math.floor(i / batchSize) + 1;
-
-      const batchIds = personsToAnalyze.slice(i, i + batchSize);
-      const batchSummaries = batchIds.map(id => {
-        const person = db[id];
-        return buildPersonSummary(person, id);
-      });
-
-      const prompt = buildDiscoveryPrompt(batchSummaries, existingFavoriteIds);
-
-      const output = await executeAiPrompt(provider, prompt, signal);
-      throwIfCancelled(signal);
-
-      // Parse AI response
-      const aiCandidates = parseAiResponse(output);
-
-      // Build full candidate objects
-      for (const candidate of aiCandidates) {
-        const person = db[candidate.personId];
-        if (!person) continue;
-
-        // Get external ID for display
-        const externalId = await idMappingService.getExternalId(candidate.personId, 'familysearch');
-
-        candidates.push({
-          personId: candidate.personId,
-          externalId: externalId || undefined,
-          name: person.name,
-          lifespan: person.lifespan || '',
-          birthPlace: person.birth?.place,
-          deathPlace: person.death?.place,
-          occupations: person.occupations,
-          bio: person.bio,
-          whyInteresting: candidate.whyInteresting,
-          suggestedTags: candidate.suggestedTags,
-          confidence: candidate.confidence,
-        });
-      }
-
-      progress.analyzedPersons = Math.min(i + batchSize, personsToAnalyze.length);
-      progress.candidatesFound = candidates.length;
-    }
-
-    progress.status = 'completed';
-
-    const result: DiscoveryResult = {
-      dbId,
-      candidates,
-      totalAnalyzed: progress.analyzedPersons,
-      runId,
-    };
-
-    // Store results for later retrieval
-    discoveryResults.set(runId, result);
-
-    return result;
-  },
-
-  /**
-   * Get results of a completed discovery run
-   */
-  async getResults(runId: string): Promise<DiscoveryResult | null> {
-    const progress = discoveryRuns.get(runId);
-    if (!progress || progress.status !== 'completed') {
-      return null;
-    }
-
-    return discoveryResults.get(runId) || null;
-  },
-
   /**
    * Apply discovery candidates as favorites
    */

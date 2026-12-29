@@ -33,17 +33,6 @@ describe('AI Discovery API', () => {
     seedTestData(ctx.db);
   });
 
-  describe('GET /api/ai-discovery/progress/:runId', () => {
-    it('returns 404 for non-existent run', async () => {
-      const response = await request(ctx.app)
-        .get('/api/ai-discovery/progress/nonexistent-run')
-        .expect(404);
-
-      expect(response.body.success).toBe(false);
-      expect(response.body.error).toBe('Run not found');
-    });
-  });
-
   describe('POST /api/ai-discovery/:dbId/apply', () => {
     it('returns 400 when personId is missing', async () => {
       const response = await request(ctx.app)
@@ -202,19 +191,6 @@ describe('AI Discovery API', () => {
       ctx.aiDiscovery.failQuick = true;
       const response = await request(ctx.app).post('/api/ai-discovery/test-db/quick').send({}).expect(500);
       expect(response.body).toMatchObject({ success: false, error: 'Discovery provider failed' });
-    });
-
-    it('returns a production failure response when full discovery fails', async () => {
-      ctx.aiDiscovery.failStart = true;
-      const response = await request(ctx.app).post('/api/ai-discovery/test-db/start').send({}).expect(500);
-      expect(response.body).toMatchObject({ success: false, error: 'Discovery provider failed' });
-    });
-
-    it('rejects a second active run with the production conflict response', async () => {
-      const first = await request(ctx.app).post('/api/ai-discovery/test-db/start').send({}).expect(200);
-      const second = await request(ctx.app).post('/api/ai-discovery/test-db/start').send({}).expect(409);
-      expect(second.body.error).toContain('already active');
-      expect(second.body.data.runId).toBe(first.body.data.runId);
     });
   });
 });
