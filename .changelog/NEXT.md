@@ -217,6 +217,8 @@
 
 ## Fixed
 
+- **[issue-341] Keep the original value when using a provider value** — "Use" now records the stored value, so "Revert to original" no longer shows "empty" for fields that had one.
+
 - **[issue-420] Keep ancestry views in sync with navigation** — History and tree links open the person in the address, and late responses cannot replace the current view.
 
 - **[issue-435] Keep provider downloads moving** — Wikipedia and WikiTree fetches follow HTTPS redirects, report failed responses, and time out. Canceling Ancestry Update interrupts its active photo download.
