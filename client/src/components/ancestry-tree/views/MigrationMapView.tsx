@@ -178,11 +178,12 @@ export function MigrationMapView({ mapData, dbId, loading, onReload }: Migration
           <h3 className="text-lg font-semibold text-app-text mb-2">No Map Data Available</h3>
           <p className="text-app-text-muted text-sm mb-4">
             Place data needs to be geocoded before it can be plotted on the map.
-            Click "Geocode Places" below to resolve place names to coordinates.
+            Resolve place names below to add them to the map.
           </p>
           {mapData && (
             <GeocodeProgressBar
               ungeocoded={mapData.ungeocoded}
+              notFoundPlaces={mapData.notFoundPlaces}
               geocodeStats={mapData.geocodeStats}
               dbId={dbId}
               onComplete={onReload}
@@ -196,9 +197,10 @@ export function MigrationMapView({ mapData, dbId, loading, onReload }: Migration
   return (
     <div className="h-full flex flex-col">
       {/* Geocode banner if there are ungeocoded places */}
-      {mapData.ungeocoded.length > 0 && (
+      {(mapData.ungeocoded.length > 0 || mapData.notFoundPlaces.length > 0) && (
         <GeocodeProgressBar
           ungeocoded={mapData.ungeocoded}
+          notFoundPlaces={mapData.notFoundPlaces}
           geocodeStats={mapData.geocodeStats}
           dbId={dbId}
           onComplete={onReload}

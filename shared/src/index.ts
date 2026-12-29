@@ -890,6 +890,7 @@ export interface MapPerson {
 export interface MapData {
   persons: MapPerson[];
   ungeocoded: string[];
+  notFoundPlaces: string[];
   geocodeStats: {
     resolved: number;
     pending: number;
