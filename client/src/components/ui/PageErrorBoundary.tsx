@@ -2,13 +2,13 @@ import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
 type Props = { children: ReactNode; resetKey: string };
-type State = { error: Error | null };
+type State = { hasError: boolean };
 
 export class PageErrorBoundary extends Component<Props, State> {
-  state: State = { error: null };
+  state: State = { hasError: false };
 
-  static getDerivedStateFromError(error: Error): State {
-    return { error };
+  static getDerivedStateFromError(): State {
+    return { hasError: true };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
@@ -16,13 +16,13 @@ export class PageErrorBoundary extends Component<Props, State> {
   }
 
   componentDidUpdate(previousProps: Props) {
-    if (previousProps.resetKey !== this.props.resetKey && this.state.error) {
-      this.setState({ error: null });
+    if (previousProps.resetKey !== this.props.resetKey && this.state.hasError) {
+      this.setState({ hasError: false });
     }
   }
 
   render() {
-    if (this.state.error) {
+    if (this.state.hasError) {
       return (
         <section role="alert" className="mx-auto max-w-xl p-6 text-app-text">
           <h1 className="text-xl font-semibold">This page could not be displayed</h1>

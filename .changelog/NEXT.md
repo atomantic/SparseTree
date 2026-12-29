@@ -1,13 +1,16 @@
 # Unreleased Changes
 
+- **[issue-422] Keep people from repeating in Find Path** — Shortest, Longest, and Random skip shared ancestors whose two lines would visit the same person twice.
 - **[issue-425] Refresh the sidebar after tree changes** — Removing a root, finishing or stopping indexing, or importing a GEDCOM tree updates the sidebar immediately.
+- **[issue-430] Include shared ancestors within the generation limit** — A shorter route to an ancestor can uncover more of their parents without fetching the ancestor again.
 - **[issue-432] Recover from page rendering errors** — A page drawing failure keeps the sidebar available and offers reload or dashboard navigation; switching pages clears the error.
+- **[issue-433] Isolate FamilySearch downloads and uploads** — Each operation uses and closes its own browser tab, so concurrent operations keep the right person open and leave your existing tabs alone.
 - **[issue-444] Continue legacy import past orphaned edits** — PostgreSQL imports preserve the remaining local data and report edits whose old event or claim row is missing, including during dry runs.
+
 - **[issue-376] Filter audit findings by person** — Tree Auditor badges and person pages show the person's findings even when the tree has more than 500 issues.
 - **[issue-424] Open the current tree in the sidebar** — Tree-scoped pages expand their matching sidebar section for current tree IDs.
 - **[issue-436] Survive PostgreSQL connection loss** — A dropped connection during a save or tree audit no longer exits the server.
 - **[issue-445] Recover backups into a fresh database** — Restore instructions now avoid mixing schemas and apply pending migrations before checking recovered data.
-- **[issue-422] Keep people from repeating in Find Path** — Shortest, Longest, and Random skip shared ancestors whose two lines would visit the same person twice.
 
 - **[issue-388] Report ignored search filters** — JSON-only searches now say when Has photo or Generations Away was not applied.
 
@@ -167,8 +170,6 @@
 
 ## Fixed
 
-- **[issue-433] Isolate FamilySearch downloads and uploads** — Each operation uses and closes its own browser tab, so concurrent operations keep the right person open and leave your existing tabs alone.
-
 - **[issue-386] Remove unusable background AI discovery** — Removed the unconsumed background discovery routes and service path; AI Discovery continues through the quick flow, which returns candidates for review and dismissal.
 
 - **[issue-383] Hide unsupported 23andMe coverage** — Coverage checks now use FamilySearch, Ancestry, and WikiTree; the 23andMe provider card only appears when saved credentials can be removed.
@@ -294,5 +295,3 @@
 - Removed unused person relationship endpoints and their unused client dialog. Adding relatives continues through the checked `link-relationship` route; `unlink-relationship` remains available.
 - Removed unused ancestry hint progress, status, and cancel endpoints. Single-person hint processing remains available.
 - Removed the legacy genealogy provider registry API and service. Existing `data/genealogy-providers.json` files are no longer read or modified; the provider screen continues to use `/api/scrape-providers`.
-
-- **[issue-430] Include shared ancestors within the generation limit** — A shorter route to an ancestor can uncover more of their parents without fetching the ancestor again.
