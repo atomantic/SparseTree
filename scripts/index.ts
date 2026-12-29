@@ -44,6 +44,7 @@ const argv = yargs(hideBin(process.argv)).argv as {
 
 const [selfID] = argv._ as string[];
 const maxGenerations = Number(argv.max || Infinity);
+const hasGenerationLimit = maxGenerations < Infinity;
 const ignoreIDs = (argv.ignore || '').split(',').filter(Boolean);
 const cacheMode = argv.cache || 'all';
 const oldest = argv.oldest;
@@ -81,6 +82,7 @@ const activity = {
 };
 
 const db: Database = {};
+const nearestGeneration = new Map<string, number>();
 const remoteRequests = new AbortController();
 const sessionExpiredMessage = 'FamilySearch session expired. Log in again and restart indexing.';
 let sessionExpired = false;
@@ -138,18 +140,7 @@ function readCachedPerson(file: string): Person | undefined {
   }
 }
 
-const getPerson = async (id: string, generation: number): Promise<void> => {
-  if (generation > maxGenerations) return;
-  if (generation > activity.generations) {
-    activity.generations = generation;
-    activity.deepest = id;
-  }
-  if (ignoreIDs.includes(id)) {
-    console.log(`skipping ${id}...`);
-    return;
-  }
-  if (db[id]) return; // already indexed
-
+async function indexPerson(id: string, generation: number): Promise<Person | undefined> {
   const file = `${PROVIDER_CACHE_DIR}/${id}.json`;
   const cached = fs.existsSync(file);
   const refresh = !remoteRequests.signal.aborted && cacheMode === 'none';
@@ -206,13 +197,36 @@ const getPerson = async (id: string, generation: number): Promise<void> => {
 
   logPerson({ person: { ...db[id], id }, icon, generation, logToTSV, selfID });
 
+  return person;
+}
+
+const getPerson = async (id: string, generation: number): Promise<void> => {
+  if (generation > maxGenerations) return;
+  if (generation > activity.generations) {
+    activity.generations = generation;
+    activity.deepest = id;
+  }
+  if (ignoreIDs.includes(id)) {
+    console.log(`skipping ${id}...`);
+    return;
+  }
+  const previousGeneration = nearestGeneration.get(id);
+  if (previousGeneration !== undefined && (!hasGenerationLimit || generation >= previousGeneration)) {
+    return;
+  }
+  nearestGeneration.set(id, generation);
+
+  // A shorter route can bring these parents within the limit.
+  const person = previousGeneration === undefined ? await indexPerson(id, generation) : db[id];
+  if (!person) return;
+
   if (person.parents[0]) await getPerson(person.parents[0], generation + 1);
   if (person.parents[1]) await getPerson(person.parents[1], generation + 1);
 };
 
 const saveDB = async (): Promise<void> => {
   const fileName = `./data/db-${selfID}${
-    maxGenerations < Infinity ? `-${maxGenerations}` : ''
+    hasGenerationLimit ? `-${maxGenerations}` : ''
   }.json`;
   let database = db;
   if (incomplete && fs.existsSync(fileName)) {
