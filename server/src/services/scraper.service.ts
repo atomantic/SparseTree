@@ -32,6 +32,51 @@ export interface ScrapeProgress {
   redirectInfo?: RedirectInfo;
 }
 
+export const PERSON_PHOTO_EVALUATOR = `
+  (function() {
+    var pickSrcFromImg = function(img) {
+      if (!img) return null;
+      var srcset = img.getAttribute('srcset') || img.getAttribute('data-srcset');
+      var srcsetUrl = srcset ? srcset.split(',')[0].trim().split(' ')[0] : null;
+      return img.currentSrc || img.src || img.getAttribute('src') || img.getAttribute('data-src') || srcsetUrl || null;
+    };
+    var pickSrcFromBackground = function(el) {
+      if (!el) return null;
+      var style = window.getComputedStyle(el);
+      var bg = style && style.backgroundImage;
+      if (bg && bg !== 'none') {
+        var match = bg.match(/url\\(["']?(.+?)["']?\\)/);
+        if (match && match[1]) return match[1];
+      }
+      return null;
+    };
+    var pickSrcFromElement = function(el) {
+      if (!el) return null;
+      if (el.tagName === 'IMG') return pickSrcFromImg(el);
+      var imgSrc = pickSrcFromImg(el.querySelector('img'));
+      if (imgSrc) return imgSrc;
+      var svgImg = el.querySelector('image');
+      var svgSrc = svgImg && (svgImg.getAttribute('href') || svgImg.getAttribute('xlink:href'));
+      return svgSrc || pickSrcFromBackground(el);
+    };
+    var portraitBtn = document.querySelector('[data-testid="update-portrait-button"]');
+    if (portraitBtn && portraitBtn.parentElement) {
+      var src = pickSrcFromElement(portraitBtn.parentElement);
+      if (src && src.indexOf('silhouette') === -1 && src.indexOf('default') === -1) return src;
+    }
+    var h1 = document.querySelector('h1');
+    if (h1) {
+      var rowContainer = h1.closest('[class*="rowCss"]');
+      var container = rowContainer && rowContainer.parentElement;
+      if (container) {
+        var hSrc = pickSrcFromElement(container);
+        if (hSrc && hSrc.indexOf('silhouette') === -1 && hSrc.indexOf('default') === -1) return hSrc;
+      }
+    }
+    return null;
+  })()
+`;
+
 type ProgressCallback = (progress: ScrapeProgress) => void;
 
 /**
@@ -413,93 +458,7 @@ export const scraperService = {
     // This is more reliable than scanning all images since we can use DOM context
     if (!data.photoUrl) {
       // Use a string function to avoid TypeScript __name decorator issues in page.evaluate
-      const photoSrc = await page.evaluate(`
-        (function() {
-          var pickSrcFromImg = function(img) {
-            if (!img) return null;
-            var srcset = img.getAttribute('srcset') || img.getAttribute('data-srcset');
-            var srcsetUrl = srcset ? srcset.split(',')[0].trim().split(' ')[0] : null;
-            return img.currentSrc || img.src || img.getAttribute('src') || img.getAttribute('data-src') || srcsetUrl || null;
-          };
-
-          var pickSrcFromBackground = function(el) {
-            if (!el) return null;
-            var style = window.getComputedStyle(el);
-            var bg = style && style.backgroundImage;
-            if (bg && bg !== 'none') {
-              var match = bg.match(/url\\(["']?(.+?)["']?\\)/);
-              if (match && match[1]) return match[1];
-            }
-            return null;
-          };
-
-          var pickSrcFromElement = function(el) {
-            if (!el) return null;
-            if (el.tagName === 'IMG') return pickSrcFromImg(el);
-            var img = el.querySelector('img');
-            var imgSrc = pickSrcFromImg(img);
-            if (imgSrc) return imgSrc;
-            var svgImg = el.querySelector('image');
-            var svgSrc = svgImg && (svgImg.getAttribute('href') || svgImg.getAttribute('xlink:href'));
-            if (svgSrc) return svgSrc;
-            return pickSrcFromBackground(el);
-          };
-
-          // First try: Look for avatar image in the portrait button's parent container
-          var portraitBtn = document.querySelector('[data-testid="update-portrait-button"]');
-          if (portraitBtn) {
-            var avatarContainer = portraitBtn.parentElement;
-            if (avatarContainer) {
-              var src = pickSrcFromElement(avatarContainer);
-              if (src && src.indexOf('silhouette') === -1 && src.indexOf('default') === -1) {
-                return src;
-              }
-            }
-          }
-
-          // Second try: Look for tree-portraits images directly
-          var portraitImages = document.querySelectorAll('img[src*="tree-portraits"], img[src*="familysearchcdn"]');
-          for (var i = 0; i < portraitImages.length; i++) {
-            var pSrc = pickSrcFromImg(portraitImages[i]);
-            if (pSrc && pSrc.indexOf('silhouette') === -1 && pSrc.indexOf('default') === -1 && pSrc.indexOf('portraits') !== -1) {
-              return pSrc;
-            }
-          }
-
-          // Try all images with familysearchcdn in src without the portraits filter
-          var allFsCdnImages = document.querySelectorAll('img[src*="familysearchcdn"]');
-          for (var j = 0; j < allFsCdnImages.length; j++) {
-            var fSrc = pickSrcFromImg(allFsCdnImages[j]);
-            if (fSrc && fSrc.indexOf('silhouette') === -1 && fSrc.indexOf('default') === -1) {
-              return fSrc;
-            }
-          }
-
-          // Third try: Look for image inside the person details header (near h1)
-          var h1 = document.querySelector('h1');
-          if (h1) {
-            var rowContainer = h1.closest('[class*="rowCss"]');
-            var container = rowContainer && rowContainer.parentElement;
-            if (container) {
-              var hSrc = pickSrcFromElement(container);
-              if (hSrc && hSrc.indexOf('silhouette') === -1 && hSrc.indexOf('default') === -1) {
-                return hSrc;
-              }
-            }
-          }
-
-          var scope = document.querySelector('main') || document.body;
-
-          // Fourth try: Look for artifact images in the main content
-          var artifactEl = scope.querySelector('[data-testid="artifact-image"], .artifact-image, [data-testid*="portrait"], [data-testid*="photo"]');
-          var artifactSrc = pickSrcFromElement(artifactEl);
-          if (artifactSrc && artifactSrc.indexOf('silhouette') === -1 && artifactSrc.indexOf('default') === -1) {
-            return artifactSrc;
-          }
-
-          return null;
-        })()
-      `).catch(() => null) as string | null;
+      const photoSrc = await page.evaluate(PERSON_PHOTO_EVALUATOR).catch(() => null) as string | null;
 
       if (photoSrc) {
         data.photoUrl = photoSrc.startsWith('//') ? `https:${photoSrc}` : photoSrc;
