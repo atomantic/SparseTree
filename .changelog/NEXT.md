@@ -179,6 +179,8 @@
 
 - **[issue-350] Bad requests and missing trees return client errors** — Malformed or oversized JSON, missing request bodies, unknown trees and invalid root creation now return their appropriate 400, 404, 409 or 413 status with the standard error response. Expected client errors are logged as warnings; unexpected failures keep their 500 stack-trace logging.
 
+- **[issue-332] Page navigation is easier to follow with a keyboard or screen reader** — Browser tabs show the current page or person's name, page links move focus to the main content, and a Skip to content link bypasses the sidebar. Audit and integrity tab changes preserve focus.
+
 ## Security
 
 - **[issue-320] FamilySearch test fixture anonymized** — Replaced real contributor and genealogy record identifiers, identity details, dates, and places with synthetic values while preserving the response structure used by both specs. The original fixture remains in Git history.
