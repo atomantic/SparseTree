@@ -1,5 +1,7 @@
 # Unreleased Changes
 
+- **[issue-405] Simplify Ancestry update progress and hint processing** — Progress events share a common format, and Ancestry hint processing checks for cancellation before clicks, navigation, and waits.
+
 - **[issue-368] Replace React Router with local navigation** — SparseTree uses browser history and an app-specific route matcher, preserving deep links, filters, focus, and Back and Forward navigation.
 - **[issue-426] Clear tree-scoped page results when switching trees** — Search, Find Path, and Data Integrity remount for a different tree, clearing results while preserving state across tabs within the same tree.
 
