@@ -8,7 +8,7 @@
 import { Page } from 'playwright';
 import { existsSync, rmSync, symlinkSync, readlinkSync, lstatSync } from 'fs';
 import { join, basename, relative, dirname } from 'path';
-import { browserService } from './browser.service.js';
+import { browserService, isFamilySearchAuthUrl } from './browser.service.js';
 import { personService } from './person.service.js';
 import { localOverrideService } from './local-override.service.js';
 import { idMappingService } from './id-mapping.service.js';
@@ -428,100 +428,100 @@ export const familySearchUploadService = {
     // Navigate to FamilySearch vitals page for editing
     const vitalsUrl = `https://www.familysearch.org/tree/person/vitals/${fsId}`;
     logger.browser('upload', `Navigating to ${urlForLog(vitalsUrl)}`);
-    const page = await browserService.navigateTo(vitalsUrl);
+    const page = await browserService.createPage();
+    try {
+      await page.goto(vitalsUrl, { waitUntil: 'domcontentloaded' });
 
-    if (!page) {
-      result.errors.push({ field: '*', error: 'Failed to navigate to FamilySearch' });
-      return result;
-    }
+      // Wait for page to load and for auth redirect to complete
+      // FamilySearch uses client-side JS to check auth and redirect to login
+      logger.browser('upload', `Waiting for domcontentloaded, current URL: ${urlForLog(page.url())}`);
+      await page.waitForLoadState('domcontentloaded', { timeout: 10000 }).catch(() => null);
+      logger.browser('upload', `After domcontentloaded, URL: ${urlForLog(page.url())}`);
 
-    // Wait for page to load and for auth redirect to complete
-    // FamilySearch uses client-side JS to check auth and redirect to login
-    logger.browser('upload', `Waiting for domcontentloaded, current URL: ${urlForLog(page.url())}`);
-    await page.waitForLoadState('domcontentloaded', { timeout: 10000 }).catch(() => null);
-    logger.browser('upload', `After domcontentloaded, URL: ${urlForLog(page.url())}`);
+      // Wait for URL to stabilize - either stays on vitals or redirects to login
+      logger.browser('upload', 'Waiting for URL to stabilize (vitals or login)...');
+      await page.waitForURL(
+        url => url.toString().includes('/vitals/') || url.toString().includes('ident.familysearch.org'),
+        { timeout: 10000 }
+      ).catch(() => null);
+      logger.browser('upload', `URL stabilized at: ${urlForLog(page.url())}`);
 
-    // Wait for URL to stabilize - either stays on vitals or redirects to login
-    logger.browser('upload', 'Waiting for URL to stabilize (vitals or login)...');
-    await page.waitForURL(
-      url => url.toString().includes('/vitals/') || url.toString().includes('ident.familysearch.org'),
-      { timeout: 10000 }
-    ).catch(() => null);
-    logger.browser('upload', `URL stabilized at: ${urlForLog(page.url())}`);
-
-    // Handle login if redirected
-    const postLoginUrl = await this.handleLoginIfNeeded(page);
-    if (postLoginUrl !== null) {
-      logger.browser('upload', `Post-login URL: ${urlForLog(postLoginUrl)}`);
-      // Only re-navigate if OAuth didn't land us on the vitals page
-      if (!postLoginUrl.includes(`/vitals/${fsId}`)) {
-        logger.browser('upload', `Re-navigating to vitals page: ${urlForLog(vitalsUrl)}`);
-        await page.goto(vitalsUrl, { waitUntil: 'domcontentloaded' });
-        logger.browser('upload', `After re-navigation, URL: ${urlForLog(page.url())}`);
-      }
-    }
-
-    // Verify we're actually logged in now
-    const currentUrl = page.url();
-    logger.browser('upload', `Final URL check: ${urlForLog(currentUrl)}`);
-    if (currentUrl.includes('ident.familysearch.org') || currentUrl.includes('/signin') || currentUrl.includes('/identity/login')) {
-      logger.error('upload', `Still on login page: ${urlForLog(currentUrl)}`);
-      result.errors.push({ field: '*', error: 'Not logged in to FamilySearch. Please log in via the browser.' });
-      return result;
-    }
-    logger.ok('upload', 'Authenticated, ready to upload fields');
-
-    // Process each selected field
-    for (const field of fields) {
-      // Handle photo specially - it's not in the differences array
-      if (field === 'photo') {
-        if (comparison.photo?.localPhotoPath) {
-          const uploadResult = await this.uploadPhoto(page, fsId, comparison.photo.localPhotoPath)
-            .catch(err => ({ success: false, error: err.message }));
-
-          if (uploadResult.success) {
-            result.uploaded.push(field);
-            // Track if photo was synced to local cache (so UI can update without re-downloading)
-            if ('photoSynced' in uploadResult && uploadResult.photoSynced) {
-              result.photoSynced = true;
-            }
-          } else {
-            result.errors.push({ field, error: uploadResult.error || 'Unknown error' });
-          }
+      // Handle login if redirected
+      const postLoginUrl = await this.handleLoginIfNeeded(page);
+      if (postLoginUrl !== null) {
+        logger.browser('upload', `Post-login URL: ${urlForLog(postLoginUrl)}`);
+        // Only re-navigate if OAuth didn't land us on the vitals page
+        if (!postLoginUrl.includes(`/vitals/${fsId}`)) {
+          logger.browser('upload', `Re-navigating to vitals page: ${urlForLog(vitalsUrl)}`);
+          await page.goto(vitalsUrl, { waitUntil: 'domcontentloaded' });
+          logger.browser('upload', `After re-navigation, URL: ${urlForLog(page.url())}`);
         }
-        continue;
       }
 
-      const diff = comparison.differences.find(d => d.field === field);
-      if (!diff || !diff.canUpload) continue;
-
-      const uploadResult = await this.uploadField(page, fsId, field, diff.localValue)
-        .catch(err => ({ success: false, error: err.message }));
-
-      if (uploadResult.success) {
-        result.uploaded.push(field);
-      } else {
-        result.errors.push({ field, error: uploadResult.error || 'Unknown error' });
+      // Verify we're actually logged in now
+      const currentUrl = page.url();
+      logger.browser('upload', `Final URL check: ${urlForLog(currentUrl)}`);
+      if (isFamilySearchAuthUrl(currentUrl) || currentUrl.includes('/identity/login')) {
+        logger.error('upload', `Still on login page: ${urlForLog(currentUrl)}`);
+        result.errors.push({ field: '*', error: 'Not logged in to FamilySearch. Log in on the Providers page.' });
+        return result;
       }
+      logger.ok('upload', 'Authenticated, ready to upload fields');
+
+      // Process each selected field
+      for (const field of fields) {
+        // Handle photo specially - it's not in the differences array
+        if (field === 'photo') {
+          if (comparison.photo?.localPhotoPath) {
+            const uploadResult = await this.uploadPhoto(page, fsId, comparison.photo.localPhotoPath)
+              .catch(err => ({ success: false, error: err.message }));
+
+            if (uploadResult.success) {
+              result.uploaded.push(field);
+              // Track if photo was synced to local cache (so UI can update without re-downloading)
+              if ('photoSynced' in uploadResult && uploadResult.photoSynced) {
+                result.photoSynced = true;
+              }
+            } else {
+              result.errors.push({ field, error: uploadResult.error || 'Unknown error' });
+            }
+          }
+          continue;
+        }
+
+        const diff = comparison.differences.find(d => d.field === field);
+        if (!diff || !diff.canUpload) continue;
+
+        const uploadResult = await this.uploadField(page, fsId, field, diff.localValue)
+          .catch(err => ({ success: false, error: err.message }));
+
+        if (uploadResult.success) {
+          result.uploaded.push(field);
+        } else {
+          result.errors.push({ field, error: uploadResult.error || 'Unknown error' });
+        }
+      }
+
+      result.success = result.errors.length === 0 && result.uploaded.length > 0;
+
+      // After successful upload, refresh the local FamilySearch cache
+      // so the UI shows the updated data without requiring a manual download
+      if (result.uploaded.length > 0) {
+        logger.sync('upload', `Refreshing FamilySearch cache after uploading ${result.uploaded.length} field(s)...`);
+        const refreshResult = await familySearchRefreshService.refreshPerson(dbId, personId).catch(err => {
+          logger.warn('upload', `Failed to refresh cache after upload: ${err.message}`);
+          return null;
+        });
+        if (refreshResult?.success) {
+          logger.ok('upload', 'FamilySearch cache refreshed successfully');
+          result.refreshed = true;
+        }
+      }
+
+      return result;
+    } finally {
+      await page.close().catch(() => null);
     }
-
-    result.success = result.errors.length === 0 && result.uploaded.length > 0;
-
-    // After successful upload, refresh the local FamilySearch cache
-    // so the UI shows the updated data without requiring a manual download
-    if (result.uploaded.length > 0) {
-      logger.sync('upload', `Refreshing FamilySearch cache after uploading ${result.uploaded.length} field(s)...`);
-      const refreshResult = await familySearchRefreshService.refreshPerson(dbId, personId).catch(err => {
-        logger.warn('upload', `Failed to refresh cache after upload: ${err.message}`);
-        return null;
-      });
-      if (refreshResult?.success) {
-        logger.ok('upload', 'FamilySearch cache refreshed successfully');
-        result.refreshed = true;
-      }
-    }
-
-    return result;
   },
 
   /**
@@ -654,9 +654,9 @@ export const familySearchUploadService = {
 
     const currentUrl = page.url();
     logger.photo('upload', `Final URL check: ${urlForLog(currentUrl)}`);
-    if (currentUrl.includes('ident.familysearch.org') || currentUrl.includes('/signin') || currentUrl.includes('/identity/login')) {
+    if (isFamilySearchAuthUrl(currentUrl) || currentUrl.includes('/identity/login')) {
       logger.error('upload', `Still on login page: ${urlForLog(currentUrl)}`);
-      return { success: false, error: 'Not logged in to FamilySearch' };
+      return { success: false, error: 'Not logged in to FamilySearch. Log in on the Providers page.' };
     }
     logger.photo('upload', 'Authenticated, ready to upload photo');
 
