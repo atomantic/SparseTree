@@ -85,6 +85,8 @@
 
 ## Added
 
+- **[issue-356] Complete the API reference** — Document all mounted SparseTree and AI Toolkit API routes, including SSE streams and the current behavior of the shadowed AI provider status-list route.
+
 - **[issue-372] Show saved verification decisions and notes** — The Verification Queue lists decisions by outcome, including their notes and dates. Review again clears a decision so the subject can return to the queue.
 
 - Guided verification queue for recording person and parent-link decisions in PostgreSQL, with progress by generation and automatic resume.
