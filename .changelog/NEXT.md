@@ -1,5 +1,7 @@
 # Unreleased Changes
 
+- **[issue-413] Keep indexing controls in sync when stopping** — Stop works while connecting to the browser, and Start stays disabled until the previous job has stopped.
+
 - **[issue-390] Skip parent links when names conflict** — Bulk discovery leaves parents with two known, mismatching names unlinked and lists each child and both parent names in Integrity.
 
 - **[issue-422] Keep people from repeating in Find Path** — Shortest, Longest, and Random skip shared ancestors whose two lines would visit the same person twice.
