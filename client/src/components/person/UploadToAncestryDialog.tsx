@@ -219,7 +219,7 @@ export function UploadToAncestryDialog({ dbId, personId, onClose }: UploadToAnce
                         <span className="flex items-center gap-2 mb-2">
                           <Camera size={16} className="text-emerald-500" />
                           <span className="font-medium text-app-text">Profile Photo</span>
-                          <span className="text-xs px-1.5 py-0.5 bg-amber-500/20 text-app-warning rounded">
+                          <span className="text-xs px-1.5 py-0.5 bg-amber-500/20 text-app-warning dark:text-amber-400 rounded">
                             {photo.fsHasPhoto ? 'Different from Ancestry' : 'Not on Ancestry'}
                           </span>
                         </span>

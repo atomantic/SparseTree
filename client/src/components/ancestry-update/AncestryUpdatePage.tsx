@@ -249,7 +249,7 @@ export function AncestryUpdatePage() {
               <CheckCircle2 size={16} className="text-green-500" />
               <span className="text-app-text">{rootPersonName}</span>
               {hasAncestryLink !== null && (
-                <span className={hasAncestryLink ? 'text-app-success' : 'text-app-warning'}>
+                <span className={hasAncestryLink ? 'text-app-success dark:text-green-500' : 'text-app-warning dark:text-yellow-500'}>
                   {hasAncestryLink ? '(has Ancestry link)' : '(no Ancestry link)'}
                 </span>
               )}
@@ -335,13 +335,13 @@ export function AncestryUpdatePage() {
               <div className="text-sm text-app-text-muted">Generation</div>
             </div>
             <div className="bg-app-bg rounded-lg p-3">
-              <div className="text-2xl font-bold text-app-success">
+              <div className="text-2xl font-bold text-app-success dark:text-green-500">
                 {progress?.stats.hintsProcessed ?? 0}
               </div>
               <div className="text-sm text-app-text-muted">Hints Processed</div>
             </div>
             <div className="bg-app-bg rounded-lg p-3">
-              <div className="text-2xl font-bold text-app-warning">
+              <div className="text-2xl font-bold text-app-warning dark:text-yellow-500">
                 {progress?.stats.skipped ?? 0}
               </div>
               <div className="text-sm text-app-text-muted">Skipped</div>
@@ -408,8 +408,8 @@ export function AncestryUpdatePage() {
                 <span>{entry.emoji}</span>
                 <span className={
                   entry.level === 'error' ? 'text-app-error' :
-                  entry.level === 'warn' ? 'text-app-warning' :
-                  entry.level === 'success' ? 'text-app-success' :
+                  entry.level === 'warn' ? 'text-app-warning dark:text-yellow-500' :
+                  entry.level === 'success' ? 'text-app-success dark:text-green-500' :
                   'text-app-text'
                 }>
                   {entry.message}
