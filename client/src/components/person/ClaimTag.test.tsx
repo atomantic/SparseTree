@@ -1,7 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ListItem } from '../ui/EditableList';
-import { ClaimTag } from './ClaimTag';
+import { ClaimTag, type ListItem } from './ClaimTag';
 
 afterEach(() => cleanup());
 

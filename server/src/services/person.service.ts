@@ -1,18 +1,7 @@
 import type { PersonWithId, TreeNode, SearchResult } from '@fsf/shared';
 import { databaseService } from './database.service.js';
-import { postgresService } from '../db/postgres.service.js';
 
 export const personService = {
-  async inferParentRole(personId: string): Promise<'father' | 'mother' | 'parent'> {
-    const row = await postgresService.queryOne<{ gender: string }>(
-      'SELECT gender FROM person WHERE person_id = @personId',
-      { personId }
-    );
-    if (row?.gender === 'male') return 'father';
-    if (row?.gender === 'female') return 'mother';
-    return 'parent';
-  },
-
   async listPersons(dbId: string, page: number, limit: number): Promise<SearchResult> {
     // Use the database service which handles PostgreSQL with canonical IDs
     const { persons, total } = await databaseService.listPersons(dbId, { page, limit });
