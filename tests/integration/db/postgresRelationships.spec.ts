@@ -283,8 +283,31 @@ describePostgres('PostgreSQL relationship and identity services', () => {
     await request(server).post(`/api/persons/${root}/${root}/link-relationship`).send({ relationshipType: 'child', targetId: child }).expect(409);
     await request(server).delete(`/api/persons/${root}/${root}/unlink-relationship`).send({ relationshipType: 'child', targetId: child }).expect(200);
     expect(await store.queryOne('SELECT id FROM parent_edge WHERE child_id = @child', { child })).toBeUndefined();
+    const missing = await request(server).delete(`/api/persons/${root}/${root}/unlink-relationship`)
+      .send({ relationshipType: 'child', targetId: child }).expect(404);
+    expect(missing.body).toEqual({ success: false, error: 'Relationship not found' });
+  });
+
+  it('links an existing member and rejects sources or targets outside the selected database', async () => {
+    const server = app();
     const stranger = await identities.createPersonStub('Other Database');
-    await request(server).post(`/api/persons/${root}/${root}/link-relationship`).send({ relationshipType: 'spouse', targetId: stranger }).expect(403);
+    await store.run('INSERT INTO database_info (db_id, root_id) VALUES (@id, @id)', { id: stranger });
+    await store.run('INSERT INTO database_membership (db_id, person_id) VALUES (@id, @id)', { id: stranger });
+
+    const sourceError = await request(server).post(`/api/persons/${root}/${stranger}/link-relationship`)
+      .send({ relationshipType: 'spouse', targetId: mother }).expect(403);
+    expect(sourceError.body.error).toBe('Person does not belong to the specified database');
+    const targetError = await request(server).post(`/api/persons/${root}/${root}/link-relationship`)
+      .send({ relationshipType: 'spouse', targetId: stranger }).expect(403);
+    expect(targetError.body.error).toBe('Target person does not belong to the specified database');
+    expect(await store.queryAll('SELECT person1_id FROM spouse_edge')).toEqual([]);
+
+    const linked = await request(server).post(`/api/persons/${root}/${root}/link-relationship`)
+      .send({ relationshipType: 'spouse', targetId: mother }).expect(200);
+    expect(linked.body.data).toMatchObject({ personId: root, targetId: mother, relationshipType: 'spouse', createdNew: false });
+    const [first, second] = [root, mother].sort();
+    expect(await store.queryAll('SELECT person1_id, person2_id FROM spouse_edge'))
+      .toEqual([{ person1_id: first, person2_id: second }]);
   });
 
   it('rolls back the stub, search row and edge when membership insertion fails', async () => {

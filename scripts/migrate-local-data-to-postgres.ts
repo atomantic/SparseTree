@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Import local SQLite metadata after rebuilding PostgreSQL provider identities.
+ * Import local SQLite data after rebuilding FamilySearch data in PostgreSQL.
  * Stop local writes first. The source and media files are never modified.
  * Existing PostgreSQL rows win; unmapped or ambiguous edits abort the import.
  *
@@ -14,8 +14,9 @@ async function main(): Promise<void> {
   const args = process.argv.slice(2);
   if (args.includes('--help')) {
     console.log('Usage: migrate-local-data-to-postgres.ts --sqlite <snapshot.db> [--dry-run]');
-    console.log('Set DATABASE_URL, rebuild all provider identities, and stop local writes before importing.');
+    console.log('Set DATABASE_URL, rebuild FamilySearch data, and stop local writes before importing.');
     console.log('SQLite is read-only; dry runs roll back target rows. Existing PostgreSQL rows are retained.');
+    console.log('To recover data missed by an older completed import, rebuild and import into a new empty PostgreSQL database.');
     console.log('Ambiguous person/database mappings or manual death flags abort without committing any rows.');
     return;
   }

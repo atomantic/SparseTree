@@ -87,8 +87,8 @@ IDs need at least four characters including a digit or hyphen. Any other ID or
 option is rejected before anything is read.
 
 **Default mode** clears provider caches only. Use it before re-downloading a
-record that was corrected at the provider. It removes files in `data/person/`,
-`data/scrape/`, `data/provider-cache/` and the tree files in `data/`
+record that was corrected at the provider. It removes files in `data/scrape/`,
+`data/provider-cache/` and the tree files in `data/`
 (`db-*.json`, `*.tsv`) that are named after an ID or mention it in quotes. This
 includes cached relatives that link to the person. It does not touch `augment/`,
 `favorites/`, `ai/`, settings files or PostgreSQL.
@@ -120,7 +120,9 @@ recreate its file.
 node scripts/prune.ts
 ```
 
-Remove cached person files that are not represented in the PostgreSQL query store. Set `DATABASE_URL`; the command refuses to proceed when the store has no FamilySearch identities.
+Move unused FamilySearch cache files to `data/pruned/`. Pruning keeps IDs found
+in PostgreSQL or in any saved `data/db-*.json` tree. Set `DATABASE_URL`. The
+command requires a store with FamilySearch identities.
 
 ### Rebuild Database
 
@@ -130,12 +132,16 @@ node scripts/rebuild.ts --all     # Rebuild all databases
 node scripts/rebuild.ts DB_ID --max=10
 ```
 
-Re-extract person data from cached JSON files using the latest schema. Useful after code updates that add new fields.
+Re-extract person data from `data/provider-cache/familysearch/` using the latest
+schema. Saved people with missing raw records stay in the tree. Trees with no
+FamilySearch cache records, including GEDCOM imports, are skipped.
 
-With `DATABASE_URL` set, the command also rebuilds PostgreSQL transactionally by
-walking `data/person/*.json` from `DB_ID`. A specific root can populate a clean
-PostgreSQL store even when no `db-DB_ID.json` exists. Without `DATABASE_URL`, it
-rebuilds the JSON graph only.
+Set `DATABASE_URL` to also rebuild PostgreSQL transactionally. You can populate
+a clean store using a specific root from the raw cache, even when no
+`db-DB_ID.json` exists. An explicit `--max` limits the PostgreSQL walk.
+
+For older installations with raw files in `data/person`, run
+`node scripts/migrate-legacy-cache.ts` before rebuilding or pruning.
 
 ## Data Migration
 

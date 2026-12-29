@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Move cached person files absent from the PostgreSQL query store to data/pruned. */
+/** Move cached person files absent from PostgreSQL and local trees to data/pruned. */
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,13 +23,21 @@ async function main(): Promise<void> {
   const knownIds = new Set(externalIds.map((row) => row.external_id));
   console.log(`PostgreSQL has ${knownIds.size} FamilySearch identities`);
 
-  const personDir = 'data/person';
+  const dataDir = 'data';
+  const personDir = path.join(dataDir, 'provider-cache', 'familysearch');
   if (!fs.existsSync(personDir)) {
-    console.log('No data/person directory found');
+    console.log(`No ${personDir} directory found`);
     return;
   }
 
-  const prunedDir = 'data/pruned';
+  for (const entry of fs.readdirSync(dataDir, { withFileTypes: true })) {
+    if (!entry.name.startsWith('db-') || !entry.name.endsWith('.json')) continue;
+    if (!entry.isFile() && !entry.isSymbolicLink()) continue;
+    const tree = JSON.parse(fs.readFileSync(path.join(dataDir, entry.name), 'utf8'));
+    for (const id of Object.keys(tree)) knownIds.add(id);
+  }
+
+  const prunedDir = path.join(dataDir, 'pruned');
   fs.mkdirSync(prunedDir, { recursive: true });
   let pruneCount = 0;
   let keepCount = 0;

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link } from '../../lib/router';
 import type { PathResult } from '@fsf/shared';
 import { api } from '../../services/api';
 

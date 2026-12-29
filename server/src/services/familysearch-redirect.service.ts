@@ -8,17 +8,15 @@
  * 1. Detects redirects after browser navigation
  * 2. Extracts the new/surviving FamilySearch ID from the final URL
  * 3. Updates the external_identity mapping to point to the new ID
- * 4. Optionally purges old cached data and fetches fresh data
+ * 4. Keeps the old ID available for historical lookups
  *
  * This is a DRY handler used by both photo scraping and profile sync.
  */
 
-import fs from 'fs';
 import type { Page } from 'playwright';
 import { postgresService } from '../db/postgres.service.ts';
 import { idMappingService } from './id-mapping.service.ts';
 import { logger } from '../lib/logger.ts';
-import { PERSON_CACHE_DIR, requireFileId, resolveInside } from '../utils/paths.ts';
 
 export interface RedirectInfo {
   /** Whether a redirect was detected */
@@ -202,48 +200,21 @@ async function handleRedirectMapping(
 }
 
 /**
- * Purge old cached data for a FamilySearch ID
- */
-function purgeCachedData(fsId: string): { jsonPurged: boolean; scrapePurged: boolean } {
-  let jsonPurged = false;
-  let scrapePurged = false;
-
-  // Purge JSON cache file
-  const jsonPath = resolveInside(PERSON_CACHE_DIR, `${requireFileId(fsId)}.json`);
-  if (fs.existsSync(jsonPath)) {
-    fs.unlinkSync(jsonPath);
-    jsonPurged = true;
-    logger.cache('fs-redirect', `Purged JSON cache: ${jsonPath}`);
-  }
-
-  // Note: Scrape cache uses canonical ID, not FS ID, so we don't purge it here
-  // The scrape data will be updated when rescraping occurs
-
-  return { jsonPurged, scrapePurged };
-}
-
-/**
  * Main function to check for and handle FamilySearch redirects after browser navigation
  *
  * Call this after navigating to a FamilySearch person page. It will:
  * 1. Check if the final URL differs from the requested URL (redirect detection)
  * 2. Check if the page shows a "deleted person" notice
  * 3. Update ID mappings if a redirect was detected
- * 4. Optionally purge old cached data
  *
  * @param page - Playwright page after navigation
  * @param requestedFsId - The FamilySearch ID that was originally requested
  * @param canonicalId - The canonical ULID for this person
- * @param options - Configuration options
  */
 export async function checkForRedirect(
   page: Page,
   requestedFsId: string,
   canonicalId: string,
-  options: {
-    /** Whether to purge cached data for the old ID */
-    purgeCachedData?: boolean;
-  } = {}
 ): Promise<RedirectInfo> {
   const finalUrl = page.url();
 
@@ -268,11 +239,6 @@ export async function checkForRedirect(
   // If we detected a redirect/merge, update the mappings
   if (actualNewFsId && actualNewFsId.toUpperCase() !== requestedFsId.toUpperCase()) {
     await handleRedirectMapping(canonicalId, requestedFsId, actualNewFsId);
-
-    // Optionally purge old cached data
-    if (options.purgeCachedData) {
-      purgeCachedData(requestedFsId);
-    }
 
     logger.ok('fs-redirect', `Redirect detected and handled: ${requestedFsId} -> ${actualNewFsId}`);
   }

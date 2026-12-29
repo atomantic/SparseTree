@@ -1,13 +1,16 @@
-import { spawn } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { execFile, spawn } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { Pool } from 'pg';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createFamilySearchResponse } from '../../utils/fixtures.ts';
 
 const cli = fileURLToPath(new URL('../../../scripts/index.ts', import.meta.url));
+const rebuildCli = fileURLToPath(new URL('../../../scripts/rebuild.ts', import.meta.url));
+const exec = promisify(execFile);
 const fetchStub = new URL('../../__fixtures__/indexer-fetch.mjs', import.meta.url).href;
 
 const rootId = 'ROOT-001';
@@ -113,13 +116,48 @@ describe('FamilySearch indexer CLI', () => {
     return database;
   }
 
-  async function seedTree() {
+  async function seedTree(max?: number) {
+    if (max !== undefined) tree = join(directory, 'data', `db-${rootId}-${max}.json`);
     await Promise.all(Object.entries(people).map(([id, fixture]) =>
       writeFile(join(cache, `${id}.json`), JSON.stringify(fixture))
     ));
-    expect(await run({}, { cacheMode: 'all' })).toMatchObject({ code: 0, requests: [] });
+    expect(await run({}, { cacheMode: 'all', max })).toMatchObject({ code: 0, requests: [] });
     await expectTree(allIds);
   }
+
+  it('rebuilds an indexed tree with missing cache records and skips a GEDCOM tree', async () => {
+    await seedTree(4);
+    const original = await expectTree(allIds);
+    const gedcom = join(directory, 'data', 'db-imported-family.json');
+    const gedcomContents = '{"1": {"name":"GEDCOM Root","living":false,"parents":[],"children":[]}}\n';
+    await writeFile(gedcom, gedcomContents);
+    const rebuild = () => exec(process.execPath, [rebuildCli, '--all'], {
+      cwd: directory, env: { ...process.env, DATABASE_URL: databaseUrl },
+    });
+
+    expect((await rebuild()).stdout).toContain('Processed: 4, Kept from saved tree: 0');
+    await expectTree(allIds);
+
+    await rm(join(cache, `${fatherId}.json`));
+    expect((await rebuild()).stdout).toContain('Processed: 3, Kept from saved tree: 1');
+    const rebuilt = await expectTree(allIds);
+    expect(rebuilt[fatherId]).toEqual(original[fatherId]);
+    expect(rebuilt[grandparentId].children).toEqual([fatherId]);
+    expect(await readFile(gedcom, 'utf8')).toBe(gedcomContents);
+  }, 15_000);
+
+  it.skipIf(!connectionString)('prunes only cache files absent from both PostgreSQL and local trees', async () => {
+    await seedTree();
+    await writeFile(join(directory, 'data', 'db-local.json'), '{"LOCAL-001": {}}');
+    await writeFile(join(cache, 'LOCAL-001.json'), '{}');
+    await writeFile(join(cache, 'ORPH-001.json'), '{}');
+    const pruneCli = fileURLToPath(new URL('../../../scripts/prune.ts', import.meta.url));
+    await exec(process.execPath, [pruneCli], {
+      cwd: directory, env: { ...process.env, DATABASE_URL: databaseUrl },
+    });
+    expect((await readdir(cache)).sort()).toEqual([...allIds, 'LOCAL-001'].sort().map(id => `${id}.json`));
+    expect(await readdir(join(directory, 'data', 'pruned'))).toEqual(['ORPH-001.json']);
+  });
 
   it.each([3, undefined])('indexes shared ancestors once with generation limit %s', async (max) => {
     const sharedId = 'SHRD-001';

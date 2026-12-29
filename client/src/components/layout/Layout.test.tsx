@@ -1,6 +1,6 @@
 import { StrictMode, type ReactElement } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from '../../lib/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Layout } from './Layout';
 
@@ -31,7 +31,8 @@ function renderLayout() {
         <Routes>
           <Route element={<Layout />}>
             <Route index element={<Link to="/section">Open section</Link>} />
-            <Route path="section/:tab?" element={<Section />} />
+            <Route path="section" element={<Section />} />
+            <Route path="section/second-tab" element={<Section />} />
             <Route path="broken" element={<BrokenPage />} />
           </Route>
         </Routes>

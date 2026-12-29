@@ -1,10 +1,15 @@
 # Unreleased Changes
 
+- **[issue-405] Simplify Ancestry update progress and hint processing** — Progress events share a common format, and Ancestry hint processing checks for cancellation before clicks, navigation, and waits.
+
+- **[issue-368] Replace React Router with local navigation** — SparseTree uses browser history and an app-specific route matcher, preserving deep links, filters, focus, and Back and Forward navigation.
 - **[issue-426] Clear tree-scoped page results when switching trees** — Search, Find Path, and Data Integrity remount for a different tree, clearing results while preserving state across tabs within the same tree.
 
 - **[issue-419] Load more ancestors in Focus view** — Focus navigation fetches a person's parents when reaching the loaded generation limit and shows a loading state until they arrive.
 
 - **[issue-410] Remove unused code** — Deleted unused components, service methods, shared types, and test helpers while keeping the types still used by the person page.
+
+- **[issue-408] Verify API service behavior on PostgreSQL** — Route tests check validation and parameter forwarding with simple stubs. The PostgreSQL suite covers search, favorites, trees, and relationship persistence. Removed the in-memory SQLite test harness.
 
 - **[issue-360] Replace small dependencies with Node built-ins** — CLI parsing, terminal colors, ULID generation, CORS handling, SQLite test storage, and route input checks now use Node APIs or local validation, removing the six direct packages and their type packages.
 - **[issue-391] Show failed searches clearly** — Search errors announce the failure, clear earlier results, and offer a retry with the same filters.
@@ -75,6 +80,8 @@
 - **[issue-428] Keep Causes of Death results in sync with the search** — Late responses are ignored, and typing no longer adds browser history entries.
 
 - **[issue-414] Keep the vertical tree visible when branches share ancestors** — Closing shared branches keeps the tree on screen and lets you reopen those branches.
+
+- **[issue-393] Preserve saved trees during a rebuild** — Rebuild uses the FamilySearch provider cache, keeps people whose raw records are missing, and skips GEDCOM trees. Run `node scripts/migrate-legacy-cache.ts` first if raw records are still in `data/person`.
 
 ## Privacy
 
@@ -194,6 +201,7 @@
 - **[issue-435] Keep provider downloads moving** — Wikipedia and WikiTree fetches follow HTTPS redirects, report failed responses, and time out. Canceling Ancestry Update interrupts its active photo download.
 
 - **[issue-443] Import local edits from large SQLite trees** — The PostgreSQL importer skips unused provider records, keeps edited provider facts, and reports why a legacy snapshot could not be read.
+- **[issue-442] Preserve relatives and links from legacy SQLite trees** — The PostgreSQL importer brings over non-FamilySearch IDs, people, tree memberships, relationships, and favorites. To recover data missed by an earlier import, use a separate empty PostgreSQL database.
 
 - **[issue-460] Keep Ancestry upload comparisons current** — Successful uploads update the local comparison. Equivalent date formats match, and replacement photos are optional.
 
@@ -264,7 +272,7 @@
 - **[issue-290] Provider comparison highlights added detail** in blue for compatible names, dates, and places, with a Use action and separate conflict counts.
 - `isLegacyFormat` augmentation type guard no longer crashes on string/null input
 - DELETE database route no longer sends success response on error (headers-already-sent crash)
-- **[issue-281] Day-first dates keep the real year** — Lifespans now use the year from dates such as "3 May 1979" instead of the day, and `npx tsx scripts/rebuild.ts --all` corrects the stored date years.
+- **[issue-281] Day-first dates keep the real year** — Lifespans now use the year from dates such as "3 May 1979" instead of the day, and `node scripts/rebuild.ts --all` corrects the stored date years.
 
 - **[issue-318] Purge works again and can erase a person** — `scripts/purge.ts` no longer crashes on nested data folders or deletes your augmentation data by default, and the new `--erase` option removes a person from PostgreSQL, data files and unshared photos.
 - **[issue-326] Keyboard access for narrow provider cards** — Profile links and provider actions respond to the keyboard, and expanding or collapsing a card keeps focus on its toggle.

@@ -128,3 +128,57 @@ describe('saved provider rate limits', () => {
     });
   });
 });
+
+describe('Ancestry hint cancellation', () => {
+  it.each(['save', 'reload'])('stops before the next %s when cancelled', async (boundary) => {
+    const controller = new AbortController();
+    const reason = new Error('Hints cancelled');
+    writeSavedConfig({ minDelayMs: 100, maxDelayMs: 100 });
+    vi.mocked(wait).mockReset().mockImplementation(async delay => {
+      if (boundary === 'reload' && delay === 100) controller.abort(reason);
+    });
+
+    const review = {
+      filter: vi.fn().mockReturnThis(),
+      first: vi.fn().mockReturnThis(),
+      isVisible: vi.fn().mockResolvedValue(true),
+      click: vi.fn().mockResolvedValue(undefined),
+    };
+    const save = {
+      filter: vi.fn().mockReturnThis(),
+      first: vi.fn().mockReturnThis(),
+      isVisible: vi.fn(async () => {
+        if (boundary === 'save') controller.abort(reason);
+        return true;
+      }),
+      click: vi.fn().mockResolvedValue(undefined),
+    };
+    const cards = {
+      filter: vi.fn().mockReturnThis(),
+      count: vi.fn().mockResolvedValue(2),
+      nth: vi.fn().mockReturnThis(),
+      locator: vi.fn().mockReturnValue(review),
+    };
+    const goto = vi.fn();
+    mocks.getWorkerPage.mockClear().mockResolvedValue({
+      $: vi.fn().mockResolvedValue(null),
+      $$: vi.fn().mockResolvedValue([]),
+      url: () => 'https://www.ancestry.com/hints',
+      goto,
+      locator: (selector: string) => {
+        if (selector.includes('hint-card')) return cards;
+        if (selector.includes('Save to tree')) return save;
+        return review;
+      },
+      waitForSelector: vi.fn().mockResolvedValue(null),
+    });
+
+    await expect(ancestryHintsService.processPersonHints('person', controller.signal, { sessionChecked: true }))
+      .rejects.toBe(reason);
+
+    expect(mocks.getWorkerPage).toHaveBeenCalledTimes(1);
+    expect(review.click).toHaveBeenCalledTimes(1);
+    expect(save.click).toHaveBeenCalledTimes(boundary === 'save' ? 0 : 1);
+    expect(goto).not.toHaveBeenCalled();
+  });
+});

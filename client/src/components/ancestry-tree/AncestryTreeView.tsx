@@ -16,7 +16,7 @@
  * /tree/:dbId/:personId/focus      - Focus navigator
  */
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { useParams, Link, useNavigate, Navigate } from 'react-router-dom';
+import { useParams, Link, useNavigate, Navigate } from '../../lib/router';
 import { ChevronDown } from '../../lib/icons';
 import type { AncestryFamilyUnit, AncestryTreeResult, ExpandAncestryRequest, MapData } from '@fsf/shared';
 import { api } from '../../services/api';

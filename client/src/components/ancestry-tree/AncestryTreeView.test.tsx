@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { AncestryFamilyUnit, AncestryPersonCard, AncestryTreeResult, MapData } from '@fsf/shared';
-import { createMemoryRouter, Link, MemoryRouter, Route, RouterProvider, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from '../../lib/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../../services/api';
 import { AncestryTreeView } from './AncestryTreeView';
@@ -35,7 +35,8 @@ function openFirstTree() {
       <Link to="/tree/existing">Open existing tree</Link>
       <LocationPath />
       <Routes>
-        <Route path="/tree/:dbId/:personId?/:viewMode?" element={<AncestryTreeView />} />
+        <Route path="/tree/:dbId" element={<AncestryTreeView />} />
+        <Route path="/tree/:dbId/:personId/:viewMode" element={<AncestryTreeView />} />
       </Routes>
     </MemoryRouter>,
   );
@@ -85,12 +86,25 @@ const person = (name: string, hasMoreAncestors = false): AncestryPersonCard => (
 });
 
 function renderTreeRoute(initialPath: string) {
-  const router = createMemoryRouter([
-    { path: '/tree/:dbId', element: <AncestryTreeView /> },
-    { path: '/tree/:dbId/:personId', element: <AncestryTreeView /> },
-    { path: '/tree/:dbId/:personId/:viewMode', element: <AncestryTreeView /> },
-  ], { initialEntries: [initialPath] });
-  return { ...render(<RouterProvider router={router} />), router };
+  window.history.replaceState(null, '', initialPath);
+  let navigate: ReturnType<typeof useNavigate>;
+  function NavigationProbe() {
+    navigate = useNavigate();
+    return null;
+  }
+  return {
+    ...render(
+      <BrowserRouter>
+        <NavigationProbe />
+        <Routes>
+          <Route path="/tree/:dbId" element={<AncestryTreeView />} />
+          <Route path="/tree/:dbId/:personId" element={<AncestryTreeView />} />
+          <Route path="/tree/:dbId/:personId/:viewMode" element={<AncestryTreeView />} />
+        </Routes>
+      </BrowserRouter>,
+    ),
+    navigate: (path: string) => navigate(path),
+  };
 }
 
 function ancestryResult(name: string): AncestryTreeResult {
@@ -101,21 +115,21 @@ it('follows person history and resolves the sidebar tree to its own root on a fr
   vi.mocked(api.getDatabase).mockResolvedValue(existingDatabase);
   vi.mocked(api.getAncestryTree).mockImplementation(async (_dbId, personId) => ancestryResult(personId));
 
-  const { router, unmount } = renderTreeRoute('/tree/first/person-one/fan');
+  const { navigate, unmount } = renderTreeRoute('/tree/first/person-one/fan');
   expect(await screen.findByText('person-one')).toBeTruthy();
-  await act(() => router.navigate('/tree/first/person-two/fan'));
+  await act(() => navigate('/tree/first/person-two/fan'));
   expect(await screen.findByText('person-two')).toBeTruthy();
 
-  await act(() => router.navigate(-1));
+  await act(() => window.history.back());
   expect(await screen.findByText('person-one')).toBeTruthy();
-  await act(() => router.navigate(1));
+  await act(() => window.history.forward());
   expect(await screen.findByText('person-two')).toBeTruthy();
 
   vi.mocked(api.getAncestryTree).mockClear();
-  await act(() => router.navigate('/tree/existing'));
+  await act(() => navigate('/tree/existing'));
   expect(await screen.findByText('root')).toBeTruthy();
   expect(api.getAncestryTree).toHaveBeenCalledExactlyOnceWith('existing', 'root', 10);
-  const canonicalPath = router.state.location.pathname;
+  const canonicalPath = window.location.pathname;
   expect(canonicalPath).toBe('/tree/existing/root/fan');
 
   unmount();
@@ -136,9 +150,9 @@ it.each([
     .mockReturnValueOnce(previousRequest)
     .mockResolvedValueOnce(ancestryResult(currentName));
 
-  const { router } = renderTreeRoute('/tree/example/first/fan');
+  const { navigate } = renderTreeRoute('/tree/example/first/fan');
   expect(api.getAncestryTree).toHaveBeenCalledExactlyOnceWith('example', 'first', 10);
-  await act(() => router.navigate(nextPath));
+  await act(() => navigate(nextPath));
   expect(await screen.findAllByText(currentName)).not.toHaveLength(0);
 
   await act(async () => resolvePreviousRequest(ancestryResult('Obsolete person')));
@@ -161,10 +175,10 @@ it('reloads the map and ignores a late map error after returning to the tree', a
     .mockReturnValueOnce(mapReload);
   vi.mocked(api.getAncestryTree).mockResolvedValueOnce(ancestryResult('Current person'));
 
-  const { router } = renderTreeRoute('/tree/example/first/map');
+  const { navigate } = renderTreeRoute('/tree/example/first/map');
   fireEvent.click(await screen.findByRole('button', { name: 'Reload map' }));
   expect(api.getAncestryMapData).toHaveBeenCalledTimes(2);
-  await act(() => router.navigate('/tree/example/first/fan'));
+  await act(() => navigate('/tree/example/first/fan'));
   expect(await screen.findByText('Current person')).toBeTruthy();
 
   await act(async () => rejectMapReload(new Error('Obsolete map error')));

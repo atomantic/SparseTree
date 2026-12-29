@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useNavigate } from '../../lib/router';
 import { Briefcase, Users, ExternalLink, GitBranch, Loader2, User, BookOpen, Heart, TreeDeciduous, Calendar, MapPin, Check, X, Copy } from '../../lib/icons';
 import toast from 'react-hot-toast';
 import type { PathResult, DatabaseInfo, PersonAugmentation } from '@fsf/shared';

@@ -173,6 +173,30 @@ describePostgres('PostgreSQL favorites and discovery parity', () => {
     await expect(favoritesService.getDbFavorite(DB_B, PERSON_B)).resolves.toEqual(legacyFavorite);
   });
 
+  it('lists, reads, and removes scoped favorites with explicit or default tags', async () => {
+    expect(await favoritesService.listFavorites()).toMatchObject({ total: 0, favorites: [] });
+    const tagged = await favoritesService.setDbFavorite(DB_A, PERSON_A, 'Tagged ancestor', ['ancestor']);
+    const untagged = await favoritesService.setDbFavorite(DB_A, PERSON_B, 'Untagged ancestor');
+    expect(tagged).toMatchObject({ isFavorite: true, whyInteresting: 'Tagged ancestor', tags: ['ancestor'] });
+    expect(untagged).toMatchObject({ isFavorite: true, whyInteresting: 'Untagged ancestor', tags: [] });
+    expect(await favoritesService.getDbFavorite(DB_A, PERSON_A)).toEqual(tagged);
+    expect(await favoritesService.listFavorites()).toMatchObject({
+      total: 2,
+      favorites: expect.arrayContaining([
+        expect.objectContaining({ personId: PERSON_A, favorite: tagged }),
+        expect.objectContaining({ personId: PERSON_B, favorite: untagged }),
+      ]),
+    });
+
+    expect(await favoritesService.removeDbFavorite(DB_A, PERSON_A)).toBe(true);
+    expect(await favoritesService.removeDbFavorite(DB_A, PERSON_A)).toBe(false);
+    expect(await favoritesService.removeDbFavorite(DB_A, 'NONEXISTENT')).toBe(false);
+    expect(await favoritesService.getDbFavorite(DB_A, PERSON_A)).toBeNull();
+    expect(await favoritesService.listFavorites()).toMatchObject({
+      total: 1, favorites: [expect.objectContaining({ personId: PERSON_B, favorite: untagged })],
+    });
+  });
+
   it('upserts concurrent scoped favorites across aliases with native JSONB and empty/null parity', async () => {
     const results = await Promise.all(Array.from({ length: 6 }, (_, index) => favoritesService.setDbFavorite(
       index % 2 ? DB_A : 'FS-A', index % 2 ? PERSON_C : 'FS-C', `Reason ${index}`, [`tag-${index}`],

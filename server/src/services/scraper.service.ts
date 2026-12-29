@@ -263,9 +263,7 @@ export const scraperService = {
 
       // Check for FamilySearch redirect/merge (person deleted and merged into another)
       signal?.throwIfAborted();
-      const redirectInfo = await checkForRedirect(page, familySearchId, canonicalId, {
-        purgeCachedData: true,
-      });
+      const redirectInfo = await checkForRedirect(page, familySearchId, canonicalId);
 
       // If redirect detected, notify and navigate to the new page
       if (redirectInfo.wasRedirected && redirectInfo.newFsId) {

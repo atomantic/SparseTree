@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { BrowserRouter, Link, MemoryRouter, Outlet, useParams } from 'react-router-dom';
+import { BrowserRouter, Link, MemoryRouter, Outlet, useParams } from './lib/router';
 import { useState } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import App from './App';

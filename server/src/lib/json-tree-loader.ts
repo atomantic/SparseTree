@@ -7,6 +7,7 @@ export interface JsonTreeLoadOptions {
   rootExternalId: string;
   personDir?: string;
   maxGenerations?: number;
+  fallback?: Database;
 }
 
 export interface JsonTreeLoadResult {
@@ -15,14 +16,14 @@ export interface JsonTreeLoadResult {
 }
 
 /**
- * Rebuild an ancestor graph directly from the raw FamilySearch JSON cache.
- * Source files are read-only: children are derived on the returned in-memory
- * graph and are never written back into data/person.
+ * Rebuild an ancestor graph from the FamilySearch cache and any saved records.
+ * Source files are read-only; child links are derived on the in-memory graph.
  */
 export async function loadFamilySearchTreeFromJson({
   rootExternalId,
-  personDir = path.resolve('data/person'),
+  personDir = path.resolve('data/provider-cache/familysearch'),
   maxGenerations = Infinity,
+  fallback,
 }: JsonTreeLoadOptions): Promise<JsonTreeLoadResult> {
   const database: Database = {};
   const missingPersonIds: string[] = [];
@@ -41,12 +42,10 @@ export async function loadFamilySearchTreeFromJson({
       if (error.code === 'ENOENT') return undefined;
       throw error;
     });
-    if (source === undefined) {
-      missingPersonIds.push(externalId);
-      continue;
-    }
-
-    const person = json2person(JSON.parse(source));
+    if (source === undefined) missingPersonIds.push(externalId);
+    const cached = source === undefined ? undefined : json2person(JSON.parse(source));
+    const saved = fallback && Object.hasOwn(fallback, externalId) ? fallback[externalId] : undefined;
+    const person = cached ?? (saved && { ...saved, children: [] });
     if (!person) continue;
     database[externalId] = person;
 
