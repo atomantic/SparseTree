@@ -99,7 +99,7 @@ it.each([
 
   expect(spawn).toHaveBeenLastCalledWith(
     process.execPath,
-    ['--import', 'tsx', 'scripts/index.ts', 'TEST-001'],
+    ['scripts/index.ts', 'TEST-001'],
     expect.anything(),
   );
   await indexerService.stopIndexing();

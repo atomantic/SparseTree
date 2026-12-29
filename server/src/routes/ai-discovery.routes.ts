@@ -1,4 +1,4 @@
-import { Router, Request, Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import {
   aiDiscoveryService as defaultAiDiscoveryService,
 } from '../services/ai-discovery.service.ts';

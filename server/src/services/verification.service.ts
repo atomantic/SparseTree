@@ -20,8 +20,11 @@ const subjectFor = (personId: string, parentId: string | null): VerificationSubj
   : { subjectType: 'parent_edge', personId, parentId };
 
 export class VerificationError extends Error {
-  constructor(message: string, readonly status: number) {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
     super(message);
+    this.status = status;
   }
 }
 

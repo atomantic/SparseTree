@@ -2,7 +2,7 @@ import type { IndexerStatus, IndexOptions, IndexerProgress } from '@fsf/shared';
 import { sseManager } from '../utils/sseManager.ts';
 import { browserService } from './browser.service.ts';
 import { logger } from '../lib/logger.ts';
-import { spawn, ChildProcess } from 'child_process';
+import { spawn, type ChildProcess } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import { createInterface } from 'node:readline';
@@ -105,7 +105,7 @@ export const indexerService = {
     logger.auth('indexer', `Got FamilySearch token, spawning CLI...`);
 
     // Build CLI arguments
-    const args: string[] = ['--import', 'tsx', 'scripts/index.ts', rootId];
+    const args: string[] = ['scripts/index.ts', rootId];
 
     if (maxGenerations !== undefined && maxGenerations !== null) {
       args.push(`--max=${maxGenerations}`);

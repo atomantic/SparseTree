@@ -5,7 +5,7 @@
  * Comparison uses cached API data (refreshed via familysearch-refresh.service).
  */
 
-import { Page } from 'playwright';
+import type { Page } from 'playwright';
 import { rmSync, symlinkSync, statSync } from 'fs';
 import { join, basename, extname, relative, dirname } from 'path';
 import { browserService, isFamilySearchAuthUrl } from './browser.service.ts';

@@ -1,4 +1,4 @@
-import { Router, Request, Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { PHOTO_MIME_TYPES, type PhotoExtension } from '../utils/photo-formats.ts';

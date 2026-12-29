@@ -15,7 +15,6 @@ import { idMappingService } from './id-mapping.service.ts';
 import { syncPeople } from '../lib/postgres-person-sync.ts';
 import { sanitizePersonId } from '../utils/validation.ts';
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore - transformer.js doesn't have type declarations
 import { json2person } from '../lib/familysearch/transformer.js';
 import type { PersonWithId } from '@fsf/shared';
 import { databaseService } from './database.service.ts';

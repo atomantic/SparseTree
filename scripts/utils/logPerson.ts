@@ -7,7 +7,7 @@ import fs from 'fs';
 import type { Person } from '@fsf/shared';
 
 interface LogPersonOptions {
-  person: Person & { id?: string };
+  person: Person & { id: string };
   icon?: string;
   generation?: number | string;
   bio?: boolean;

@@ -8,7 +8,7 @@
 import { copyFileSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join } from 'node:path';
-import { Page } from 'playwright';
+import type { Page } from 'playwright';
 import { browserService } from './browser.service.ts';
 import { augmentationService } from './augmentation.service.ts';
 import { parseAncestryUrl } from './platform-linking.service.ts';

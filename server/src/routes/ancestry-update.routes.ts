@@ -5,7 +5,7 @@
  * Provides SSE streaming for real-time progress updates.
  */
 
-import { Router, Request, Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { ancestryUpdateService } from '../services/ancestry-update.service.ts';
 import { idMappingService } from '../services/id-mapping.service.ts';
 import { logger } from '../lib/logger.ts';

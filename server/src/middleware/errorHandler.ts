@@ -1,4 +1,4 @@
-import { Request, Response, NextFunction } from 'express';
+import type { Request, Response, NextFunction } from 'express';
 import { PostgresWriteUnavailableError } from '../services/database.service.ts';
 import { logger } from '../lib/logger.ts';
 import { InvalidPathError } from '../utils/paths.ts';

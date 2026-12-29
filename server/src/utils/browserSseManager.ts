@@ -1,4 +1,4 @@
-import { Response } from 'express';
+import type { Response } from 'express';
 import type { BrowserStatus } from '../services/browser.service.ts';
 import { createSseManager } from './createSseManager.ts';
 

@@ -14,7 +14,7 @@
  */
 
 import fs from 'fs';
-import { Page } from 'playwright';
+import type { Page } from 'playwright';
 import { postgresService } from '../db/postgres.service.ts';
 import { idMappingService } from './id-mapping.service.ts';
 import { logger } from '../lib/logger.ts';

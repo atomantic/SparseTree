@@ -13,8 +13,7 @@ module.exports = {
   apps: [
     {
       name: 'sparsetree-server',
-      script: 'node_modules/.bin/tsx',
-      args: 'src/index.ts',
+      script: 'src/index.ts',
       cwd: `${__dirname}/server`,
       interpreter: 'node',
       time: true,

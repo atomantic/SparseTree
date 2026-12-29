@@ -11,7 +11,12 @@ export type AuditCheckpoint = AuditCursor & {
 };
 
 export class AuditStartError extends Error {
-  constructor(message: string, public readonly status: number) { super(message); }
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
 }
 
 interface RunRow {

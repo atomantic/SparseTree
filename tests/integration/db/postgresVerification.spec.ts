@@ -183,7 +183,7 @@ describePostgres('PostgreSQL guided verification', () => {
     rebuildUrl.searchParams.set('options', `-c search_path=${schema}`);
     const rebuild = async (parents: string[]) => {
       await writeFile(join(personDir, 'ROOT-001.json'), JSON.stringify(createFamilySearchResponse({ id: 'ROOT-001', parents })));
-      await promisify(execFile)(fileURLToPath(new URL('node_modules/.bin/tsx', project)), [
+      await promisify(execFile)(process.execPath, [
         fileURLToPath(new URL('scripts/rebuild.ts', project)), 'ROOT-001',
       ], { cwd: dataDir, env: { ...process.env, DATABASE_URL: rebuildUrl.href } });
     };

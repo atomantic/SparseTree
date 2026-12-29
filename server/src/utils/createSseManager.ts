@@ -1,4 +1,4 @@
-import { Response } from 'express';
+import type { Response } from 'express';
 import crypto from 'crypto';
 
 interface SSEClient {

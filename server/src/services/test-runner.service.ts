@@ -1,5 +1,5 @@
-import { spawn, ChildProcess } from 'child_process';
-import { Response } from 'express';
+import { spawn, type ChildProcess } from 'child_process';
+import type { Response } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';

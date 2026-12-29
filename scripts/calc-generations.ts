@@ -1,4 +1,4 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env node
 /** Recalculate generation depth for a PostgreSQL query-store root. */
 import { databaseService } from '../server/src/services/database.service.ts';
 import { postgresService } from '../server/src/db/postgres.service.ts';

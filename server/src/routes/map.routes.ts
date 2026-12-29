@@ -7,7 +7,7 @@
  * to prevent Express from matching "geocode" as a :dbId parameter.
  */
 
-import { Router, Request, Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { mapService } from '../services/map.service.ts';
 import { geocodeService } from '../services/geocode.service.ts';
 import { databaseService } from '../services/database.service.ts';

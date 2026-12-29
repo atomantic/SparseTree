@@ -1,4 +1,4 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
 import { postgresService } from '../server/src/db/postgres.service.ts';
@@ -132,7 +132,7 @@ async function migrate(dryRun: boolean) {
 }
 
 const args = parseCliArgs(process.argv.slice(2), { 'dry-run': { type: 'boolean' } },
-  'Usage: npx tsx scripts/migrate-photo-filenames.ts [--dry-run]') as { _: string[]; 'dry-run'?: boolean };
+  'Usage: node scripts/migrate-photo-filenames.ts [--dry-run]') as { _: string[]; 'dry-run'?: boolean };
 if (args._.length) {
   console.error('Unexpected positional arguments. Run with --help for usage.');
   process.exitCode = 1;

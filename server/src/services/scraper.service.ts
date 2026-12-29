@@ -1,4 +1,4 @@
-import { Page } from 'playwright';
+import type { Page } from 'playwright';
 import fs from 'fs';
 import { browserService, isFamilySearchAuthUrl } from './browser.service.ts';
 import { idMappingService } from './id-mapping.service.ts';

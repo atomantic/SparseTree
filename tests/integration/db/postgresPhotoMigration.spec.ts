@@ -56,7 +56,7 @@ describePostgres('photo migration after enabling PostgreSQL', () => {
     const url = new URL(connectionString!);
     url.searchParams.set('options', `-c search_path=${schema}`);
     const store = createPostgresService({ connectionString: url.href });
-    const runCli = (script: string, ...args: string[]) => run(join(projectDir, 'node_modules/.bin/tsx'),
+    const runCli = (script: string, ...args: string[]) => run(process.execPath,
       [join(projectDir, 'scripts', script), ...args], { cwd: directory, env: { ...process.env, DATABASE_URL: url.href } });
     const familyRoute = (id: string) => `/api/persons/TEST-123/${id}/family`;
     const photoRoute = (id: string) => `/api/browser/photos/${id}`;

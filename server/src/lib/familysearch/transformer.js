@@ -181,6 +181,7 @@ const extractAlternateNames = (names, primaryName) => {
 
 /**
  * Extract gender from gender object
+ * @returns {'male' | 'female' | 'unknown'}
  */
 const extractGender = (genderObj) => {
   if (!genderObj?.type) return "unknown";

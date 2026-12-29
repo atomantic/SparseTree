@@ -1,4 +1,4 @@
-import { Router, Request, Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import type { BuiltInProvider, ProviderCredentials, AutoLoginMethod } from '@fsf/shared';
 import { providerService } from '../services/provider.service.ts';
 import { browserService } from '../services/browser.service.ts';

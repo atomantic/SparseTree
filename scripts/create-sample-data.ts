@@ -1,4 +1,4 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env node
 /** Build the sample pedigree from a local JSON graph in PostgreSQL. */
 
 import fs from 'node:fs';

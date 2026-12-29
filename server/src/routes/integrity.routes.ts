@@ -4,7 +4,7 @@
  * Endpoints for database integrity checks and bulk parent ID discovery.
  */
 
-import { Router, Request, Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import type { BuiltInProvider } from '@fsf/shared';
 import { integrityService } from '../services/integrity.service.ts';
 import { bulkDiscoveryService } from '../services/bulk-discovery.service.ts';

@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { Router, Request, Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { PHOTO_MIME_TYPES, type PhotoExtension } from '../utils/photo-formats.ts';
 import { browserService } from '../services/browser.service.ts';
-import { scraperService, ScrapeProgress } from '../services/scraper.service.ts';
+import { scraperService, type ScrapeProgress } from '../services/scraper.service.ts';
 import { browserSseManager } from '../utils/browserSseManager.ts';
 import { logger } from '../lib/logger.ts';
 import { pickFields, sanitizePersonId, isAllowedNavigationUrl } from '../utils/validation.ts';

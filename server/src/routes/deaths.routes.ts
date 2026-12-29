@@ -1,4 +1,4 @@
-import { Router, Request, Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { deathsService } from '../services/deaths.service.ts';
 import { asyncHandler } from '../utils/asyncHandler.ts';
 

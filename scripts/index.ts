@@ -1,9 +1,9 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env node
 /**
  * FamilySearch ancestry indexer CLI
  *
  * Usage:
- *   FS_ACCESS_TOKEN=YOUR_TOKEN npx tsx scripts/index.ts PERSON_ID [options]
+ *   FS_ACCESS_TOKEN=YOUR_TOKEN node scripts/index.ts PERSON_ID [options]
  *
  * Options:
  *   --max=N          Limit to N generations
@@ -17,7 +17,6 @@ import fs from 'fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseCliArgs } from './utils/args.ts';
 
-// Import from server lib (run via tsx so we can import .ts directly)
 import { fscget, type FetchError } from '../server/src/lib/familysearch/fetcher.ts';
 import { json2person } from '../server/src/lib/familysearch/transformer.js';
 import { config } from '../server/src/lib/config.ts';
@@ -35,7 +34,7 @@ if (!fs.existsSync(PROVIDER_CACHE_DIR)) {
 const argv = parseCliArgs(process.argv.slice(2), {
   max: { type: 'string' }, ignore: { type: 'string' }, cache: { type: 'string' },
   oldest: { type: 'string' }, tsv: { type: 'boolean' },
-}, 'Usage: npx tsx scripts/index.ts PERSON_ID [--max=N] [--ignore=ID1,ID2] [--cache=all|complete|none] [--oldest=YEAR] [--tsv=true]') as {
+}, 'Usage: node scripts/index.ts PERSON_ID [--max=N] [--ignore=ID1,ID2] [--cache=all|complete|none] [--oldest=YEAR] [--tsv=true]') as {
   _: (string | number)[];
   max?: string | number;
   ignore?: string;
@@ -57,7 +56,7 @@ const oldest = argv.oldest;
 const logToTSV = argv.tsv;
 
 if (!selfID) {
-  console.error('Usage: npx tsx scripts/index.ts PERSON_ID [options]');
+  console.error('Usage: node scripts/index.ts PERSON_ID [options]');
   process.exit(1);
 }
 

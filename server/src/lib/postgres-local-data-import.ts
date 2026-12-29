@@ -80,7 +80,12 @@ function readSnapshot(filename: string): Snapshot {
 }
 
 class DryRunRollback extends Error {
-  constructor(readonly result: LocalDataImportResult) { super('Rollback local-data dry run'); }
+  readonly result: LocalDataImportResult;
+
+  constructor(result: LocalDataImportResult) {
+    super('Rollback local-data dry run');
+    this.result = result;
+  }
 }
 
 /**

@@ -1,4 +1,4 @@
-import { Router, Request, Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import type { SparseTreeSource } from '@fsf/shared';
 import { favoritesService as defaultFavoritesService, PRESET_TAGS } from '../services/favorites.service.ts';
 import { sparseTreeService as defaultSparseTreeService } from '../services/sparse-tree.service.ts';
