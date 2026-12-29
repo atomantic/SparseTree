@@ -22,6 +22,7 @@ import { json2person } from '../server/src/lib/familysearch/transformer.js';
 import { config } from '../server/src/lib/config.ts';
 import { randInt } from '../server/src/utils/randInt.ts';
 import { postgresWriter } from '../server/src/lib/postgres-writer.ts';
+import { loadLegacyCanonicalIds } from '../server/src/lib/postgres-local-data-import.ts';
 import { logPerson } from './utils/logPerson.ts';
 import type { Database, Person } from '@fsf/shared';
 
@@ -254,6 +255,7 @@ const saveDB = async (): Promise<void> => {
     await postgresWriter.rebuildDatabase({
       rootExternalId: selfID,
       database,
+      canonicalIds: loadLegacyCanonicalIds(),
     });
   }
 

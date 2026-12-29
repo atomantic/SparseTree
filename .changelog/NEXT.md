@@ -1,5 +1,7 @@
 # Unreleased Changes
 
+- **[issue-441] Preserve person IDs when moving to PostgreSQL** — The first rebuild reuses IDs from the old SQLite database so bookmarked person pages, saved photos, and augmentation files still work.
+
 - **[issue-369] Replace Express with a Node HTTP router** — API routing, request bodies, and UI asset delivery use Node.js directly, preserving authorization, timeouts, and live progress streams.
 
 - **[issue-405] Simplify Ancestry update progress and hint processing** — Progress events share a common format, and Ancestry hint processing checks for cancellation before clicks, navigation, and waits.
