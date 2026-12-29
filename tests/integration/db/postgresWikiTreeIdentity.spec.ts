@@ -130,14 +130,12 @@ describePostgres('PostgreSQL WikiTree identity links', () => {
       url: 'https://www.ancestry.com/family-tree/person/tree/1/person/42/facts',
       externalId: '42',
     };
-    await augmentation.setPlatformLink('FS-PERSON', 'ancestry', oldProfile);
+    await augmentation.addPlatform('FS-PERSON', 'ancestry', oldProfile.url, oldProfile.externalId);
 
     await store.run(`ALTER TABLE external_identity ADD CONSTRAINT reject_test_id CHECK (external_id <> '84')`);
     try {
-      await expect(augmentation.setPlatformLink(PERSON, 'ancestry', {
-        url: 'https://www.ancestry.com/family-tree/person/tree/1/person/84/facts',
-        externalId: '84',
-      })).rejects.toThrow('reject_test_id');
+      const newUrl = 'https://www.ancestry.com/family-tree/person/tree/1/person/84/facts';
+      await expect(augmentation.addPlatform(PERSON, 'ancestry', newUrl, '84')).rejects.toThrow('reject_test_id');
       expect(await augmentation.getLinkedPlatforms(PERSON)).toEqual([
         expect.objectContaining(oldProfile),
       ]);
