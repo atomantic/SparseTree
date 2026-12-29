@@ -14,7 +14,7 @@ import {
   Loader2,
   Scan,
 } from '../../lib/icons';
-import toast from 'react-hot-toast';
+import toast from '../../lib/toast';
 import { api } from '../../services/api';
 import type { AuditIssue, AuditIssueSeverity } from '@fsf/shared';
 

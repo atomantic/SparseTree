@@ -1,6 +1,6 @@
 import { useState, useEffect, useId, useRef } from 'react';
 import { X, Upload, Loader2, Check, AlertCircle, ArrowRight, RefreshCw, Camera, User } from '../../lib/icons';
-import toast from 'react-hot-toast';
+import toast from '../../lib/toast';
 import { api, BASE_URL, type UploadComparisonResult } from '../../services/api';
 import { AccessibleDialog } from '../ui/AccessibleDialog';
 

@@ -5,7 +5,7 @@ import { Trash2, Users, GitBranch, Search, Route, Loader2, Database, FlaskConica
 import { AccessibleDialog } from './ui/AccessibleDialog';
 import { CopyButton } from './ui/CopyButton';
 import { OnThisDay } from './dashboard/OnThisDay';
-import toast from 'react-hot-toast';
+import toast from '../lib/toast';
 import type { DatabaseInfo } from '@fsf/shared';
 import { api } from '../services/api';
 import { useSidebar } from '../context/SidebarContext';
