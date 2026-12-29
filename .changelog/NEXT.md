@@ -1,5 +1,7 @@
 # Unreleased Changes
 
+- **[issue-398] Attribute imported facts to GEDCOM** — New imports record GEDCOM as the fact source. The database upgrade corrects older rows for people with GEDCOM identities and no FamilySearch identity while preserving local edits.
+
 - **[issue-399] Remove unused code** — Deleted unused exports, helpers, the ancestry card component, and obsolete fact type constants.
 
 - **[issue-371] Remember tree audit decisions** — Repeat tree and path audits skip open, rejected, and dismissed findings with the same description. Audit runs report how many new issues they added, and the database upgrade removes repeated open copies while keeping review history.
