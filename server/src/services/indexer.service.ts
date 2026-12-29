@@ -16,13 +16,17 @@ let currentStatus: IndexerStatus = {
 
 let currentProcess: ChildProcess | null = null;
 
-function finishStopped(jobId: string, progress: IndexerProgress): void {
+function finishIfStopping(jobId: string, progress: IndexerProgress): boolean {
+  if (currentStatus.status !== 'stopping') return false;
+
+  progress.currentPerson = undefined;
   currentStatus = { jobId: null, status: 'idle', progress };
   sseManager.broadcast('stopped', {
     type: 'stopped',
     timestamp: new Date().toISOString(),
     data: { jobId, progress }
   });
+  return true;
 }
 
 export const indexerService = {
@@ -61,6 +65,8 @@ export const indexerService = {
 
     // Run indexing in background
     this.runIndexing(options, jobId, progress).catch(err => {
+      if (finishIfStopping(jobId, progress)) return;
+
       logger.error('indexer', `Error during indexing: ${err.message}`);
       currentStatus = {
         ...currentStatus,
@@ -87,13 +93,11 @@ export const indexerService = {
     if (!browserService.isConnected()) {
       logger.browser('indexer', `Connecting to browser...`);
       await browserService.connect();
+      if (finishIfStopping(jobId, progress)) return;
     }
 
     const { token } = await browserService.getFamilySearchToken();
-    if (currentStatus.status === 'stopping') {
-      finishStopped(jobId, progress);
-      return;
-    }
+    if (finishIfStopping(jobId, progress)) return;
     if (!token) {
       throw new Error('No FamilySearch token found. Please log in via the browser.');
     }
@@ -128,7 +132,7 @@ export const indexerService = {
     }
 
     // Spawn the CLI process with the token
-    currentProcess = spawn(process.execPath, args, {
+    const child = spawn(process.execPath, args, {
       cwd: PROJECT_ROOT,
       env: {
         ...process.env,
@@ -136,9 +140,10 @@ export const indexerService = {
       },
       stdio: ['ignore', 'pipe', 'pipe']
     });
+    currentProcess = child;
 
     // Parse CLI output to update progress
-    currentProcess.stdout?.on('data', (data: Buffer) => {
+    child.stdout?.on('data', (data: Buffer) => {
       const lines = data.toString().split('\n').filter(l => l.trim());
 
       for (const line of lines) {
@@ -191,8 +196,8 @@ export const indexerService = {
     });
 
     let lastError: string | undefined;
-    if (currentProcess.stderr) {
-      createInterface({ input: currentProcess.stderr }).on('line', (line) => {
+    if (child.stderr) {
+      createInterface({ input: child.stderr }).on('line', (line) => {
         const message = line.trim();
         if (!message) return;
         lastError = message;
@@ -200,13 +205,22 @@ export const indexerService = {
       });
     }
 
-    // Wait for process to complete
+    // An error (including a failed signal) can arrive before the child closes.
+    let processError: Error | undefined;
     await new Promise<void>((resolve, reject) => {
-      currentProcess!.on('close', (code) => {
+      child.on('error', (error) => {
+        processError = error;
+      });
+      child.once('close', (code) => {
         logger.done('indexer', `CLI process exited with code ${code}`);
         currentProcess = null;
 
-        if (code === 0 && currentStatus.status !== 'stopping') {
+        if (finishIfStopping(jobId, progress)) {
+          resolve();
+        } else if (processError) {
+          reject(processError);
+        } else if (code === 0) {
+          progress.currentPerson = undefined;
           currentStatus = {
             ...currentStatus,
             status: 'completed',
@@ -222,22 +236,11 @@ export const indexerService = {
             }
           });
           resolve();
-        } else if (code === 0 || (code === null && currentStatus.status === 'stopping')) {
-          finishStopped(jobId, progress);
-          resolve();
         } else {
           reject(new Error(lastError || `CLI exited with code ${code}`));
         }
       });
-
-      currentProcess!.on('error', (err) => {
-        logger.error('indexer', `Failed to spawn CLI: ${err.message}`);
-        currentProcess = null;
-        reject(err);
-      });
     });
-
-    progress.currentPerson = undefined;
   },
 
   async stopIndexing(): Promise<void> {
