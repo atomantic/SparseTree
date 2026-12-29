@@ -105,6 +105,8 @@
 
 ## Fixed
 
+- **[issue-327] Keyboard navigation in Favorites, Remove Root, and AI Discovery** — The dialogs keep keyboard focus inside, close with Escape, and return focus to their launch buttons. Favorites actions and save errors stay inside the dialog.
+
 - **[issue-407] Parent discovery explains missing Ancestry tree numbers** — SparseTree reports the missing tree number before opening a provider page.
 
 - Report a save error for favorites and person details when configured PostgreSQL is unavailable, preserving their JSON backups. (#447)

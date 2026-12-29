@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useId, useRef } from 'react';
 import { X, Sparkles, Check, Loader2, ChevronDown, ChevronUp, ThumbsDown } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '../../services/api';
 import type { DiscoveryResult, DiscoveryCandidate } from '../../services/api';
 import toast from 'react-hot-toast';
+import { AccessibleDialog } from '../ui/AccessibleDialog';
 
 interface AiDiscoveryModalProps {
   dbId: string;
@@ -12,6 +13,9 @@ interface AiDiscoveryModalProps {
 }
 
 export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModalProps) {
+  const headingId = useId();
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [status, setStatus] = useState<'idle' | 'running' | 'completed' | 'error'>('idle');
   const [result, setResult] = useState<DiscoveryResult | null>(null);
   const [selectedCandidates, setSelectedCandidates] = useState<Set<string>>(new Set());
@@ -35,6 +39,7 @@ export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModal
   const startDiscovery = async () => {
     setStatus('running');
     setError(null);
+    setActionError(null);
 
     api.quickDiscovery(dbId, sampleSize, { excludeBiblical, maxGenerations, customPrompt: customPrompt || undefined })
       .then(data => {
@@ -84,6 +89,7 @@ export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModal
     if (!result) return;
 
     setApplying(true);
+    setActionError(null);
     const candidatesToApply = visibleCandidates.filter(c => selectedCandidates.has(c.personId));
 
     api.applyDiscoveryBatch(dbId, candidatesToApply)
@@ -92,15 +98,14 @@ export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModal
         onComplete();
         onClose();
       })
-      .catch(err => {
-        toast.error(`Failed to apply: ${err.message}`);
-      })
+      .catch(err => setActionError(`Failed to apply: ${err.message}`))
       .finally(() => {
         setApplying(false);
       });
   };
 
   const dismissCandidate = async (candidate: DiscoveryCandidate) => {
+    setActionError(null);
     api.dismissDiscoveryCandidate(dbId, candidate.personId, candidate.whyInteresting, candidate.suggestedTags)
       .then(() => {
         setDismissedThisSession(prev => new Set([...prev, candidate.personId]));
@@ -113,9 +118,7 @@ export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModal
         });
         toast.success(`Dismissed "${candidate.name}"`);
       })
-      .catch(err => {
-        toast.error(`Failed to dismiss: ${err.message}`);
-      });
+      .catch(err => setActionError(`Failed to dismiss: ${err.message}`));
   };
 
   const dismissUnselected = async () => {
@@ -126,10 +129,11 @@ export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModal
     );
 
     if (candidatesToDismiss.length === 0) {
-      toast.error('No candidates to dismiss');
+      setActionError('No candidates to dismiss');
       return;
     }
 
+    setActionError(null);
     api.dismissDiscoveryBatch(dbId, candidatesToDismiss.map(c => ({
       personId: c.personId,
       whyInteresting: c.whyInteresting,
@@ -141,9 +145,7 @@ export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModal
         setDismissedCount(prev => prev + data.dismissed);
         toast.success(`Dismissed ${data.dismissed} candidates`);
       })
-      .catch(err => {
-        toast.error(`Failed to dismiss: ${err.message}`);
-      });
+      .catch(err => setActionError(`Failed to dismiss: ${err.message}`));
   };
 
   // Filter out dismissed candidates from display
@@ -158,15 +160,18 @@ export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModal
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+    <AccessibleDialog open labelledBy={headingId} initialFocusRef={closeRef} onClose={onClose}>
       <div className="bg-app-card border border-app-border rounded-lg w-full max-w-3xl max-h-[90vh] flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b border-app-border">
           <div className="flex items-center gap-2">
             <Sparkles className="text-app-accent" size={20} />
-            <h2 className="text-lg font-semibold text-app-text">AI Ancestor Discovery</h2>
+            <h2 id={headingId} className="text-lg font-semibold text-app-text">AI Ancestor Discovery</h2>
           </div>
           <button
+            type="button"
+            ref={closeRef}
+            aria-label="Close"
             onClick={onClose}
             className="p-1 text-app-text-muted hover:text-app-text transition-colors"
           >
@@ -285,7 +290,7 @@ export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModal
 
           {status === 'error' && (
             <div className="space-y-4">
-              <div className="bg-app-error/10 border border-app-error/30 rounded-lg p-4">
+              <div role="alert" className="bg-app-error/10 border border-app-error/30 rounded-lg p-4">
                 <p className="text-app-error">{error}</p>
               </div>
               <button
@@ -457,6 +462,10 @@ export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModal
           )}
         </div>
 
+        {status === 'completed' && actionError && (
+          <p role="alert" className="px-4 pb-3 text-sm text-app-error">{actionError}</p>
+        )}
+
         {/* Footer */}
         {status === 'completed' && result && visibleCandidates.length > 0 && (
           <div className="p-4 border-t border-app-border flex items-center justify-between flex-wrap gap-2">
@@ -500,6 +509,6 @@ export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModal
           </div>
         )}
       </div>
-    </div>
+    </AccessibleDialog>
   );
 }

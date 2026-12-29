@@ -24,7 +24,8 @@ export function FavoriteButton({
 }: FavoriteButtonProps) {
   const [favorite, setFavorite] = useState<FavoriteData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [pendingAction, setPendingAction] = useState<'save' | 'remove' | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
 
   const iconSizes = { sm: 16, md: 20, lg: 24 };
@@ -39,55 +40,39 @@ export function FavoriteButton({
       .finally(() => setLoading(false));
   }, [dbId, personId]);
 
-  const handleClick = () => {
-    if (favorite?.isFavorite) {
-      // Already a favorite - show edit modal
-      setShowModal(true);
-    } else {
-      // Not a favorite - show add modal
-      setShowModal(true);
-    }
+  const handleRemoveFavorite = () => {
+    setPendingAction('remove');
+    setError(null);
+
+    api.removeDbFavorite(dbId, personId)
+      .then(() => {
+        setFavorite(null);
+        setShowModal(false);
+        toast.success('Removed from favorites');
+        onFavoriteChange?.(false);
+      })
+      .catch(err => setError(`Failed to remove favorite: ${err.message}`))
+      .finally(() => setPendingAction(null));
   };
 
-  const handleRemoveFavorite = async () => {
-    setSaving(true);
-
-    const result = await api.removeDbFavorite(dbId, personId).catch(err => {
-      toast.error(`Failed to remove favorite: ${err.message}`);
-      return null;
-    });
-
-    if (result) {
-      setFavorite(null);
-      toast.success('Removed from favorites');
-      onFavoriteChange?.(false);
-    }
-
-    setSaving(false);
-    setShowModal(false);
-  };
-
-  const handleSave = async (whyInteresting: string, tags: string[]) => {
-    setSaving(true);
+  const handleSave = (whyInteresting: string, tags: string[]) => {
+    setPendingAction('save');
+    setError(null);
 
     const isUpdate = favorite?.isFavorite;
     const apiCall = isUpdate
       ? api.updateDbFavorite(dbId, personId, whyInteresting, tags)
       : api.addDbFavorite(dbId, personId, whyInteresting, tags);
 
-    const result = await apiCall.catch(err => {
-      toast.error(`Failed to save favorite: ${err.message}`);
-      return null;
-    });
-
-    if (result?.favorite) {
-      setFavorite(result.favorite);
-      toast.success(isUpdate ? 'Favorite updated' : 'Added to favorites');
-      onFavoriteChange?.(true);
-    }
-
-    setSaving(false);
-    setShowModal(false);
+    apiCall
+      .then(({ favorite: savedFavorite }) => {
+        setFavorite(savedFavorite);
+        setShowModal(false);
+        toast.success(isUpdate ? 'Favorite updated' : 'Added to favorites');
+        onFavoriteChange?.(true);
+      })
+      .catch(err => setError(`Failed to save favorite: ${err.message}`))
+      .finally(() => setPendingAction(null));
   };
 
   const isFavorite = favorite?.isFavorite;
@@ -98,18 +83,23 @@ export function FavoriteButton({
       ? 'text-yellow-400 hover:text-yellow-300'
       : 'text-app-text-muted hover:text-yellow-400'
     }
-    ${loading || saving ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
+    ${loading ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
   `;
 
   return (
     <>
       <button
-        onClick={handleClick}
-        disabled={loading || saving}
+        onClick={event => {
+          event.currentTarget.focus();
+          setError(null);
+          setShowModal(true);
+        }}
+        disabled={loading}
+        aria-haspopup="dialog"
         className={buttonClasses}
         title={isFavorite ? `Favorite: ${favorite.whyInteresting}` : 'Add to favorites'}
       >
-        {loading || saving ? (
+        {loading ? (
           <Loader2 size={iconSize} className="animate-spin" />
         ) : (
           <Star
@@ -124,27 +114,17 @@ export function FavoriteButton({
         )}
       </button>
 
-      <WhyInterestingModal
-        isOpen={showModal}
-        onClose={() => setShowModal(false)}
-        onSave={handleSave}
-        initialWhyInteresting={favorite?.whyInteresting || ''}
-        initialTags={favorite?.tags || []}
-        isLoading={saving}
-        personName={personName}
-      />
-
-      {/* Show remove option when editing */}
-      {showModal && favorite?.isFavorite && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60]">
-          <button
-            onClick={handleRemoveFavorite}
-            disabled={saving}
-            className="px-4 py-2 bg-app-error-subtle text-app-error border border-app-error/30 rounded-lg hover:bg-app-error/20 transition-colors disabled:opacity-50 text-sm"
-          >
-            Remove from Favorites
-          </button>
-        </div>
+      {showModal && (
+        <WhyInterestingModal
+          onClose={() => setShowModal(false)}
+          onSave={handleSave}
+          onRemove={isFavorite ? handleRemoveFavorite : undefined}
+          initialWhyInteresting={favorite?.whyInteresting}
+          initialTags={favorite?.tags}
+          pendingAction={pendingAction}
+          error={error}
+          personName={personName}
+        />
       )}
     </>
   );
