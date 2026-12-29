@@ -1,7 +1,5 @@
 # Unreleased Changes
 
-- **[issue-435] Keep provider downloads moving** — Wikipedia and WikiTree fetches follow HTTPS redirects, report failed responses, and time out. Canceling Ancestry Update interrupts its active photo download.
-
 - **[issue-426] Clear tree-scoped page results when switching trees** — Search, Find Path, and Data Integrity remount for a different tree, clearing results while preserving state across tabs within the same tree.
 
 - **[issue-419] Load more ancestors in Focus view** — Focus navigation fetches a person's parents when reaching the loaded generation limit and shows a loading state until they arrive.
@@ -68,8 +66,6 @@
 - **[issue-427] Search pagination keeps submitted filters** — Next and Previous keep browsing the same results while you edit the fields. Search and Enter apply the edits from page 1.
 
 - **[issue-421] Missing trees show an error** — Opening a missing tree offers a way back to the dashboard, and opening another tree starts a fresh load.
-- **[issue-420] Keep ancestry views in sync with navigation** — History and tree links open the person in the address, and late responses cannot replace the current view.
-
 - **[issue-439] Cancel Ancestry updates from another tab** — Opening the update page for the same tree shows the running update and enables Cancel.
 
 - **[issue-415] Load ancestors in tree views** — Horizontal, vertical, and columns views show newly loaded ancestors on the selected branch, including trees with a missing parent.
@@ -192,6 +188,10 @@
 - Unlinked provider issue detail shows linked providers with checkmarks and missing provider as addition
 
 ## Fixed
+
+- **[issue-420] Keep ancestry views in sync with navigation** — History and tree links open the person in the address, and late responses cannot replace the current view.
+
+- **[issue-435] Keep provider downloads moving** — Wikipedia and WikiTree fetches follow HTTPS redirects, report failed responses, and time out. Canceling Ancestry Update interrupts its active photo download.
 
 - **[issue-443] Import local edits from large SQLite trees** — The PostgreSQL importer skips unused provider records, keeps edited provider facts, and reports why a legacy snapshot could not be read.
 
