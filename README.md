@@ -44,7 +44,7 @@ npm run build
 ### Download Your Tree
 
 ```bash
-FS_ACCESS_TOKEN=YOUR_TOKEN node index YOUR_PERSON_ID --max=10
+FS_ACCESS_TOKEN=YOUR_TOKEN node scripts/index.ts YOUR_PERSON_ID --max=10
 ```
 
 ### Start the Web UI
@@ -83,17 +83,17 @@ pm2 start ecosystem.config.cjs
 
 ```bash
 # Download ancestry (up to 10 generations)
-FS_ACCESS_TOKEN=TOKEN node index PERSON_ID --max=10
+FS_ACCESS_TOKEN=TOKEN node scripts/index.ts PERSON_ID --max=10
 
 # Find path between two people
-node find ROOT_ID ANCESTOR_ID --method=s  # shortest
-node find ROOT_ID ANCESTOR_ID --method=l  # longest (detects cycles)
+node scripts/find.ts ROOT_ID ANCESTOR_ID --method=s  # shortest
+node scripts/find.ts ROOT_ID ANCESTOR_ID --method=l  # longest (detects cycles)
 
-# Export to TSV
-node tsv DB_ID
+# Also write a TSV file while downloading
+FS_ACCESS_TOKEN=TOKEN node scripts/index.ts PERSON_ID --tsv=true
 
 # Rebuild database after code updates
-node rebuild DB_ID
+node scripts/rebuild.ts DB_ID
 ```
 
 See [docs/cli.md](./docs/cli.md) for all commands and options.

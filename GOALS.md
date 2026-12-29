@@ -49,4 +49,3 @@ Provider data is often incomplete, inconsistent, or wrong. SparseTree treats its
 
 - Replacing genealogy platforms -- SparseTree is a local toolkit, not a hosted service
 - Collaborative editing -- this is a single-user, local-first application
-- GEDCOM import/export -- not yet supported (may come later)
