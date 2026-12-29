@@ -11,7 +11,7 @@ import {
   Users,
   Home
 } from '../lib/icons';
-import toast from 'react-hot-toast';
+import toast from '../lib/toast';
 import { AccessibleDialog } from '../components/ui/AccessibleDialog';
 import { api } from '../services/api';
 import type { DatabaseInfo } from '@fsf/shared';

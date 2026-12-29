@@ -1,0 +1,52 @@
+[
+  {
+    "name": "single node",
+    "data": {"id":"a"},
+    "positions": [["a",0,0]]
+  },
+  {
+    "name": "one child",
+    "data": {"id":"a","children":[{"id":"b"}]},
+    "positions": [["a",0,0],["b",0,220]]
+  },
+  {
+    "name": "one-child chain",
+    "data": {"id":"a","children":[{"id":"b","children":[{"id":"c","children":[{"id":"d","children":[{"id":"e"}]}]}]}]},
+    "positions": [["a",0,0],["b",0,220],["c",0,440],["d",0,660],["e",0,880]]
+  },
+  {
+    "name": "two siblings in reverse sort order",
+    "data": {"id":"a","children":[{"id":"z"},{"id":"b"}]},
+    "positions": [["a",0,0],["b",-108,220],["z",108,220]]
+  },
+  {
+    "name": "wide siblings",
+    "data": {"id":"a","children":[{"id":"f"},{"id":"b"},{"id":"e"},{"id":"c"},{"id":"d"}]},
+    "positions": [["a",0,0],["b",-432,220],["c",-216,220],["d",0,220],["e",216,220],["f",432,220]]
+  },
+  {
+    "name": "two balanced generations",
+    "data": {"id":"a","children":[{"id":"b","children":[{"id":"d"},{"id":"e"}]},{"id":"c","children":[{"id":"f"},{"id":"g"}]}]},
+    "positions": [["a",0,0],["b",-270,220],["c",270,220],["d",-378,440],["e",-162,440],["f",162,440],["g",378,440]]
+  },
+  {
+    "name": "uneven left branch",
+    "data": {"id":"a","children":[{"id":"b","children":[{"id":"d","children":[{"id":"e","children":[{"id":"f"},{"id":"g"},{"id":"h"}]}]},{"id":"i"}]},{"id":"c"}]},
+    "positions": [["a",0,0],["b",-108,220],["c",108,220],["d",-216,440],["i",0,440],["e",-216,660],["f",-432,880],["g",-216,880],["h",0,880]]
+  },
+  {
+    "name": "uneven right branch",
+    "data": {"id":"a","children":[{"id":"b"},{"id":"c","children":[{"id":"d"},{"id":"e","children":[{"id":"f","children":[{"id":"g"},{"id":"h"},{"id":"i"}]}]}]}]},
+    "positions": [["a",0,0],["b",-108,220],["c",108,220],["d",0,440],["e",216,440],["f",216,660],["g",0,880],["h",216,880],["i",432,880]]
+  },
+  {
+    "name": "opposing inner contours",
+    "data": {"id":"a","children":[{"id":"b","children":[{"id":"d"},{"id":"e","children":[{"id":"h"},{"id":"i"}]}]},{"id":"c","children":[{"id":"f","children":[{"id":"j"},{"id":"k"}]},{"id":"g"}]}]},
+    "positions": [["a",0,0],["b",-378,220],["c",378,220],["d",-486,440],["e",-270,440],["f",270,440],["g",486,440],["h",-378,660],["i",-162,660],["j",162,660],["k",378,660]]
+  },
+  {
+    "name": "unbalanced three-way fork",
+    "data": {"id":"a","children":[{"id":"b","children":[{"id":"e"},{"id":"f","children":[{"id":"j","children":[{"id":"l"}]}]}]},{"id":"c","children":[{"id":"g"}]},{"id":"d","children":[{"id":"h","children":[{"id":"k","children":[{"id":"m"}]}]},{"id":"i"}]}]},
+    "positions": [["a",0,0],["b",-432,220],["c",0,220],["d",432,220],["e",-540,440],["f",-324,440],["g",0,440],["h",324,440],["i",540,440],["j",-324,660],["k",324,660],["l",-324,880],["m",324,880]]
+  }
+]

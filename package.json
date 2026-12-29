@@ -25,11 +25,11 @@
     "test": "vitest",
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
+    "test:browser": "playwright test --config playwright.browser.config.ts",
     "test:scraper": "playwright test --config playwright.scraper.config.ts",
     "test:ci": "vitest run --coverage",
     "test:watch": "vitest watch",
     "test:coverage": "vitest run --coverage && node scripts/generate-code-coverage-report.ts",
-    "validate:mocks": "node scripts/validate-mock-selectors.ts",
     "check:file-sizes": "node scripts/check-file-sizes.ts",
     "migrate": "node scripts/migrate.ts",
     "migrate:status": "node scripts/migrate.ts --status",
@@ -44,7 +44,7 @@
     }
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "@types/supertest": "^7.2.1",
     "@vitest/coverage-v8": "^5.1.2",
     "happy-dom": "^21.0.4",

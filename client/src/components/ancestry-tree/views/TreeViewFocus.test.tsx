@@ -194,8 +194,6 @@ describe('ancestry tree focus', () => {
   ] as const)('keeps focus on the same card during %s zoom', async (_name, View, initialZoom) => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
       .mockReturnValue(new DOMRect(0, 0, 800, 360));
-    // Happy DOM does not calculate layout; model the same unscaled dimensions
-    // used by the horizontal tree's reset calculation.
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(800);
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(360);
     render(<MemoryRouter><View data={data} dbId="example" /></MemoryRouter>);

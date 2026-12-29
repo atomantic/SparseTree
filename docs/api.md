@@ -221,9 +221,7 @@ canonical person also clears decisions about that person and their links.
 |--------|------|-------------|
 | POST | `/api/browser/navigate` | Navigate the connected browser to a URL |
 | POST | `/api/browser/login` | Open the provider login page in the browser |
-| GET | `/api/browser/scrape/:personId` | Get the browser scrape result for a person |
-| POST | `/api/browser/scrape/:personId` | Start a browser scrape for a person |
-| GET | `/api/browser/scraped/:personId` | Check whether a person has scraped data |
+| POST | `/api/browser/scrape/:personId` | Download the FamilySearch portrait and return its local path if available |
 | GET | `/api/browser/photos/:personId` | List locally saved browser photos for a person |
 | GET | `/api/browser/photos/:personId/exists` | Check whether a browser photo exists for a person |
 

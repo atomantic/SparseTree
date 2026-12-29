@@ -18,7 +18,7 @@ import {
   Scan,
   Target,
 } from '../../lib/icons';
-import toast from 'react-hot-toast';
+import toast from '../../lib/toast';
 import { api } from '../../services/api';
 import type {
   AncestryTreeResult,

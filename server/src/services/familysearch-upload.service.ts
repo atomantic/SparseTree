@@ -924,19 +924,38 @@ export const familySearchUploadService = {
     await input.fill(value);
     await page.waitForTimeout(1000); // Wait for autocomplete dropdown to appear
 
-    // FamilySearch shows an autocomplete dropdown with suggestions
-    // We need to click the first option to confirm the standardized value
-    // The dropdown is typically a listbox with option elements
-    // FamilySearch uses data-testid="suggestion-0" for the first suggestion
-    const autocompleteOption = await page.$(
-      '[data-testid="suggestion-0"], ' +
-      '[role="listbox"] [role="option"]:first-child, ' +
-      '[role="listbox"] option:first-child, ' +
-      'ul[role="listbox"] li:first-child'
-    );
+    let autocompleteOption;
+    if (fieldType === 'place') {
+      const suggestions = await page.getByTestId(/^suggestion-\d+$/)
+        .or(page.locator('[role="listbox"] [role="option"], [role="listbox"] option, ul[role="listbox"] li'))
+        .filter({ visible: true })
+        .elementHandles();
+      if (suggestions.length > 0) {
+        const placeParts = (place: string) => place.split(',')
+          .map(part => part.trim().replace(/\.$/, '').toLowerCase())
+          .filter(Boolean);
+        const requestedParts = placeParts(value);
+        const labels = await Promise.all(suggestions.map(suggestion => suggestion.innerText()));
+        const match = labels.findIndex(label => {
+          const suggestedParts = placeParts(label);
+          return requestedParts.length > 0 && requestedParts.every(part => suggestedParts.includes(part));
+        });
+        if (match === -1) {
+          return { success: false, error: `FamilySearch has no matching place for "${value}". Choose the place on FamilySearch.` };
+        }
+        autocompleteOption = suggestions[match];
+      }
+    } else {
+      autocompleteOption = await page.$(
+        '[data-testid="suggestion-0"], ' +
+        '[role="listbox"] [role="option"]:first-child, ' +
+        '[role="listbox"] option:first-child, ' +
+        'ul[role="listbox"] li:first-child'
+      );
+    }
 
     if (autocompleteOption) {
-      logger.browser('upload', 'Clicking first autocomplete suggestion...');
+      logger.browser('upload', 'Clicking autocomplete suggestion...');
       await autocompleteOption.click();
       await page.waitForTimeout(500);
     } else {

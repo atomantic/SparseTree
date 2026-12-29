@@ -1,5 +1,11 @@
 # Unreleased Changes
 
+- **[issue-364] Pan and zoom family trees without D3** — All four tree views share mouse and touch navigation. Sparse-tree cards open from the keyboard, and the vertical view gains a reset control.
+
+- **[issue-365] Draw the migration map without Leaflet** — Explore the same light and dark maps with shared pan and zoom controls, keyboard-accessible ancestor markers, and person details.
+
+- **[issue-367] Replace react-hot-toast with a local notifier** — Toasts keep their durations, IDs, hover pause, theme colors, and screen reader announcements without react-hot-toast or goober.
+
 - **[issue-431] Keep the full tree when refreshing fewer generations** — Max Gens limits the refresh and keeps previously saved people in JSON and PostgreSQL.
 
 - **[issue-449] Keep local people linked when FamilySearch merges records** — Downloads keep the retired ID as an alias, so rebuilds preserve edits and favorites and links use the surviving ID. Downloads and scrapes stop when the surviving ID belongs to another local person.
@@ -32,6 +38,7 @@
 - **[issue-430] Include shared ancestors within the generation limit** — A shorter route to an ancestor can uncover more of their parents without fetching the ancestor again.
 - **[issue-432] Recover from page rendering errors** — A page drawing failure keeps the sidebar available and offers reload or dashboard navigation; switching pages clears the error.
 - **[issue-433] Isolate FamilySearch downloads and uploads** — Each operation uses and closes its own browser tab, so concurrent operations keep the right person open and leave your existing tabs alone.
+- **[issue-458] Match places before uploading to FamilySearch** — Birth and death uploads use the first suggestion that contains every requested place part. If suggestions are available and none match, the place is left unsaved.
 - **[issue-444] Continue legacy import past orphaned edits** — PostgreSQL imports preserve the remaining local data and report edits whose old event or claim row is missing, including during dry runs.
 
 - **[issue-376] Filter audit findings by person** — Tree Auditor badges and person pages show the person's findings even when the tree has more than 500 issues.
@@ -105,6 +112,8 @@
 
 ## Browser automation
 
+- **[issue-402] Download the FamilySearch portrait without reading page facts** — Download refreshes facts through the FamilySearch API and uses the browser to look for the portrait.
+
 - **[issue-384] Apply saved provider delays** — Discover All and Ancestry hint processing now use the delay ranges in `data/provider-config.json`. Obsolete provider settings are ignored.
 
 - **[issue-379] Respect provider auto-login settings** — Background jobs need auto-login enabled to sign in when a provider session expires. Existing sessions and the Providers page’s Login Now actions still work with auto-login off.
@@ -136,6 +145,8 @@
 - The app now falls back to reading family-tree data from JSON files when the SQLite database driver can't be loaded, instead of every page failing to load. Previously a missing/incompatible native SQLite binary caused all data endpoints (and avatars on the dashboard and sidebar) to return errors.
 
 ## Internal
+
+- **[issue-404] Test production page readers** — Scraper tests run the Ancestry and FamilySearch readers on synthetic pages. Removed the unused mock selector checks and the coverage upload that had no generated report.
 
 - **[issue-461] Test FamilySearch and Ancestry uploads** — Offline browser tests check submitted names, dates, and places. PostgreSQL tests verify the upload comparison after local edits and for living people.
 
@@ -251,8 +262,6 @@
 - **[issue-334] Keyboard focus stays in the ancestry tree** — Vertical ancestor toggles retain focus when showing or hiding a branch. Horizontal ancestor loading keeps focus on the same person, and zooming preserves focus in both views.
 - **[issue-344] New roots include their ancestors** — Making a person a root now populates search, person lists, and statistics for the new tree. Calculate generations repairs older trees with missing memberships.
 
-- **[issue-362] Horizontal pedigree reset** — Reset view uses the unscaled tree dimensions so repeated resets and resets after manual zoom return to the same centered view.
-
 - Provider badges and comparison labels now use consistent colors across the app, with higher-contrast text in the light theme.
 - The tree auditor now checks mismatched provider names, missing local parents, and likely duplicates that share a close relative. Stale provider records are listed in the Integrity page.
 
@@ -308,6 +317,8 @@
 - **[issue-354] Keep manually added relatives after re-indexing** — Relatives connected to people in the rebuilt tree remain searchable and included in the tree’s member count.
 
 - **[issue-358] Run Prompt shows results without reloading** — Rebuilt the AI Providers page on the existing HTTP API. Prompts show completed output or a run error, and the browser no longer loads Socket.IO.
+
+- **[issue-340] Fetch missing photos from the desktop provider table** — The fetch action stays visible on missing photos for linked providers.
 
 ## Security
 

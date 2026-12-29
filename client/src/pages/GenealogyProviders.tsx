@@ -19,7 +19,7 @@ import {
   Monitor,
   AlertCircle
 } from '../lib/icons';
-import toast from 'react-hot-toast';
+import toast from '../lib/toast';
 import { api, CredentialsStatus } from '../services/api';
 import type { BuiltInProvider, ProviderSessionStatus, UserProviderConfig, AutoLoginMethod } from '@fsf/shared';
 import { CredentialsModal } from '../components/providers/CredentialsModal';

@@ -9,11 +9,12 @@
  */
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { ChevronUp, ChevronDown } from '../../../lib/icons';
-import * as d3 from 'd3';
+import { usePanZoom } from '../../../lib/usePanZoom';
 import { Link } from '../../../lib/router';
 import type { AncestryTreeResult, AncestryFamilyUnit, ExpandAncestryRequest, AncestryPersonCard } from '@fsf/shared';
 import { AvatarPlaceholder } from '../../avatars/AvatarPlaceholder';
 import { GENDER_COLORS } from '../utils/lineageColors';
+import { TreeControls } from '../shared/TreeControls';
 import { TreeToolbar } from '../shared/TreeToolbar';
 
 interface VerticalFamilyViewProps {
@@ -183,7 +184,6 @@ export function VerticalFamilyView({
 }: VerticalFamilyViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const zoomRef = useRef<d3.ZoomBehavior<HTMLDivElement, unknown> | null>(null);
   const [currentZoom, setCurrentZoom] = useState(0.8);
   const [isInitialized, setIsInitialized] = useState(false);
 
@@ -758,110 +758,47 @@ export function VerticalFamilyView({
   const offsetX = -bounds.minX + padding;
   const offsetY = -bounds.minY + padding;
 
-  // Setup D3 zoom (only once)
-  useEffect(() => {
+  const { moveTo, zoomBy } = usePanZoom(containerRef, {
+    min: 0.2,
+    max: 2,
+    onChange: ({ x, y, k }) => {
+      if (contentRef.current) {
+        contentRef.current.style.transform = `translate(${x}px, ${y}px) scale(${k})`;
+      }
+      setCurrentZoom(k);
+    },
+  });
+
+  const centerTree = useCallback(() => {
     const container = containerRef.current;
-    const content = contentRef.current;
-    if (!container || !content) return;
+    if (!container) return;
 
-    const containerSelection = d3.select(container);
-    const contentSelection = d3.select(content);
+    const { width, height } = container.getBoundingClientRect();
+    const scale = Math.min((width - 40) / contentWidth, (height - 40) / contentHeight);
+    const k = Math.max(0.3, Math.min(scale, 0.9));
+    const x = (width - contentWidth * k) / 2;
+    const y = height - contentHeight * k - 20;
+    moveTo({ x, y, k }, 300);
+  }, [contentHeight, contentWidth, moveTo]);
 
-    const zoom = d3.zoom<HTMLDivElement, unknown>()
-      .scaleExtent([0.2, 2])
-      .on('zoom', (event) => {
-        const { x, y, k } = event.transform;
-        contentSelection.style('transform', `translate(${x}px, ${y}px) scale(${k})`);
-        contentSelection.style('transform-origin', '0 0');
-        setCurrentZoom(k);
-      });
-
-    containerSelection.call(zoom);
-    zoomRef.current = zoom;
-
-    return () => {
-      containerSelection.on('.zoom', null);
-    };
-  }, []);
-
-  // Initial centering (only once when first loaded)
+  // Center when the first layout is ready. Keep the viewport during expansion.
   useEffect(() => {
-    if (isInitialized || !containerRef.current || !zoomRef.current || nodePositions.size === 0) return;
-
-    const container = containerRef.current;
-    const containerRect = container.getBoundingClientRect();
-
-    // Calculate bounds at initialization time
-    const nodes = Array.from(nodePositions.values());
-    const initBounds = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
-    nodes.forEach(node => {
-      initBounds.minX = Math.min(initBounds.minX, node.x - NODE_WIDTH / 2);
-      initBounds.maxX = Math.max(initBounds.maxX, node.x + NODE_WIDTH / 2);
-      initBounds.minY = Math.min(initBounds.minY, node.y);
-      initBounds.maxY = Math.max(initBounds.maxY, node.y + NODE_HEIGHT);
-    });
-    const initWidth = initBounds.maxX - initBounds.minX + 200;
-    const initHeight = initBounds.maxY - initBounds.minY + 200;
-
-    const scaleX = (containerRect.width - 40) / initWidth;
-    const scaleY = (containerRect.height - 40) / initHeight;
-    const scale = Math.min(scaleX, scaleY, 1);
-    const finalScale = Math.max(0.3, Math.min(scale, 0.9));
-
-    const scaledWidth = initWidth * finalScale;
-    const scaledHeight = initHeight * finalScale;
-    const x = (containerRect.width - scaledWidth) / 2;
-    const y = containerRect.height - scaledHeight - 20;
-
-    const containerSelection = d3.select(container);
-    containerSelection
-      .transition()
-      .duration(300)
-      .call(zoomRef.current.transform, d3.zoomIdentity.translate(x, y).scale(finalScale));
-
+    if (isInitialized || nodePositions.size === 0) return;
+    centerTree();
     setIsInitialized(true);
-  }, [isInitialized, nodePositions.size]); // Only run once when nodes are first loaded
-
-  // Zoom controls
-  const handleZoomIn = useCallback(() => {
-    const container = containerRef.current;
-    if (!container || !zoomRef.current) return;
-    d3.select(container).transition().duration(200).call(zoomRef.current.scaleBy, 1.3);
-  }, []);
-
-  const handleZoomOut = useCallback(() => {
-    const container = containerRef.current;
-    if (!container || !zoomRef.current) return;
-    d3.select(container).transition().duration(200).call(zoomRef.current.scaleBy, 0.7);
-  }, []);
+  }, [centerTree, isInitialized, nodePositions.size]);
 
   return (
     <div className="h-full flex flex-col bg-app-bg">
       {/* Controls */}
       <TreeToolbar title={`${data.rootPerson.name} — Vertical Family View`}>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={handleZoomOut}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded hover:bg-app-hover"
-            title="Zoom out"
-          >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 12H4" />
-            </svg>
-          </button>
-          <span className="text-sm text-app-text-muted min-w-[3rem] text-center">
-            {Math.round(currentZoom * 100)}%
-          </span>
-          <button
-            onClick={handleZoomIn}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded hover:bg-app-hover"
-            title="Zoom in"
-          >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-          </button>
-        </div>
+        <TreeControls
+          currentZoom={currentZoom}
+          minZoom={0.2}
+          onZoomOut={() => zoomBy(0.7)}
+          onZoomIn={() => zoomBy(1.3)}
+          onResetZoom={centerTree}
+        />
       </TreeToolbar>
 
       {/* Chart area */}
@@ -875,6 +812,7 @@ export function VerticalFamilyView({
           style={{
             width: contentWidth,
             height: contentHeight,
+            transformOrigin: '0 0',
           }}
         >
           {/* SVG for connector lines */}

@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from '../../lib/router';
 import { afterEach, expect, it, vi } from 'vitest';
-import toast from 'react-hot-toast';
+import toast from '../../lib/toast';
 import { api } from '../../services/api';
 import { AncestryUpdatePage } from './AncestryUpdatePage';
 
@@ -28,7 +28,7 @@ vi.mock('../../services/api', () => ({
   },
 }));
 
-vi.mock('react-hot-toast', () => ({
+vi.mock('../../lib/toast', () => ({
   default: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
 }));
 

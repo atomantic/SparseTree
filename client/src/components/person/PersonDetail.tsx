@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, Link, useNavigate } from '../../lib/router';
 import { Briefcase, Users, ExternalLink, GitBranch, Loader2, User, BookOpen, Heart, TreeDeciduous, Calendar, MapPin, Check, X, Copy } from '../../lib/icons';
-import toast from 'react-hot-toast';
+import toast from '../../lib/toast';
 import type { PathResult, DatabaseInfo, PersonAugmentation } from '@fsf/shared';
 import { api, PersonOverrides, PersonClaim } from '../../services/api';
 import { FavoriteButton } from '../favorites/FavoriteButton';
@@ -232,20 +232,25 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
     setLineageLoading(false);
   };
 
-  const handleScrape = async () => {
-    setScrapeLoading(true);
+  const downloadFamilySearchPhoto = async () => {
+    const toastId = toast.loading('Looking for a FamilySearch photo...');
+    const result = await api.scrapePerson(personId).catch(err => {
+      toast.error(`Photo download failed: ${err.message}`, { id: toastId });
+      return null;
+    });
 
-    const data = await api.scrapePerson(personId)
-      .catch(err => {
-        toast.error(err.message);
-        return null;
-      });
-
-    if (data) {
-      await refreshPhotoState();
-      toast.success('Person data scraped successfully');
+    if (result?.photoPath) {
+      toast.success('Photo downloaded', { id: toastId });
+    } else if (result) {
+      toast('No photo on the FamilySearch page', { id: toastId, icon: 'ℹ️' });
     }
 
+    await refreshPhotoState();
+  };
+
+  const handleScrape = async () => {
+    setScrapeLoading(true);
+    await downloadFamilySearchPhoto();
     setScrapeLoading(false);
   };
 
@@ -334,31 +339,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
         toast.success('Person is up to date with FamilySearch');
       }
 
-      // Also scrape photo from FamilySearch as part of download
-      const scrapeToastId = toast.loading('Scraping FamilySearch page for photo...');
-      const scrapeData = await api.scrapePerson(personId).catch(err => {
-        toast.error(`Scraping failed: ${err.message}`, { id: scrapeToastId });
-        return null;
-      });
-
-      if (scrapeData) {
-        const parts: string[] = [];
-        if (scrapeData.fullName) parts.push(`Name: ${scrapeData.fullName}`);
-        if (scrapeData.birthDate) parts.push(`Birth: ${scrapeData.birthDate}`);
-        if (scrapeData.deathDate) parts.push(`Death: ${scrapeData.deathDate}`);
-
-        if (scrapeData.photoPath) {
-          parts.push('Photo downloaded');
-        }
-
-        if (parts.length > 0) {
-          toast.success(`Scraped: ${parts.join(', ')}`, { id: scrapeToastId, duration: 5000 });
-        } else {
-          toast.dismiss(scrapeToastId);
-          toast('No additional data found on FamilySearch page', { icon: 'ℹ️' });
-        }
-      }
-      await refreshPhotoState();
+      await downloadFamilySearchPhoto();
     }
 
     setSyncLoading(false);

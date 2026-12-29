@@ -254,7 +254,7 @@ export const api = {
     }),
 
   scrapePerson: (personId: string) =>
-    fetchJson<LegacyScrapedPersonData>(`/browser/scrape/${personId}`, { method: 'POST' }),
+    fetchJson<{ photoPath?: string }>(`/browser/scrape/${personId}`, { method: 'POST' }),
 
   getPhotoUrl: (personId: string, cacheBuster?: string | number) =>
     `${BASE_URL}/browser/photos/${personId}${cacheBuster ? `?t=${cacheBuster}` : ''}`,
@@ -852,19 +852,6 @@ export interface AncestryUploadComparisonResult {
     deathDate?: string;
     deathPlace?: string;
   };
-}
-
-// Legacy scraped data format (from browser scraper.service.ts)
-export interface LegacyScrapedPersonData {
-  id: string;
-  photoUrl?: string;
-  photoPath?: string;
-  fullName?: string;
-  birthDate?: string;
-  birthPlace?: string;
-  deathDate?: string;
-  deathPlace?: string;
-  scrapedAt: string;
 }
 
 // Local Override types

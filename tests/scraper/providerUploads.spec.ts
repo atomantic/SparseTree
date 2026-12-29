@@ -32,7 +32,7 @@ function familySearchNamePage(missing?: MissingControl) {
   `;
 }
 
-function familySearchVitalsPage(missing?: MissingControl) {
+function familySearchVitalsPage(missing?: MissingControl, suggestions: string[] = []) {
   return `
     ${missing === 'Edit' ? '' : `
       <button aria-label="Edit Birth" onclick="openEditor('birth')">Edit Birth</button>
@@ -41,11 +41,25 @@ function familySearchVitalsPage(missing?: MissingControl) {
     <dialog id="editor" role="dialog">
       <input name="date">
       <input name="place">
+      <div id="suggestions" role="listbox" hidden>
+        ${suggestions.map((label, index) =>
+          `<button role="option" data-testid="suggestion-${index}">${label}</button>`
+        ).join('')}
+      </div>
       ${missing === 'Save' ? '' : '<button onclick="recordSave()">Save</button>'}
     </dialog>
     <output id="saved"></output>
     <script>
       const form = document.querySelector('#editor');
+      const placeInput = form.querySelector('[name=place]');
+      const suggestions = document.querySelector('#suggestions');
+      placeInput.addEventListener('input', () => {
+        suggestions.hidden = !suggestions.childElementCount;
+      });
+      suggestions.addEventListener('click', event => {
+        placeInput.value = event.target.textContent;
+        suggestions.hidden = true;
+      });
       function openEditor(event) {
         form.dataset.event = event;
         form.querySelector('[name=date]').value = event === 'birth' ? '10 May 1880' : '12 Mar 1950';
@@ -108,6 +122,37 @@ for (const { field, value, expected } of vitalCases) {
     await expect(page.locator('output')).toHaveText(JSON.stringify(expected));
   });
 }
+
+test('FamilySearch saves the first matching place suggestion', async ({ page }) => {
+  await servePage(page, vitalsUrl, familySearchVitalsPage(undefined, [
+    'Springfield, Massachusetts, United States',
+    'Springfield, Sangamon, Illinois, United States',
+    'Springfield, Illinois, United States',
+  ]));
+
+  const result = await familySearchUploadService.uploadVitalEvent(page, 'TEST-461', 'birthPlace', 'Springfield, illinois.');
+
+  expect(result).toEqual({ success: true });
+  await expect(page.locator('output')).toHaveText(JSON.stringify({
+    event: 'birth', date: '10 May 1880', place: 'Springfield, Sangamon, Illinois, United States',
+  }));
+});
+
+test('FamilySearch reports a place mismatch without saving', async ({ page }) => {
+  await servePage(page, vitalsUrl, familySearchVitalsPage(undefined, [
+    'Springfield, Massachusetts, United States',
+    'Springfield, West Virginia, United States',
+  ]));
+
+  const result = await familySearchUploadService.uploadVitalEvent(page, 'TEST-461', 'deathPlace', 'Springfield, Virginia');
+
+  expect(result).toEqual({
+    success: false,
+    error: 'FamilySearch has no matching place for "Springfield, Virginia". Choose the place on FamilySearch.',
+  });
+  await expect(page.locator('output')).toBeEmpty();
+  await expect(page.getByRole('dialog').locator('[name="place"]')).toHaveValue('Springfield, Virginia');
+});
 
 test('Ancestry submits the name, birth and death dates and places', async ({ page }) => {
   await servePage(page, factsUrl, ancestryFactsPage());
