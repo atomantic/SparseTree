@@ -39,23 +39,25 @@ const HINTS_SELECTORS = {
   modalContainer: '[role="dialog"], .modal, [data-testid="hint-modal"]',
 };
 
+function pause(page: Page, ms: number, signal?: AbortSignal): Promise<void> {
+  signal?.throwIfAborted();
+  return signal ? delayWithSignal(ms, undefined, { signal }) : page.waitForTimeout(ms);
+}
+
 /**
  * Wait for hints page to fully load
  */
 async function waitForHintsPageLoad(page: Page, signal?: AbortSignal): Promise<void> {
-  signal?.throwIfAborted();
-  await (signal ? delayWithSignal(2000, undefined, { signal }) : page.waitForTimeout(2000));
+  await pause(page, 2000, signal);
 
   // Wait for loading to finish
-  signal?.throwIfAborted();
   const loadingEl = await page.$(HINTS_SELECTORS.loadingIndicator).catch(() => null);
   if (loadingEl) {
     signal?.throwIfAborted();
     await page.waitForSelector(HINTS_SELECTORS.loadingIndicator, { state: 'hidden', timeout: 10000 }).catch(() => null);
   }
 
-  signal?.throwIfAborted();
-  await (signal ? delayWithSignal(1000, undefined, { signal }) : page.waitForTimeout(1000));
+  await pause(page, 1000, signal);
 }
 
 /**
@@ -71,6 +73,10 @@ function actionableHintCards(page: Page) {
   });
 }
 
+function countReviewableHints(page: Page): Promise<number> {
+  return actionableHintCards(page).count();
+}
+
 /**
  * Process a single hint - review and save it
  */
@@ -78,7 +84,6 @@ async function processHint(page: Page, hintIndex: number, signal?: AbortSignal):
   logger.browser('ancestry-hints', `Processing hint ${hintIndex + 1}...`);
 
   // Find and click the Review button on the hint card
-  signal?.throwIfAborted();
   const reviewButton = actionableHintCards(page).nth(hintIndex).locator(HINTS_SELECTORS.reviewButton).filter({ visible: true }).first();
   if (!(await reviewButton.isVisible())) {
     return { processed: false, error: 'Hint card not found' };
@@ -87,47 +92,38 @@ async function processHint(page: Page, hintIndex: number, signal?: AbortSignal):
   // Click the Review button
   signal?.throwIfAborted();
   await reviewButton.click();
-  signal?.throwIfAborted();
-  await (signal ? delayWithSignal(2000, undefined, { signal }) : page.waitForTimeout(2000));
+  await pause(page, 2000, signal);
 
   // Wait for the review modal/page to load
   signal?.throwIfAborted();
   await page.waitForSelector(HINTS_SELECTORS.modalContainer, { timeout: 10000 }).catch(() => null);
-  signal?.throwIfAborted();
-  await (signal ? delayWithSignal(1500, undefined, { signal }) : page.waitForTimeout(1500));
+  await pause(page, 1500, signal);
 
   // Look for "Yes" button to save the information
-  signal?.throwIfAborted();
   const yesButton = await page.$(HINTS_SELECTORS.saveYesButton).catch(() => null);
   if (yesButton) {
-    signal?.throwIfAborted();
     const isVisible = await yesButton.isVisible().catch(() => false);
     if (isVisible) {
       signal?.throwIfAborted();
       await yesButton.click();
-      signal?.throwIfAborted();
-      await (signal ? delayWithSignal(1500, undefined, { signal }) : page.waitForTimeout(1500));
+      await pause(page, 1500, signal);
     }
   }
 
   // Try to check "Add" checkboxes for related people (if any exist)
   // Only check visible checkboxes with specific selectors to avoid scroll loops
-  signal?.throwIfAborted();
   const checkboxes = await page.$$(HINTS_SELECTORS.addRelatedCheckbox);
   if (checkboxes.length > 0 && checkboxes.length < 10) {
     // Only process if we have a reasonable number (avoid infinite lists)
     logger.browser('ancestry-hints', `Found ${checkboxes.length} related person checkboxes`);
     for (const checkbox of checkboxes) {
-      signal?.throwIfAborted();
       const isVisible = await checkbox.isVisible().catch(() => false);
-      signal?.throwIfAborted();
       const box = await checkbox.boundingBox().catch(() => null);
       // Only click if visible and has actual size (not hidden)
       if (isVisible && box && box.width > 0 && box.height > 0) {
         signal?.throwIfAborted();
         await checkbox.click().catch(() => null);
-        signal?.throwIfAborted();
-        await (signal ? delayWithSignal(300, undefined, { signal }) : page.waitForTimeout(300));
+        await pause(page, 300, signal);
       }
     }
   } else if (checkboxes.length >= 10) {
@@ -135,10 +131,8 @@ async function processHint(page: Page, hintIndex: number, signal?: AbortSignal):
   }
 
   // Click "Save to tree" button - try specific selector first, then fallback
-  signal?.throwIfAborted();
   let saveButton = page.locator(HINTS_SELECTORS.saveToTreeButton).filter({ visible: true }).first();
   if (!(await saveButton.isVisible())) {
-    signal?.throwIfAborted();
     saveButton = page.locator(HINTS_SELECTORS.saveButtonFallback).filter({ visible: true }).first();
     if (!(await saveButton.isVisible())) {
       return { processed: false, error: 'Save button not found' };
@@ -148,8 +142,8 @@ async function processHint(page: Page, hintIndex: number, signal?: AbortSignal):
   logger.browser('ancestry-hints', 'Clicking Save to tree button');
   signal?.throwIfAborted();
   await saveButton.click();
-  signal?.throwIfAborted();
 
+  signal?.throwIfAborted();
   const confirmed = await page.waitForSelector(HINTS_SELECTORS.modalContainer, { state: 'hidden', timeout: 10000 })
     .then(() => true, () => false);
   signal?.throwIfAborted();
@@ -233,7 +227,6 @@ async function processPersonHints(
 
   signal?.throwIfAborted();
   const page = await browserService.getWorkerPage(hintsUrl);
-  signal?.throwIfAborted();
   await waitForHintsPageLoad(page, signal);
 
   // Check if redirected to login
@@ -243,10 +236,8 @@ async function processPersonHints(
   }
 
   // Check for "no hints" indicator first
-  signal?.throwIfAborted();
   const noHintsEl = await page.$(HINTS_SELECTORS.noHintsIndicator).catch(() => null);
   if (noHintsEl) {
-    signal?.throwIfAborted();
     const isVisible = await noHintsEl.isVisible().catch(() => false);
     if (isVisible) {
       logger.skip('ancestry-hints', `No free hints indicator found for person ${personId}`);
@@ -255,8 +246,7 @@ async function processPersonHints(
   }
 
   // Count hint cards that have a Review button (actual actionable hints)
-  signal?.throwIfAborted();
-  result.hintsFound = await actionableHintCards(page).count();
+  result.hintsFound = await countReviewableHints(page);
 
   logger.data('ancestry-hints', `Found ${result.hintsFound} actionable free hints for person ${personId}`);
 
@@ -271,7 +261,6 @@ async function processPersonHints(
   const maxConsecutiveFailures = 3;
 
   for (let i = 0; i < result.hintsFound; i++) {
-    signal?.throwIfAborted();
     // Saved cards leave the list. Failed cards stay ahead of the next untried card.
     const hintResult = await processHint(page, result.hintsSkipped, signal);
 
@@ -295,18 +284,15 @@ async function processPersonHints(
     // Rate limiting between hints
     if (i < result.hintsFound - 1) {
       const delay = delays.minDelayMs + Math.random() * (delays.maxDelayMs - delays.minDelayMs);
-      signal?.throwIfAborted();
-      await (signal ? delayWithSignal(delay, undefined, { signal }) : page.waitForTimeout(delay));
+      await pause(page, delay, signal);
 
       // Re-navigate to hints page to get fresh list after processing
       signal?.throwIfAborted();
       await page.goto(hintsUrl, { waitUntil: 'domcontentloaded' });
-      signal?.throwIfAborted();
       await waitForHintsPageLoad(page, signal);
 
       // Re-check if there are still hints available
-      signal?.throwIfAborted();
-      if (await actionableHintCards(page).count() <= result.hintsSkipped) {
+      if (await countReviewableHints(page) <= result.hintsSkipped) {
         logger.data('ancestry-hints', `No more hints remaining after processing ${i + 1}`);
         break;
       }
