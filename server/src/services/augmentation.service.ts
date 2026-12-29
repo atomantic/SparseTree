@@ -267,9 +267,9 @@ export function createAugmentationService(
       platform: PlatformType,
       url: string,
       externalId?: string,
-      options?: { registerIdentity?: boolean; photoUrl?: string; description?: string },
+      options?: { registerIdentity?: boolean; replaceLink?: boolean; photoUrl?: string; description?: string },
     ): Promise<PersonAugmentation> {
-      const transactionalIdentity = options?.registerIdentity !== false
+      const transactionalIdentity = options?.replaceLink && options.registerIdentity !== false
         && (platform === 'ancestry' || platform === 'wikitree') && !!externalId;
       if (options?.registerIdentity !== false && !transactionalIdentity) {
         await registerExternalIdentityIfEnabled(personId, platform, externalId, url);
@@ -285,8 +285,11 @@ export function createAugmentationService(
       return this.updateAugmentation(personId, existing => {
         const existingPlatform = existing.platforms.find(p => p.platform === platform);
         if (existingPlatform) {
+          if (options?.replaceLink && (existingPlatform.url !== url || existingPlatform.externalId !== externalId)) {
+            delete existingPlatform.verified;
+          }
           existingPlatform.url = url;
-          if (externalId) existingPlatform.externalId = externalId;
+          if (externalId || options?.replaceLink) existingPlatform.externalId = externalId;
           existingPlatform.photoUrl = options?.photoUrl ?? existingPlatform.photoUrl;
           existingPlatform.linkedAt = new Date().toISOString();
         } else {

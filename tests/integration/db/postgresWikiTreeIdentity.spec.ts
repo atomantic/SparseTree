@@ -90,6 +90,7 @@ describePostgres('PostgreSQL WikiTree identity links', () => {
 
     await augmentation.updateAugmentation(PERSON, data => {
       data.platforms[0].photoUrl = 'https://www.wikitree.com/old.jpg';
+      data.platforms[0].verified = true;
       data.descriptions.push({ source: 'wikitree', text: 'Old description' });
     });
     await augmentation.addDescription(PERSON, 'Research note', 'local');
@@ -100,6 +101,7 @@ describePostgres('PostgreSQL WikiTree identity links', () => {
       expect.objectContaining({ platform: 'wikitree', externalId: 'Jones-84', url: newUrl }),
     ]);
     expect(changed.body.data.platforms[0].photoUrl).toBe('https://www.wikitree.com/old.jpg');
+    expect(changed.body.data.platforms[0]).not.toHaveProperty('verified');
     expect(changed.body.data.descriptions).toEqual([
       expect.objectContaining({ source: 'wikitree', text: 'Old description' }),
       expect.objectContaining({ source: 'local', text: 'Research note' }),
@@ -135,7 +137,7 @@ describePostgres('PostgreSQL WikiTree identity links', () => {
     await store.run(`ALTER TABLE external_identity ADD CONSTRAINT reject_test_id CHECK (external_id <> '84')`);
     try {
       const newUrl = 'https://www.ancestry.com/family-tree/person/tree/1/person/84/facts';
-      await expect(augmentation.addPlatform(PERSON, 'ancestry', newUrl, '84')).rejects.toThrow('reject_test_id');
+      await expect(augmentation.addPlatform(PERSON, 'ancestry', newUrl, '84', { replaceLink: true })).rejects.toThrow('reject_test_id');
       expect(await augmentation.getLinkedPlatforms(PERSON)).toEqual([
         expect.objectContaining(oldProfile),
       ]);
@@ -144,6 +146,13 @@ describePostgres('PostgreSQL WikiTree identity links', () => {
     } finally {
       await store.run('ALTER TABLE external_identity DROP CONSTRAINT reject_test_id');
     }
+  });
+
+  it('preserves existing identities when discovery adds a platform link', async () => {
+    await identities.registerExternalId(PERSON, 'wikitree', 'Previous-42');
+    await augmentation.addPlatform('FS-PERSON', 'wikitree', 'https://www.wikitree.com/wiki/Discovered-84', 'Discovered-84');
+    expect(await identities.getCanonicalId('wikitree', 'Previous-42')).toBe(PERSON);
+    expect(await identities.getCanonicalId('wikitree', 'Discovered-84')).toBe(PERSON);
   });
 
   it('backfills stored WikiTree links and skips identities already assigned', async () => {

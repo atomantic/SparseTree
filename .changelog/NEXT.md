@@ -1,11 +1,5 @@
 # Unreleased Changes
 
-- **[issue-406] Reuse one provider link updater** — Wikipedia, Ancestry, LinkedIn, and WikiTree share platform metadata updates; missing scrape data preserves saved photos and descriptions, and provider identity registration stays consistent.
-
-- **[issue-401] Remove unused provider readers and routes** — Deleted the obsolete FamilySearch person reader, provider tree and scrape endpoints, photo existence routes, and unused scraper helpers. Ancestry now always uses its working page-side vital reader.
-
-- **[issue-460] Keep Ancestry upload comparisons current** — Successful uploads update the local comparison. Equivalent date formats match, and replacement photos are optional.
-
 - **[issue-426] Clear tree-scoped page results when switching trees** — Search, Find Path, and Data Integrity remount for a different tree, clearing results while preserving state across tabs within the same tree.
 
 - **[issue-419] Load more ancestors in Focus view** — Focus navigation fetches a person's parents when reaching the loaded generation limit and shows a loading state until they arrive.
@@ -82,8 +76,6 @@
 - **[issue-428] Keep Causes of Death results in sync with the search** — Late responses are ignored, and typing no longer adds browser history entries.
 
 - **[issue-414] Keep the vertical tree visible when branches share ancestors** — Closing shared branches keeps the tree on screen and lets you reopen those branches.
-
-- **[issue-448] Import favorites after each tree rebuild** — Trees added to PostgreSQL later pick up their saved favorites, notes, and tags without a server restart. Removed favorites stay removed.
 
 ## Privacy
 
@@ -166,6 +158,8 @@
 
 ## Changed
 
+- **[issue-406] Reuse one provider link updater** — Wikipedia, Ancestry, LinkedIn, and WikiTree share platform metadata updates. Missing scrape data preserves saved photos and descriptions, and provider identity registration stays consistent.
+
 - Person pages load family members and photo availability in a single request and refresh them after relationship and photo changes.
 - Update Yargs to 18.2.1, Vite to 8.4.2, and Lucide React to 1.89.0.
 - Update Vite to 8.3.8 and Lucide React to 1.72.0 for current build fixes and icons.
@@ -195,6 +189,12 @@
 - Unlinked provider issue detail shows linked providers with checkmarks and missing provider as addition
 
 ## Fixed
+
+- **[issue-460] Keep Ancestry upload comparisons current** — Successful uploads update the local comparison. Equivalent date formats match, and replacement photos are optional.
+
+- **[issue-448] Import favorites after each tree rebuild** — Trees added to PostgreSQL later pick up their saved favorites, notes, and tags without a server restart. Removed favorites stay removed.
+
+- **[issue-437] Show failures during Ancestry Update** — Failed hint and download steps show their reasons and count toward the final result. The update stops with instructions to sign in when it cannot restore the Ancestry session.
 
 - **[issue-434] Keep saved profiles when provider downloads fail** — Failed Ancestry and WikiTree downloads show the reason and preserve saved facts and photos.
 
@@ -307,6 +307,8 @@
 
 ## Removed
 
+- **[issue-401] Remove unused provider readers and routes** — Deleted the obsolete FamilySearch person reader, provider tree and scrape endpoints, photo existence routes, and unused scraper helpers. Ancestry now always uses its working page-side vital reader.
+
 - **[issue-389] Remove unused whole-tree scraper API** — Provider scrapers now expose single-person downloads only; goals and provider docs describe supported imports and uploads.
 
 - Removed the legacy per-person favorites API and unused PostgreSQL-era client and server code. The global favorites list still shows saved legacy records.
@@ -327,5 +329,3 @@
 - Removed the legacy genealogy provider registry API and service. Existing `data/genealogy-providers.json` files are no longer read or modified; the provider screen continues to use `/api/scrape-providers`.
 
 - **[issue-451] Restore saved photos after enabling PostgreSQL** — Migrate FamilySearch photo filenames and recover pictures previously moved to blob storage while preserving existing photos.
-
-- **[issue-437] Show failures during Ancestry Update** — Failed hint and download steps show their reasons and count toward the final result. The update stops with instructions to sign in when it cannot restore the Ancestry session.

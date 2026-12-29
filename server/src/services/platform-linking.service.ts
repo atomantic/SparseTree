@@ -328,6 +328,7 @@ export async function linkWikipedia(personId: string, wikipediaUrl: string): Pro
   logger.ok('augment', `Scraped Wikipedia for ${personId}`);
 
   return augmentationService.addPlatform(personId, 'wikipedia', wikipediaUrl, undefined, {
+    replaceLink: true,
     photoUrl: wikiData.photoUrl,
     description: wikiData.description,
   });
@@ -405,6 +406,7 @@ export async function linkAncestry(personId: string, ancestryUrl: string): Promi
   }
 
   return augmentationService.addPlatform(personId, 'ancestry', ancestryUrl, parsed.ancestryPersonId, {
+    replaceLink: true,
     photoUrl: photoUrl || undefined,
   });
 }
@@ -421,6 +423,7 @@ export async function linkLinkedIn(personId: string, linkedInUrl: string): Promi
   logger.ok('augment', `Scraped LinkedIn for ${personId}`);
 
   return augmentationService.addPlatform(personId, 'linkedin', linkedInUrl, profileId, {
+    replaceLink: true,
     registerIdentity: false,
     photoUrl: linkedInData.photoUrl,
     description: linkedInData.headline,
@@ -439,6 +442,7 @@ export async function linkWikiTree(personId: string, wikiTreeUrl: string): Promi
   logger.ok('augment', `Scraped WikiTree for ${personId}`);
 
   return augmentationService.addPlatform(personId, 'wikitree', wikiTreeUrl, wikiTreeId, {
+    replaceLink: true,
     photoUrl: wikiTreeData.photoUrl,
     description: wikiTreeData.description,
   });
