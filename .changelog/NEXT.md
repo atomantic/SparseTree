@@ -165,6 +165,8 @@
 
 - **[issue-350] Bad requests and missing trees return client errors** — Malformed or oversized JSON, missing request bodies, unknown trees and invalid root creation now return their appropriate 400, 404, 409 or 413 status with the standard error response. Expected client errors are logged as warnings; unexpected failures keep their 500 stack-trace logging.
 
+- **[issue-354] Keep manually added relatives after re-indexing** — Relatives connected to people in the rebuilt tree remain searchable and included in the tree’s member count.
+
 ## Security
 
 - **[issue-320] FamilySearch test fixture anonymized** — Replaced real contributor and genealogy record identifiers, identity details, dates, and places with synthetic values while preserving the response structure used by both specs. The original fixture remains in Git history.
