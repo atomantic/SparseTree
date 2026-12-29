@@ -27,9 +27,13 @@ PROJECTIONS = {
 OVERRIDABLE = {'vital_event': 'id', 'claim': 'claim_id'}
 
 
-def rows_for(source, table, tables):
+def rows_for(source, table, tables, identities_only):
     if table not in tables:
         return ()
+    if identities_only:
+        return source.execute(
+            "SELECT person_id, external_id FROM external_identity WHERE source = 'familysearch'"
+        )
     columns = '*'
     if table in PROJECTIONS:
         available = {row['name'] for row in source.execute(f'PRAGMA table_info("{table}")')}
@@ -62,8 +66,9 @@ def rows_for(source, table, tables):
 
 
 def main() -> None:
-    if len(sys.argv) != 2:
-        raise SystemExit('Usage: export-legacy-local-data.py <snapshot.db>')
+    identities_only = sys.argv[2:] == ['--familysearch-identities']
+    if len(sys.argv) != 2 and not identities_only:
+        raise SystemExit('Usage: export-legacy-local-data.py <snapshot.db> [--familysearch-identities]')
     uri = Path(sys.argv[1]).resolve(strict=True).as_uri() + '?mode=ro'
     with closing(sqlite3.connect(uri, uri=True)) as source:
         source.row_factory = sqlite3.Row
@@ -77,14 +82,16 @@ def main() -> None:
         if 'person' not in tables:
             raise SystemExit('The source is not a SparseTree SQLite database.')
 
+        export_tables = ('external_identity',) if identities_only else TABLES
         # Emit rows as SQLite yields them so the exporter does not build a second
         # copy of the snapshot in memory.
         sys.stdout.write('{')
-        for table_index, table in enumerate(TABLES):
+        for table_index, table in enumerate(export_tables):
             if table_index:
                 sys.stdout.write(',')
             sys.stdout.write(f'"{table}":[')
-            for row_index, row in enumerate(rows_for(source, table, tables)):
+            rows = rows_for(source, table, tables, identities_only)
+            for row_index, row in enumerate(rows):
                 if row_index:
                     sys.stdout.write(',')
                 sys.stdout.write(json.dumps(dict(row), separators=(',', ':')))

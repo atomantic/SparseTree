@@ -15,6 +15,7 @@ import { parseCliArgs } from './utils/args.ts';
 import { json2person } from '../server/src/lib/familysearch/transformer.js';
 import { loadFamilySearchTreeFromJson } from '../server/src/lib/json-tree-loader.ts';
 import { postgresWriter } from '../server/src/lib/postgres-writer.ts';
+import { loadLegacyCanonicalIds } from '../server/src/lib/postgres-local-data-import.ts';
 import type { Person, Database } from '@fsf/shared';
 
 const argv = parseCliArgs(process.argv.slice(2), {
@@ -35,6 +36,7 @@ if (requestedMaxGenerations !== undefined && Number.isNaN(requestedMaxGeneration
 
 const DATA_DIR = './data';
 const PERSON_DIR = `${DATA_DIR}/provider-cache/familysearch`;
+let legacyCanonicalIds: ReadonlyMap<string, string> | undefined;
 
 /**
  * Get list of all database files
@@ -161,10 +163,12 @@ const rebuildPostgresDatabase = async (
     console.warn(`  Warning: ${missingPersonIds.length} referenced person file(s) were missing`);
   }
 
+  legacyCanonicalIds ??= loadLegacyCanonicalIds();
   const result = await postgresWriter.rebuildDatabase({
     rootExternalId,
     // Keep existing members even when updated provider links bypass their saved branch.
     database: requestedMaxGenerations === undefined ? { ...fallback, ...database } : database,
+    canonicalIds: legacyCanonicalIds,
   });
   console.log(
     `  PostgreSQL query store rebuilt as ${result.databaseId}: ` +
