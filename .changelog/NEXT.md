@@ -212,3 +212,7 @@
 - Dead `/socket.io` Vite proxy config
 - Removed `lodash.sample` and its declaration file, replacing it with a typed random-element helper for graph path selection.
 - Removed the legacy provider sync API, including single-person imports and batch sync that could overwrite local tree data.
+
+# Keep Tree Auditor gender fixes through re-indexing
+
+Re-indexing now preserves an existing gender when provider data still reports it as unknown, so Tree Auditor fixes remain available for undo. A later concrete provider gender continues to replace the stored value.

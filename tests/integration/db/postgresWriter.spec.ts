@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createPostgresService } from '../../../server/src/db/postgres.service.js';
 import { loadFamilySearchTreeFromJson } from '../../../server/src/lib/json-tree-loader.js';
 import { createPostgresWriter } from '../../../server/src/lib/postgres-writer.js';
+import { createAuditMutations } from '../../../server/src/services/audit-mutations.js';
 import { createFamilySearchResponse } from '../../utils/fixtures.js';
 
 const connectionString = process.env.SPARSETREE_TEST_DATABASE_URL;
@@ -174,7 +175,48 @@ describePostgres('PostgreSQL JSON rebuild writer', () => {
       .toEqual(sourceBefore);
   });
 
+  it('preserves an auditor gender fix across rebuilds, allows undo, and accepts later provider gender', async () => {
+    const rootId = '01ARZ3NDEKTSV4RRFFQ69G5FB0';
+    const root = { name: 'Gender Fix Person', living: false, parents: [], children: [], lifespan: 'Unknown' };
+    const database = { 'GENDER-FIX-ROOT': root };
+    const rebuild = () => writer.rebuildDatabase({ rootExternalId: 'GENDER-FIX-ROOT', database,
+      canonicalIds: new Map([['GENDER-FIX-ROOT', rootId]]) });
+
+    await rebuild();
+    const runId = 'gender-fix-run-374';
+    const issueId = 'gender-fix-issue-374';
+    await service.run(
+      `INSERT INTO audit_run (run_id, db_id, root_person_id, status, config)
+       VALUES (@runId, @dbId, @rootId, 'completed', '{}'::jsonb)`,
+      { runId, dbId: 'GENDER-FIX-DB', rootId }
+    );
+    await service.run(
+      `INSERT INTO audit_issue (issue_id, run_id, person_id, issue_type, severity, description, suggested_value)
+       VALUES (@issueId, @runId, @rootId, 'missing_gender', 'info', 'Missing gender', 'male')`,
+      { issueId, runId, rootId }
+    );
+    const mutations = createAuditMutations(service, async id => id);
+    expect(await mutations.acceptIssue(issueId)).toEqual({ success: true });
+
+    await rebuild();
+    expect(await service.queryOne('SELECT gender FROM person WHERE person_id = @rootId', { rootId }))
+      .toEqual({ gender: 'male' });
+    const change = await service.queryOne<{ change_id: string }>(
+      'SELECT change_id FROM audit_change WHERE issue_id = @issueId', { issueId }
+    );
+    expect(change).toBeTruthy();
+    expect(await mutations.undoChange(change!.change_id)).toEqual({ success: true });
+    expect(await service.queryOne('SELECT gender FROM person WHERE person_id = @rootId', { rootId }))
+      .toEqual({ gender: 'unknown' });
+
+    database['GENDER-FIX-ROOT'] = { ...root, gender: 'female' };
+    await rebuild();
+    expect(await service.queryOne('SELECT gender FROM person WHERE person_id = @rootId', { rootId }))
+      .toEqual({ gender: 'female' });
+  });
+
   it('rolls back the entire person graph when one row in the batch fails', async () => {
+    const personCountBefore = await count(service, 'person');
     await service.run(`
       CREATE FUNCTION sparsetree_reject_failure_fixture()
       RETURNS TRIGGER LANGUAGE plpgsql AS $$
@@ -218,7 +260,7 @@ describePostgres('PostgreSQL JSON rebuild writer', () => {
       database: loaded.database,
     })).rejects.toThrow('forced rebuild failure');
 
-    expect(await count(service, 'person')).toBe(3);
+    expect(await count(service, 'person')).toBe(personCountBefore);
     expect(await service.queryAll(
       `SELECT external_id FROM external_identity
        WHERE external_id = ANY(@externalIds::text[])`,

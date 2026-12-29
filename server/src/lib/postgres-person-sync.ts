@@ -130,7 +130,9 @@ async function upsertPerson(
      ON CONFLICT (person_id) DO UPDATE SET
        display_name = EXCLUDED.display_name,
        birth_name = EXCLUDED.birth_name,
-       gender = EXCLUDED.gender,
+       gender = CASE WHEN EXCLUDED.gender = 'unknown'
+                     THEN COALESCE(person.gender, 'unknown')
+                     ELSE EXCLUDED.gender END,
        living = EXCLUDED.living,
        bio = EXCLUDED.bio`,
     {
