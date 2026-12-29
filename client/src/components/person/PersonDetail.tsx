@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { Briefcase, Users, ExternalLink, GitBranch, Loader2, User, BookOpen, Heart, TreeDeciduous, Calendar, MapPin, Check, X, Copy, RotateCcw } from 'lucide-react';
+import { Briefcase, Users, ExternalLink, GitBranch, Loader2, User, BookOpen, Heart, TreeDeciduous, Calendar, MapPin, Check, X, Copy } from 'lucide-react';
 import toast from 'react-hot-toast';
 import type { PersonFamily, PathResult, DatabaseInfo, PersonAugmentation } from '@fsf/shared';
 import { api, PersonOverrides, PersonClaim } from '../../services/api';
@@ -12,6 +12,7 @@ import { EditableField } from '../ui/EditableField';
 import { EditableDate } from '../ui/EditableDate';
 import type { ListItem } from '../ui/EditableList';
 import type { VitalEventOverrides } from './VitalEventCard';
+import { VitalPlace } from './VitalPlace';
 import { UploadToFamilySearchDialog } from './UploadToFamilySearchDialog';
 import { UploadToAncestryDialog } from './UploadToAncestryDialog';
 import { ProviderDataTable } from './ProviderDataTable';
@@ -74,45 +75,6 @@ function getOrdinal(n: number): string {
   const s = ['th', 'st', 'nd', 'rd'];
   const v = n % 100;
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
-}
-
-function VitalPlace({ label, value, onRevert }: {
-  label: string;
-  value?: string;
-  onRevert?: () => Promise<void>;
-}) {
-  const [reverting, setReverting] = useState(false);
-
-  if (!value && !onRevert) return null;
-
-  const revert = async () => {
-    if (!onRevert) return;
-    setReverting(true);
-    await onRevert().catch((err: Error) => toast.error(err.message || 'Failed to revert'));
-    setReverting(false);
-  };
-
-  return (
-    <div className="flex min-w-0 items-center gap-1">
-      {value && (
-        <span className="max-w-[150px] truncate text-xs text-app-text-subtle" title={value}>
-          • {value}
-        </span>
-      )}
-      {onRevert && (
-        <button
-          type="button"
-          aria-label={`Revert ${label} to original`}
-          title={`Revert ${label} to original`}
-          onClick={revert}
-          disabled={reverting}
-          className="shrink-0 rounded p-1 text-app-text-muted hover:bg-app-hover hover:text-app-accent disabled:opacity-50"
-        >
-          {reverting ? <Loader2 size={12} className="animate-spin" /> : <RotateCcw size={12} />}
-        </button>
-      )}
-    </div>
-  );
 }
 
 function InlineAddInput({ onAdd, onCancel, placeholder, label }: { onAdd: (value: string) => void; onCancel: () => void; placeholder: string; label: string }) {
