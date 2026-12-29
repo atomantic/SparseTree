@@ -36,6 +36,20 @@ export function createIdMappingService(store: Store = postgresService) {
   const getExternalId = async (personId: string, source: string): Promise<string | undefined> =>
     (await getExternalIds(personId)).get(source);
 
+  const getFamilySearchAliases = async (): Promise<Map<string, string>> => {
+    const rows = await store.queryAll<{ alias_id: string; preferred_id: string }>(
+      `SELECT alias.external_id AS alias_id, preferred.external_id AS preferred_id
+       FROM external_identity alias
+       JOIN LATERAL (
+         SELECT external_id FROM external_identity
+         WHERE person_id = alias.person_id AND source = 'familysearch' AND confidence > alias.confidence
+         ORDER BY confidence DESC, id DESC LIMIT 1
+       ) preferred ON TRUE
+       WHERE alias.source = 'familysearch' AND alias.confidence < 1.0`,
+    );
+    return new Map(rows.map(row => [row.alias_id, row.preferred_id]));
+  };
+
   const insertPerson = async (tx: IdentityTransaction, displayName: string, options?: PersonOptions): Promise<string> => {
     const personId = ulid();
     // The schema's person trigger refreshes person_search in this transaction.
@@ -68,15 +82,18 @@ export function createIdMappingService(store: Store = postgresService) {
 
   const registerExternalId = async (
     personId: string, source: string, externalId: string,
-    options?: { url?: string; confidence?: number }, tx: IdentityTransaction = store,
-  ): Promise<void> => {
-    await tx.run(
+    options?: { url?: string; confidence?: number; preserveOwner?: boolean }, tx: IdentityTransaction = store,
+  ): Promise<boolean> => {
+    const result = await tx.run(
       `INSERT INTO external_identity (person_id, source, external_id, url, confidence, last_seen_at)
        VALUES (@personId, @source, @externalId, @url, @confidence, CURRENT_TIMESTAMP)
        ON CONFLICT (source, external_id) DO UPDATE SET person_id = EXCLUDED.person_id,
-         url = EXCLUDED.url, confidence = EXCLUDED.confidence, last_seen_at = EXCLUDED.last_seen_at`,
-      { personId, source, externalId, url: options?.url ?? null, confidence: options?.confidence ?? 1.0 },
+         url = EXCLUDED.url, confidence = EXCLUDED.confidence, last_seen_at = EXCLUDED.last_seen_at
+       WHERE NOT @preserveOwner OR external_identity.person_id = EXCLUDED.person_id`,
+      { personId, source, externalId, url: options?.url ?? null, confidence: options?.confidence ?? 1.0,
+        preserveOwner: options?.preserveOwner ?? false },
     );
+    return (result.rowCount ?? 0) > 0;
   };
 
   const removeExternalId = async (source: string, externalId: string, tx: IdentityTransaction = store): Promise<boolean> => {
@@ -152,7 +169,7 @@ export function createIdMappingService(store: Store = postgresService) {
     return rows.map(row => ({ externalId: row.external_id, personId: row.person_id }));
   };
 
-  return { getCanonicalId, getExternalIds, getExternalId, createPerson, createPersonStub,
+  return { getCanonicalId, getExternalIds, getExternalId, getFamilySearchAliases, createPerson, createPersonStub,
     registerExternalId, registerMissingExternalId, removeExternalId, getOrCreateCanonicalId, resolveId, batchGetCanonicalIds, getAllExternalIds };
 }
 

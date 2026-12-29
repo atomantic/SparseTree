@@ -1,5 +1,7 @@
 # Unreleased Changes
 
+- **[issue-449] Keep local people linked when FamilySearch merges records** — Downloads keep the retired ID as an alias, so rebuilds preserve edits and favorites and links use the surviving ID. Downloads and scrapes stop when the surviving ID belongs to another local person.
+
 - **[issue-405] Simplify Ancestry update progress and hint processing** — Progress events share a common format, and Ancestry hint processing checks for cancellation before clicks, navigation, and waits.
 
 - **[issue-368] Replace React Router with local navigation** — SparseTree uses browser history and an app-specific route matcher, preserving deep links, filters, focus, and Back and Forward navigation.

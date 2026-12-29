@@ -152,7 +152,8 @@ async function upsertPerson(
      ON CONFLICT (source, external_id) DO UPDATE SET
        person_id = EXCLUDED.person_id,
        url = EXCLUDED.url,
-       confidence = EXCLUDED.confidence,
+       confidence = CASE WHEN EXCLUDED.source = 'familysearch' AND external_identity.confidence < 1.0
+         THEN external_identity.confidence ELSE EXCLUDED.confidence END,
        last_seen_at = EXCLUDED.last_seen_at`,
     {
       personId,
