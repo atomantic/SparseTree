@@ -1,8 +1,10 @@
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { Pool } from 'pg';
+import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Database } from '@fsf/shared';
+import { createApp } from '../../../server/src/app.js';
 import { createPostgresService } from '../../../server/src/db/postgres.service.js';
 import { createPostgresWriter, postgresWriter } from '../../../server/src/lib/postgres-writer.js';
 import { createDatabaseService, databaseService } from '../../../server/src/services/database.service.js';
@@ -89,6 +91,7 @@ describePostgres('GEDCOM import and export against PostgreSQL', () => {
     await store.run('TRUNCATE person, database_info, local_override CASCADE');
     vi.spyOn(databaseService, 'getDatabase').mockImplementation(id => service.getDatabase(id));
     vi.spyOn(postgresWriter, 'isConfigured').mockReturnValue(true);
+    vi.spyOn(postgresWriter, 'databaseExists').mockImplementation(id => writer.databaseExists(id));
     vi.spyOn(postgresWriter, 'rebuildDatabase').mockImplementation(options => writer.rebuildDatabase(options));
   });
 
@@ -122,6 +125,52 @@ describePostgres('GEDCOM import and export against PostgreSQL', () => {
     expect(gedcom).toContain('Renamed /Ancestor/');
     expect(gedcom).not.toContain('Zoe Example');
     expect(await readFile(path.join(fixture.directory, `db-${rebuilt.rootPersonId}.json`), 'utf8').catch(() => '')).toBe('');
+  });
+
+  it('protects PostgreSQL trees with and without a JSON snapshot', async () => {
+    const app = createApp({ env: { HOST: 'localhost' }, aiToolkit: { mountRoutes() {} } });
+    const importTree = (body: object) => request(app).post('/api/gedcom/import').send(body);
+    const jsonPath = path.join(fixture.directory, 'db-indexed-tree.json');
+
+    const initial = await importTree({ dbName: 'Indexed Tree', content: aliceGedcom }).expect(200);
+    const { rootId } = initial.body.data;
+    const originalTree = await service.getDatabase(rootId);
+    const originalJson = await readFile(jsonPath, 'utf8');
+    const replacement = { dbName: 'indexed-tree', content: carolGedcom };
+
+    await importTree(replacement).expect(409);
+    expect(await readFile(jsonPath, 'utf8')).toBe(originalJson);
+    expect(await service.getDatabase(rootId)).toEqual(originalTree);
+
+    await rm(jsonPath);
+    await importTree(replacement).expect(409, {
+      success: false, error: 'A tree named "indexed-tree" already exists.',
+    });
+    await expect(readFile(jsonPath, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await service.getDatabase(rootId)).toEqual(originalTree);
+
+    const replaced = await importTree({ ...replacement, replace: true }).expect(200);
+    expect(replaced.body.data).toMatchObject({ dbId: 'indexed-tree', rootId, personCount: 1 });
+    expect(JSON.parse(await readFile(jsonPath, 'utf8'))['1'].name).toContain('Carol');
+    expect(Object.values(await service.getDatabase(rootId)).map(person => person.name))
+      .toEqual([expect.stringContaining('Carol')]);
+  });
+
+  it('stores only one tree when simultaneous imports resolve to the same ID', async () => {
+    const app = createApp({ env: { HOST: 'localhost' }, aiToolkit: { mountRoutes() {} } });
+    const api = request(app);
+    const responses = await Promise.all([
+      api.post('/api/gedcom/import').send({ dbName: 'Concurrent Tree', content: aliceGedcom }),
+      api.post('/api/gedcom/import').send({ dbName: 'concurrent-tree', content: carolGedcom }),
+    ]);
+
+    expect(responses.map(response => response.status).sort()).toEqual([200, 409]);
+    const winner = responses.findIndex(response => response.status === 200);
+    const { rootId } = responses[winner].body.data;
+    const name = winner === 0 ? 'Alice' : 'Carol';
+    const saved = JSON.parse(await readFile(path.join(fixture.directory, 'db-concurrent-tree.json'), 'utf8'));
+    expect(saved['1'].name).toContain(name);
+    expect((await service.getDatabase(rootId))[rootId].name).toContain(name);
   });
 
   it('lists and opens an import, and keeps reused xrefs in separate trees', async () => {

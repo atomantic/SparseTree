@@ -11,6 +11,10 @@ import { isPossiblyLiving } from '../utils/isPossiblyLiving.js';
 import { DATA_DIR, resolveInside } from '../utils/paths.js';
 import { databaseService } from './database.service.js';
 
+function existingTreeError(dbId: string): Error {
+  return Object.assign(new Error(`A tree named "${dbId}" already exists.`), { status: 409 });
+}
+
 /**
  * GEDCOM 5.5.1 Parser and Generator
  * Handles import/export of GEDCOM files
@@ -317,7 +321,11 @@ export const gedcomService = {
    * The first individual is the home person. PostgreSQL, when configured,
    * stores the tree under a gedcom id namespace scoped to this database.
    */
-  async importGedcom(content: string, dbName: string): Promise<{ dbId: string; personCount: number; rootId: string }> {
+  async importGedcom(
+    content: string,
+    dbName: string,
+    replace = false,
+  ): Promise<{ dbId: string; personCount: number; rootId: string }> {
     const gedcom = this.parseGedcom(content);
 
     // Create database from GEDCOM data
@@ -381,9 +389,20 @@ export const gedcomService = {
     // Save database
     const dbId = dbName.toLowerCase().replace(/[^a-z0-9]/g, '-');
     const dbPath = resolveInside(DATA_DIR, `db-${dbId}.json`);
-    fs.writeFileSync(dbPath, JSON.stringify(db, null, 2));
+    const usePostgres = postgresWriter.isConfigured();
+    if (!replace && (fs.existsSync(dbPath) || (usePostgres && await postgresWriter.databaseExists(dbId)))) {
+      throw existingTreeError(dbId);
+    }
 
-    const rebuilt = postgresWriter.isConfigured()
+    try {
+      // Exclusive creation also protects against another import creating the file during the DB check.
+      fs.writeFileSync(dbPath, JSON.stringify(db, null, 2), { flag: replace ? 'w' : 'wx' });
+    } catch (error) {
+      if (!replace && (error as NodeJS.ErrnoException).code === 'EEXIST') throw existingTreeError(dbId);
+      throw error;
+    }
+
+    const rebuilt = usePostgres
       ? await postgresWriter.rebuildDatabase({
         rootExternalId: homeId,
         database: db,
