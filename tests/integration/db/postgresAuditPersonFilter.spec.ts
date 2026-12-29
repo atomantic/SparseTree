@@ -30,4 +30,23 @@ describePostgres('audit issue person filter', () => {
     expect((await audit.getIssues('db', { personId: 'target', status: 'open' })).map(i => i.issueId)).toEqual(['low']);
     expect(await audit.getIssues('db', { personId: 'target', severity: 'error' })).toEqual([]);
   });
+
+  it('counts findings beyond the list limit and scopes applied changes to the tree', async () => {
+    const audit = createAuditPersistence(store);
+    await expect(audit.getCounts('db')).resolves.toEqual({ openIssues: 502, acceptedIssues: 0, changes: 0 });
+
+    await store.run(`
+      UPDATE audit_issue SET status = 'accepted' WHERE issue_id = 'low';
+      INSERT INTO audit_run (run_id, db_id, root_person_id, config)
+        VALUES ('other-run', 'other-db', 'other-root', '{}');
+      INSERT INTO audit_issue (issue_id, run_id, person_id, issue_type, severity, description, status)
+        VALUES ('other-issue', 'other-run', 'other', 'test', 'info', 'other tree', 'accepted');
+      INSERT INTO audit_change (change_id, issue_id, person_id, table_name, field)
+        VALUES ('change', 'low', 'target', 'person', 'display_name'),
+               ('other-change', 'other-issue', 'other', 'person', 'display_name');
+    `);
+
+    await expect(audit.getCounts('db')).resolves.toEqual({ openIssues: 501, acceptedIssues: 1, changes: 1 });
+    await expect(audit.getCounts('other-db')).resolves.toEqual({ openIssues: 0, acceptedIssues: 1, changes: 1 });
+  });
 });
