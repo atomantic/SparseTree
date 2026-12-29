@@ -188,6 +188,15 @@ export function createAuditorRouter(auditorService = defaultAuditorService) {
   // ============================================================================
 
   /**
+   * GET /:dbId/counts - Authoritative summary counts for the whole tree
+   */
+  router.get('/:dbId/counts', async (req: Request<{ dbId: string }>, res: Response) => {
+    const { dbId } = req.params;
+    const counts = await auditorService.getCounts(dbId);
+    res.json({ success: true, data: counts });
+  });
+
+  /**
    * GET /:dbId/issues - List issues (filterable)
    * Query: ?type=impossible_date&severity=error&status=open&runId=xxx&personId=xxx
    */
