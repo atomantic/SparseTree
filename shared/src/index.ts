@@ -677,6 +677,13 @@ export interface BulkDiscoveryProgress {
   errors: number;
   currentPerson?: string;
   message?: string;
+  nameMismatches?: Array<{
+    childId: string;
+    childName: string;
+    parentId: string;
+    localName: string;
+    providerName: string;
+  }>;
 }
 
 // ============================================================================
@@ -853,6 +860,12 @@ export interface AuditChange {
   oldValue: string | null;
   newValue: string | null;
   appliedAt: string;
+}
+
+export interface AuditCounts {
+  openIssues: number;
+  acceptedIssues: number;
+  changes: number;
 }
 
 export interface AuditProgress {

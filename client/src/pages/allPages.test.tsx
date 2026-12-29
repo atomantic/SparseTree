@@ -100,6 +100,7 @@ const responses: Record<string, unknown> = {
     maxGenerationLoaded: 2,
   },
   '/audit/db/config': { depthLimit: null },
+  '/audit/db/counts': { openIssues: 0, acceptedIssues: 0, changes: 0 },
   '/audit/db/runs': [],
   '/audit/db/issues': [],
   '/audit/db/issue-overlay': { issues: {}, auditedPersonIds: [] },

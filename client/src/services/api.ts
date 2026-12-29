@@ -34,6 +34,7 @@ import type {
   AuditRunConfig,
   AuditIssue,
   AuditChange,
+  AuditCounts,
   AuditSummary,
   OnThisDayEvent,
   SparseTreeSource,
@@ -587,6 +588,9 @@ export const api = {
 
   getAuditRuns: (dbId: string) =>
     fetchJson<AuditRun[]>(`/audit/${dbId}/runs`),
+
+  getAuditCounts: (dbId: string) =>
+    fetchJson<AuditCounts>(`/audit/${dbId}/counts`),
 
   getAuditRunSummary: (dbId: string, runId: string) =>
     fetchJson<AuditSummary>(`/audit/${dbId}/${runId}`),

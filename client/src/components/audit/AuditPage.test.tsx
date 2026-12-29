@@ -26,6 +26,7 @@ it('uses the started run for pause and cancel, then refreshes controls after pau
     .mockImplementationOnce(() => resumeRunLoad);
   vi.spyOn(api, 'getDatabase').mockResolvedValue({ id: 'db', rootName: 'Tree' } as never);
   vi.spyOn(api, 'getAuditConfig').mockResolvedValue({ depthLimit: null } as never);
+  vi.spyOn(api, 'getAuditCounts').mockResolvedValue({ openIssues: 0, acceptedIssues: 0, changes: 0 });
   vi.spyOn(api, 'getAuditIssues').mockResolvedValue([] as never);
   const start = vi.spyOn(api, 'startAudit').mockResolvedValue({} as never);
   const pause = vi.spyOn(api, 'pauseAudit').mockResolvedValue({} as never);
@@ -71,6 +72,7 @@ it('uses the started run for pause and cancel, then refreshes controls after pau
 
 it('offers the depth limit and current filters while displaying a legacy finding as text', async () => {
   vi.spyOn(api, 'getAuditRuns').mockResolvedValue([]);
+  vi.spyOn(api, 'getAuditCounts').mockResolvedValue({ openIssues: 0, acceptedIssues: 0, changes: 0 });
   vi.spyOn(api, 'getDatabase').mockResolvedValue({ id: 'db', rootName: 'Tree' } as never);
   vi.spyOn(api, 'getAuditConfig').mockResolvedValue({ depthLimit: null, checksEnabled: [], batchSize: 50 });
   vi.spyOn(api, 'getAuditIssues').mockResolvedValue([{
@@ -106,6 +108,7 @@ it('offers the depth limit and current filters while displaying a legacy finding
 
 it('filters a badge selection by person and clears the filter', async () => {
   vi.spyOn(api, 'getAuditRuns').mockResolvedValue([]);
+  vi.spyOn(api, 'getAuditCounts').mockResolvedValue({ openIssues: 0, acceptedIssues: 0, changes: 0 });
   vi.spyOn(api, 'getDatabase').mockResolvedValue({ id: 'db', rootName: 'Tree' } as never);
   vi.spyOn(api, 'getAuditConfig').mockResolvedValue({ depthLimit: null } as never);
   const getIssues = vi.spyOn(api, 'getAuditIssues').mockResolvedValue([]);
@@ -116,4 +119,22 @@ it('filters a badge selection by person and clears the filter', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Clear person filter' }));
   await vi.waitFor(() => expect(getIssues).toHaveBeenLastCalledWith('db', { status: 'open' }));
   expect(screen.queryByText('Issues for Ada')).toBeNull();
+});
+
+it('loads authoritative summary counts on the tree tab and keeps them independent of issue filters', async () => {
+  vi.spyOn(api, 'getAuditRuns').mockResolvedValue([{ runId: 'run', status: 'completed' } as never]);
+  vi.spyOn(api, 'getDatabase').mockResolvedValue({ id: 'db', rootName: 'Tree' } as never);
+  vi.spyOn(api, 'getAuditConfig').mockResolvedValue({ depthLimit: null } as never);
+  const counts = vi.spyOn(api, 'getAuditCounts').mockResolvedValue({ openIssues: 7, acceptedIssues: 3, changes: 2 });
+  vi.spyOn(api, 'getAuditIssues').mockResolvedValue([]);
+  render(<MemoryRouter initialEntries={['/db/db/audit/tree']}><Routes><Route path="/db/:dbId/audit/:tab" element={<AuditPage />} /></Routes></MemoryRouter>);
+
+  expect(await screen.findByText('7')).toBeDefined();
+  expect(screen.getByText('3')).toBeDefined();
+  expect(screen.getByText('2')).toBeDefined();
+  expect(counts).toHaveBeenCalledWith('db');
+  fireEvent.click(screen.getByRole('button', { name: 'Issues' }));
+  expect(await screen.findByRole('combobox', { name: 'Filter audit issues by status' })).toBeDefined();
+  expect(screen.getByText('7')).toBeDefined();
+  expect(screen.getByText('3')).toBeDefined();
 });
