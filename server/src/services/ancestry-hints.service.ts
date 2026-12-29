@@ -66,6 +66,12 @@ function isAuthPage(url: string): boolean {
   return url.includes('/account/signin') || url.includes('/login') || url.includes('/auth/');
 }
 
+function actionableHintCards(page: Page) {
+  return page.locator(HINTS_SELECTORS.hintCard).filter({
+    has: page.locator(HINTS_SELECTORS.reviewButton).filter({ visible: true }),
+  });
+}
+
 /**
  * Process a single hint - review and save it
  */
@@ -74,19 +80,9 @@ async function processHint(page: Page, hintIndex: number, signal?: AbortSignal):
 
   // Find and click the Review button on the hint card
   signal?.throwIfAborted();
-  const hintCards = await page.$$(HINTS_SELECTORS.hintCard);
-  if (hintIndex >= hintCards.length) {
+  const reviewButton = actionableHintCards(page).nth(hintIndex).locator(HINTS_SELECTORS.reviewButton).filter({ visible: true }).first();
+  if (!(await reviewButton.isVisible())) {
     return { processed: false, error: 'Hint card not found' };
-  }
-
-  const hintCard = hintCards[hintIndex];
-
-  // Look for Review button within the hint card
-  signal?.throwIfAborted();
-  const reviewButton = await hintCard.$('button:has-text("Review"), a:has-text("Review")').catch(() => null);
-  if (!reviewButton) {
-    logger.warn('ancestry-hints', `No Review button found on hint ${hintIndex + 1}`);
-    return { processed: false, error: 'Review button not found' };
   }
 
   // Click the Review button
@@ -141,30 +137,25 @@ async function processHint(page: Page, hintIndex: number, signal?: AbortSignal):
 
   // Click "Save to tree" button - try specific selector first, then fallback
   signal?.throwIfAborted();
-  let saveButton = await page.$(HINTS_SELECTORS.saveToTreeButton).catch(() => null);
-  if (!saveButton) {
+  let saveButton = page.locator(HINTS_SELECTORS.saveToTreeButton).filter({ visible: true }).first();
+  if (!(await saveButton.isVisible())) {
     signal?.throwIfAborted();
-    saveButton = await page.$(HINTS_SELECTORS.saveButtonFallback).catch(() => null);
+    saveButton = page.locator(HINTS_SELECTORS.saveButtonFallback).filter({ visible: true }).first();
+    if (!(await saveButton.isVisible())) {
+      return { processed: false, error: 'Save button not found' };
+    }
   }
 
-  if (saveButton) {
-    signal?.throwIfAborted();
-    const isVisible = await saveButton.isVisible().catch(() => false);
-    if (isVisible) {
-      logger.browser('ancestry-hints', `Clicking Save to tree button`);
-      signal?.throwIfAborted();
-      await saveButton.click();
-      signal?.throwIfAborted();
-      await (signal ? delayWithSignal(2000, undefined, { signal }) : page.waitForTimeout(2000));
+  logger.browser('ancestry-hints', 'Clicking Save to tree button');
+  signal?.throwIfAborted();
+  await saveButton.click();
+  signal?.throwIfAborted();
 
-      // Wait for save confirmation or modal to close
-      signal?.throwIfAborted();
-      await page.waitForSelector(HINTS_SELECTORS.modalContainer, { state: 'hidden', timeout: 10000 }).catch(() => null);
-    } else {
-      logger.warn('ancestry-hints', `Save button found but not visible`);
-    }
-  } else {
-    logger.warn('ancestry-hints', `No Save to tree button found`);
+  const confirmed = await page.waitForSelector(HINTS_SELECTORS.modalContainer, { state: 'hidden', timeout: 10000 })
+    .then(() => true, () => false);
+  signal?.throwIfAborted();
+  if (!confirmed) {
+    return { processed: false, error: 'Ancestry did not confirm the save' };
   }
 
   logger.ok('ancestry-hints', `Hint ${hintIndex + 1} processed successfully`);
@@ -263,18 +254,7 @@ async function processPersonHints(
 
   // Count hint cards that have a Review button (actual actionable hints)
   signal?.throwIfAborted();
-  const hintCards = await page.$$(HINTS_SELECTORS.hintCard);
-  let actualHintCount = 0;
-  for (const card of hintCards) {
-    signal?.throwIfAborted();
-    const reviewBtn = await card.$('button:has-text("Review"), a:has-text("Review")').catch(() => null);
-    if (reviewBtn) {
-      signal?.throwIfAborted();
-      const isVisible = await reviewBtn.isVisible().catch(() => false);
-      if (isVisible) actualHintCount++;
-    }
-  }
-  result.hintsFound = actualHintCount;
+  result.hintsFound = await actionableHintCards(page).count();
 
   logger.data('ancestry-hints', `Found ${result.hintsFound} actionable free hints for person ${personId}`);
 
@@ -290,7 +270,8 @@ async function processPersonHints(
 
   for (let i = 0; i < result.hintsFound; i++) {
     signal?.throwIfAborted();
-    const hintResult = await processHint(page, 0, signal); // Always process first card since they shift after processing
+    // Saved cards leave the list. Failed cards stay ahead of the next untried card.
+    const hintResult = await processHint(page, result.hintsSkipped, signal);
 
     if (hintResult.processed) {
       result.hintsProcessed++;
@@ -323,18 +304,7 @@ async function processPersonHints(
 
       // Re-check if there are still hints available
       signal?.throwIfAborted();
-      const remainingCards = await page.$$(HINTS_SELECTORS.hintCard);
-      let remainingHints = 0;
-      for (const card of remainingCards) {
-        signal?.throwIfAborted();
-        const reviewBtn = await card.$('button:has-text("Review"), a:has-text("Review")').catch(() => null);
-        if (reviewBtn) {
-          signal?.throwIfAborted();
-          const isVisible = await reviewBtn.isVisible().catch(() => false);
-          if (isVisible) remainingHints++;
-        }
-      }
-      if (remainingHints === 0) {
+      if (await actionableHintCards(page).count() <= result.hintsSkipped) {
         logger.data('ancestry-hints', `No more hints remaining after processing ${i + 1}`);
         break;
       }
