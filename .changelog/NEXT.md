@@ -1,5 +1,7 @@
 # Unreleased Changes
 
+- **[issue-359] Replace the AI toolkit runner** — AI discovery and prompt runs handle split streaming replies, recover from rate limits on the selected provider, and pass prompts directly to CLI providers. Provider responses report whether a key is saved.
+
 - **[issue-399] Remove unused code** — Deleted unused exports, helpers, the ancestry card component, and obsolete fact type constants.
 
 - **[issue-371] Remember tree audit decisions** — Repeat tree and path audits skip open, rejected, and dismissed findings with the same description. Audit runs report how many new issues they added, and the database upgrade removes repeated open copies while keeping review history.

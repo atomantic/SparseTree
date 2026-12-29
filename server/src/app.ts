@@ -9,6 +9,8 @@ import { errorHandler } from './middleware/errorHandler.js';
 import { requestLogger } from './middleware/requestLogger.js';
 import { requestTimeout, resolveRouterTimeout } from './middleware/requestTimeout.js';
 import { aiDiscoveryRouter } from './routes/ai-discovery.routes.js';
+import { createAiProvidersRouter } from './routes/ai-providers.routes.js';
+import { createAiRunsRouter } from './routes/ai-runs.routes.js';
 import { ancestryHintsRouter } from './routes/ancestry-hints.routes.js';
 import { ancestryTreeRouter } from './routes/ancestry-tree.routes.js';
 import { ancestryUpdateRouter } from './routes/ancestry-update.routes.js';
@@ -30,7 +32,6 @@ import { providerRouter } from './routes/provider.routes.js';
 import { searchRoutes } from './routes/search.routes.js';
 import { syncRouter } from './routes/sync.routes.js';
 import { testRunnerRouter } from './routes/test-runner.routes.js';
-import { initAIToolkit } from './services/ai-toolkit.service.js';
 import { logger } from './lib/logger.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -43,19 +44,15 @@ const findClientDist = (): string => (
 
 export interface CreateAppOptions {
   env?: NodeJS.ProcessEnv;
-  aiToolkit?: {
-    mountRoutes: (app: Express) => void;
-  };
   clientDist?: string;
   routers?: Partial<Record<
-    'databases' | 'persons' | 'search' | 'favorites' | 'aiDiscovery',
+    'databases' | 'persons' | 'search' | 'favorites' | 'aiDiscovery' | 'aiProviders' | 'aiRuns',
     Router
   >>;
 }
 
 export const createApp = ({
   env = process.env,
-  aiToolkit,
   clientDist = findClientDist(),
   routers = {},
 }: CreateAppOptions = {}): Express => {
@@ -65,7 +62,7 @@ export const createApp = ({
 
   app.use(createRequestOriginCheck(access));
   app.use(cors({ origin: access.origins, credentials: false }));
-  // Gate every toolkit/API handler before parsing bodies or initializing work.
+  // Gate every API handler before parsing bodies or starting work.
   app.use(createAccessBoundary(access.token));
   app.use(express.json());
   app.use((req, res, next) => {
@@ -73,7 +70,8 @@ export const createApp = ({
   });
   app.use(requestLogger);
 
-  (aiToolkit ?? initAIToolkit(null)).mountRoutes(app);
+  app.use('/api/providers', routers.aiProviders ?? createAiProvidersRouter());
+  app.use('/api/runs', routers.aiRuns ?? createAiRunsRouter());
 
   app.use('/api/databases', routers.databases ?? databaseRoutes);
   app.use('/api/persons', routers.persons ?? personRoutes);

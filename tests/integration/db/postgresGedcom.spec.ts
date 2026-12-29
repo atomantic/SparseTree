@@ -132,7 +132,7 @@ describePostgres('GEDCOM import and export against PostgreSQL', () => {
   });
 
   it('protects PostgreSQL trees with and without a JSON snapshot', async () => {
-    const app = createApp({ env: { HOST: 'localhost' }, aiToolkit: { mountRoutes() {} } });
+    const app = createApp({ env: { HOST: 'localhost' } });
     const importTree = (body: object) => request(app).post('/api/gedcom/import').send(body);
     const jsonPath = path.join(fixture.directory, 'db-indexed-tree.json');
 
@@ -161,7 +161,7 @@ describePostgres('GEDCOM import and export against PostgreSQL', () => {
   });
 
   it('stores only one tree when simultaneous imports resolve to the same ID', async () => {
-    const app = createApp({ env: { HOST: 'localhost' }, aiToolkit: { mountRoutes() {} } });
+    const app = createApp({ env: { HOST: 'localhost' } });
     const api = request(app);
     const responses = await Promise.all([
       api.post('/api/gedcom/import').send({ dbName: 'Concurrent Tree', content: aliceGedcom }),
