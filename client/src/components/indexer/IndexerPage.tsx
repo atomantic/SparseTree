@@ -1,11 +1,14 @@
-import { useEffect, useState, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useEffect, useState, useRef, useId } from 'react';
+import { useSearchParams } from '../../lib/router';
 import type { IndexerStatus } from '@fsf/shared';
 import { api } from '../../services/api';
 import { useBrowserConnection } from '../../hooks/useBrowserConnection';
 import { useSSE } from '../../hooks/useSSE';
+import { useSidebar } from '../../context/SidebarContext';
 
 export function IndexerPage() {
+  const { refreshDatabases } = useSidebar();
+  const fieldId = useId();
   const [searchParams] = useSearchParams();
   const {
     browserStatus,
@@ -30,10 +33,11 @@ export function IndexerPage() {
   useEffect(() => {
     api.getIndexerStatus()
       .then(s => {
+        if (s?.error) setError(s.error);
         // If loading with a different rootId in URL, don't show stale stats from a previous run
         const urlRootId = searchParams.get('rootId');
-        if (urlRootId && s?.status !== 'running') {
-          // Clear progress for non-running states when loading with a rootId in URL
+        if (urlRootId && s?.status !== 'running' && s?.status !== 'stopping') {
+          // Clear progress from finished jobs when opening the page with a rootId.
           setStatus(s ? { ...s, progress: undefined } : null);
         } else {
           setStatus(s);
@@ -62,9 +66,11 @@ export function IndexerPage() {
     },
     completed: () => {
       api.getIndexerStatus().then(setStatus);
+      void refreshDatabases();
     },
     stopped: () => {
       api.getIndexerStatus().then(setStatus);
+      void refreshDatabases();
     },
     error: (event) => {
       const data = JSON.parse(event.data || '{}');
@@ -72,6 +78,7 @@ export function IndexerPage() {
         setError(data.data.message);
       }
       api.getIndexerStatus().then(setStatus);
+      void refreshDatabases();
     },
   });
 
@@ -140,6 +147,8 @@ export function IndexerPage() {
   };
 
   const isRunning = status?.status === 'running';
+  const isStopping = status?.status === 'stopping';
+  const isActive = isRunning || isStopping;
   const canStartIndexing = browserStatus?.connected && browserStatus?.familySearchLoggedIn && rootId;
 
   return (
@@ -186,7 +195,7 @@ export function IndexerPage() {
               <button
                 onClick={handleLaunchBrowser}
                 disabled={isLaunching}
-                className="px-3 py-2 min-h-[40px] text-sm bg-app-accent text-app-text rounded hover:bg-app-accent-hover disabled:opacity-50"
+                className="px-3 py-2 min-h-[40px] text-sm bg-app-accent text-white rounded hover:bg-app-accent-hover disabled:opacity-50"
               >
                 {isLaunching ? 'Launching...' : 'Launch Browser'}
               </button>
@@ -196,7 +205,7 @@ export function IndexerPage() {
               <button
                 onClick={handleConnectBrowser}
                 disabled={isConnecting}
-                className="px-3 py-2 min-h-[40px] text-sm bg-app-accent text-app-text rounded hover:bg-app-accent-hover disabled:opacity-50"
+                className="px-3 py-2 min-h-[40px] text-sm bg-app-accent text-white rounded hover:bg-app-accent-hover disabled:opacity-50"
               >
                 {isConnecting ? 'Connecting...' : 'Connect'}
               </button>
@@ -206,7 +215,7 @@ export function IndexerPage() {
               <button
                 onClick={handleOpenFamilySearch}
                 disabled={isConnecting}
-                className="px-3 py-2 min-h-[40px] text-sm bg-app-accent text-app-text rounded hover:bg-app-accent-hover disabled:opacity-50"
+                className="px-3 py-2 min-h-[40px] text-sm bg-app-accent text-white rounded hover:bg-app-accent-hover disabled:opacity-50"
               >
                 Open FamilySearch
               </button>
@@ -226,7 +235,7 @@ export function IndexerPage() {
           <h2 className="font-semibold mb-2 text-app-text">Status</h2>
           <div className="flex items-center gap-2 mb-3">
             <span className={`w-3 h-3 rounded-full ${
-              isRunning ? 'bg-app-success animate-pulse' :
+              isActive ? 'bg-app-success animate-pulse' :
               status?.status === 'completed' ? 'bg-app-success' : 'bg-app-text-subtle'
             }`} />
             <span className="capitalize text-app-text-secondary">{status?.status || 'Loading...'}</span>
@@ -239,7 +248,7 @@ export function IndexerPage() {
                 <div>Cached: <span className="text-app-text font-medium">{status.progress.cached}</span></div>
                 <div>Gen: <span className="text-app-text font-medium">{status.progress.generations}</span></div>
               </div>
-              {status.progress.currentPerson && isRunning && (
+              {status.progress.currentPerson && isActive && (
                 <div className="text-xs text-app-text-muted pt-1 border-t border-app-border mt-2">
                   Current: <span className="text-app-text">{status.progress.currentPerson}</span>
                 </div>
@@ -247,13 +256,13 @@ export function IndexerPage() {
             </div>
           )}
 
-          {isRunning && (
+          {isActive && (
             <button
               onClick={handleStop}
-              disabled={loading}
+              disabled={loading || isStopping}
               className="w-full mt-4 px-4 py-2 min-h-[40px] bg-app-error text-white rounded-md hover:opacity-90 disabled:opacity-50"
             >
-              {loading ? 'Stopping...' : 'Stop Indexing'}
+              {loading || isStopping ? 'Stopping...' : 'Stop Indexing'}
             </button>
           )}
         </div>
@@ -264,10 +273,11 @@ export function IndexerPage() {
 
           <div className="space-y-3">
             <div>
-              <label className="block text-sm font-medium text-app-text-secondary mb-1">
+              <label htmlFor={`${fieldId}-root`} className="block text-sm font-medium text-app-text-secondary mb-1">
                 Root Person ID *
               </label>
               <input
+                id={`${fieldId}-root`}
                 type="text"
                 value={rootId}
                 onChange={e => setRootId(e.target.value.toUpperCase())}
@@ -278,10 +288,11 @@ export function IndexerPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-sm font-medium text-app-text-secondary mb-1">
+                <label htmlFor={`${fieldId}-max-gens`} className="block text-sm font-medium text-app-text-secondary mb-1">
                   Max Gens
                 </label>
                 <input
+                  id={`${fieldId}-max-gens`}
                   type="number"
                   value={maxGenerations}
                   onChange={e => setMaxGenerations(e.target.value)}
@@ -291,10 +302,11 @@ export function IndexerPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-app-text-secondary mb-1">
+                <label htmlFor={`${fieldId}-cache`} className="block text-sm font-medium text-app-text-secondary mb-1">
                   Cache
                 </label>
                 <select
+                  id={`${fieldId}-cache`}
                   value={cacheMode}
                   onChange={e => setCacheMode(e.target.value as 'all' | 'complete' | 'none')}
                   className="w-full px-3 py-2 min-h-[40px] border rounded-md bg-app-bg text-app-text border-app-border focus:border-app-accent focus:outline-none text-sm"
@@ -308,10 +320,11 @@ export function IndexerPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-sm font-medium text-app-text-secondary mb-1">
+                <label htmlFor={`${fieldId}-oldest`} className="block text-sm font-medium text-app-text-secondary mb-1">
                   Oldest Year
                 </label>
                 <input
+                  id={`${fieldId}-oldest`}
                   type="text"
                   value={oldest}
                   onChange={e => setOldest(e.target.value)}
@@ -321,10 +334,11 @@ export function IndexerPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-app-text-secondary mb-1">
+                <label htmlFor={`${fieldId}-ignore`} className="block text-sm font-medium text-app-text-secondary mb-1">
                   Ignore IDs
                 </label>
                 <input
+                  id={`${fieldId}-ignore`}
                   type="text"
                   value={ignoreIds}
                   onChange={e => setIgnoreIds(e.target.value.toUpperCase())}
@@ -336,13 +350,13 @@ export function IndexerPage() {
 
             <button
               onClick={handleStart}
-              disabled={loading || !canStartIndexing || isRunning}
-              className="w-full px-4 py-2 min-h-[40px] bg-app-accent text-app-text rounded-md hover:bg-app-accent-hover disabled:opacity-50 disabled:cursor-not-allowed"
+              disabled={loading || !canStartIndexing || isActive}
+              className="w-full px-4 py-2 min-h-[40px] bg-app-accent text-white rounded-md hover:bg-app-accent-hover disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {loading ? 'Starting...' : 'Start Indexing'}
+              {loading && !isActive ? 'Starting...' : 'Start Indexing'}
             </button>
 
-            {!canStartIndexing && rootId && !isRunning && (
+            {!canStartIndexing && rootId && !isActive && (
               <p className="text-xs text-app-warning text-center">
                 {!browserStatus?.connected
                   ? 'Connect to browser first'

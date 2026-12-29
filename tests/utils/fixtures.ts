@@ -8,7 +8,7 @@ import { fileURLToPath } from 'url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const FIXTURES_DIR = join(__dirname, '..', '__fixtures__');
-const REAL_DATA_DIR = join(__dirname, '..', '..', 'data', 'person');
+const REAL_DATA_DIR = join(__dirname, '..', '..', 'data', 'provider-cache', 'familysearch');
 
 /**
  * Load a JSON fixture file
@@ -23,7 +23,7 @@ export const loadFixture = <T = unknown>(relativePath: string): T => {
 };
 
 /**
- * Load a real FamilySearch API response from the data/person directory
+ * Load a real FamilySearch API response from the FamilySearch provider cache
  * Useful for creating realistic test fixtures
  */
 export const loadRealPersonData = <T = unknown>(personId: string): T => {
@@ -62,6 +62,7 @@ export const createFamilySearchResponse = (overrides: Partial<{
   deathPlace: string;
   living: boolean;
   parents: string[];
+  spouses: string[];
   occupation: string;
   bio: string;
 }> = {}): Record<string, unknown> => {
@@ -75,6 +76,7 @@ export const createFamilySearchResponse = (overrides: Partial<{
     deathPlace = 'Test City, Test State',
     living = false,
     parents = [],
+    spouses,
     occupation,
     bio,
   } = overrides;
@@ -148,6 +150,7 @@ export const createFamilySearchResponse = (overrides: Partial<{
           deathDate,
           deathPlace,
           familiesAsChild,
+          ...(spouses && { familiesAsParent: spouses.map(id => ({ parent2: { resourceId: id } })) }),
         },
       },
     ],

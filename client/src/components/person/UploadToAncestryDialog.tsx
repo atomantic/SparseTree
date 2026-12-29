@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react';
-import { X, Upload, Loader2, Check, AlertCircle, ArrowRight, Camera, User, Calendar, MapPin } from 'lucide-react';
-import toast from 'react-hot-toast';
+import { useState, useEffect, useId, useRef } from 'react';
+import { X, Upload, Loader2, Check, AlertCircle, ArrowRight, Camera, User, Calendar, MapPin } from '../../lib/icons';
+import toast from '../../lib/toast';
 import { api, BASE_URL } from '../../services/api';
 import type { FieldDifference, PhotoComparison } from '../../services/api';
+import { AccessibleDialog } from '../ui/AccessibleDialog';
 
 interface UploadToAncestryDialogProps {
   dbId: string;
@@ -11,9 +12,12 @@ interface UploadToAncestryDialogProps {
 }
 
 export function UploadToAncestryDialog({ dbId, personId, onClose }: UploadToAncestryDialogProps) {
+  const titleId = useId();
+  const closeRef = useRef<HTMLButtonElement>(null);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [differences, setDifferences] = useState<FieldDifference[]>([]);
   const [photo, setPhoto] = useState<PhotoComparison | null>(null);
   const [selectedFields, setSelectedFields] = useState<Set<string>>(new Set());
@@ -22,7 +26,7 @@ export function UploadToAncestryDialog({ dbId, personId, onClose }: UploadToAnce
     loadComparison();
   }, [dbId, personId]);
 
-  const loadComparison = async () => {
+  const loadComparison = async (retryFields?: ReadonlySet<string>) => {
     setLoading(true);
     setError(null);
 
@@ -38,12 +42,13 @@ export function UploadToAncestryDialog({ dbId, personId, onClose }: UploadToAnce
       // Pre-select fields that have differences
       const preSelected = new Set<string>();
       for (const diff of result.differences || []) {
-        if (diff.canUpload && diff.localValue) {
+        if (diff.canUpload && diff.localValue && (!retryFields || retryFields.has(diff.field))) {
           preSelected.add(diff.field);
         }
       }
-      // Pre-select photo if it differs
-      if (result.photo?.localPhotoUrl && result.photo?.photoDiffers) {
+      // Leave replacement photos unselected.
+      if (result.photo?.localPhotoUrl && result.photo.photoDiffers &&
+          (retryFields ? retryFields.has('photo') : !result.photo.fsHasPhoto)) {
         preSelected.add('photo');
       }
       setSelectedFields(preSelected);
@@ -68,9 +73,10 @@ export function UploadToAncestryDialog({ dbId, personId, onClose }: UploadToAnce
     if (selectedFields.size === 0) return;
 
     setUploading(true);
+    setUploadError(null);
 
     const result = await api.uploadToAncestry(dbId, personId, Array.from(selectedFields)).catch(err => {
-      toast.error(err.message);
+      setUploadError(err.message);
       return null;
     });
 
@@ -79,9 +85,15 @@ export function UploadToAncestryDialog({ dbId, personId, onClose }: UploadToAnce
         const uploadedCount = result.uploaded.length;
         toast.success(`Successfully uploaded ${uploadedCount} field${uploadedCount > 1 ? 's' : ''} to Ancestry`);
         onClose();
-      } else if (result.errors.length > 0) {
-        const errorMessages = result.errors.map(e => `${e.field}: ${e.error}`).join('\n');
-        toast.error(`Upload errors:\n${errorMessages}`);
+      } else {
+        const details = result.errors.map(({ field, error }) => field === '*' ? error : `${field}: ${error}`).join('\n');
+        const summary = result.uploaded.length ? `Uploaded ${result.uploaded.length} field(s). Some changes failed.` : 'Upload failed.';
+        setUploadError(details ? `${summary}\n${details}` : summary);
+        if (result.uploaded.length > 0) {
+          const retryFields = new Set(selectedFields);
+          for (const field of result.uploaded) retryFields.delete(field);
+          await loadComparison(retryFields);
+        }
       }
     }
 
@@ -98,18 +110,19 @@ export function UploadToAncestryDialog({ dbId, personId, onClose }: UploadToAnce
   const hasSelections = selectedFields.size > 0;
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={onClose}>
-      <div
-        className="bg-app-card rounded-lg border border-app-border shadow-xl max-w-lg w-full mx-4 max-h-[80vh] flex flex-col"
-        onClick={e => e.stopPropagation()}
-      >
+    <AccessibleDialog open labelledBy={titleId} initialFocusRef={closeRef} canClose={!uploading} onClose={onClose}>
+      <div className="bg-app-card rounded-lg border border-app-border shadow-xl max-w-lg w-full max-h-[80vh] flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-app-border">
-          <h2 className="text-lg font-semibold text-app-text flex items-center gap-2">
+          <h2 id={titleId} className="text-lg font-semibold text-app-text flex items-center gap-2">
             <Upload size={20} className="text-emerald-500" />
             Upload to Ancestry
           </h2>
           <button
+            type="button"
+            ref={closeRef}
+            aria-label="Close"
+            disabled={uploading}
             onClick={onClose}
             className="text-app-text-muted hover:text-app-text transition-colors"
           >
@@ -137,7 +150,7 @@ export function UploadToAncestryDialog({ dbId, personId, onClose }: UploadToAnce
           ) : (
             <div className="space-y-4">
               <p className="text-sm text-app-text-muted">
-                Select the data you want to upload to Ancestry. Click on a row to toggle selection.
+                Select the data you want to upload to Ancestry.
               </p>
 
               {/* Field Differences */}
@@ -145,43 +158,43 @@ export function UploadToAncestryDialog({ dbId, personId, onClose }: UploadToAnce
                 <div className="space-y-2">
                   <h3 className="text-sm font-medium text-app-text-subtle">Vital Information</h3>
                   {differences.map(diff => (
-                    <div
+                    <label
                       key={diff.field}
-                      className={`p-3 rounded-lg border cursor-pointer transition-colors ${
+                      className={`block p-3 rounded-lg border cursor-pointer transition-colors ${
                         selectedFields.has(diff.field)
                           ? 'bg-emerald-500/10 border-emerald-500/30'
                           : 'bg-app-bg border-app-border hover:border-emerald-500/30'
                       }`}
-                      onClick={() => diff.canUpload && toggleField(diff.field)}
                     >
-                      <div className="flex items-start gap-3">
-                        {/* Checkbox */}
-                        <div className={`flex-shrink-0 w-5 h-5 rounded border mt-0.5 flex items-center justify-center ${
-                          selectedFields.has(diff.field)
-                            ? 'bg-emerald-500 border-emerald-500'
-                            : 'border-app-border'
-                        }`}>
-                          {selectedFields.has(diff.field) && <Check size={14} className="text-white" />}
-                        </div>
+                      <span className="flex items-start gap-3">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 size-5 shrink-0 accent-emerald-600"
+                          checked={selectedFields.has(diff.field)}
+                          disabled={!diff.canUpload || uploading}
+                          onChange={() => toggleField(diff.field)}
+                        />
 
                         {/* Field Content */}
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 mb-1">
+                        <span className="flex-1 min-w-0">
+                          <span className="flex items-center gap-2 mb-1">
                             {getFieldIcon(diff.field)}
                             <span className="font-medium text-app-text">{diff.label}</span>
-                          </div>
-                          <div className="flex items-center gap-2 text-sm">
+                          </span>
+                          <span className="flex items-center gap-2 text-sm">
                             <span className="text-app-success font-mono truncate">
-                              {Array.isArray(diff.localValue) ? diff.localValue.join(', ') : diff.localValue || '(empty)'}
+                              <span className="sr-only">Local: </span>
+                              {(Array.isArray(diff.localValue) ? diff.localValue.join(', ') : diff.localValue) || '(empty)'}
                             </span>
                             <ArrowRight size={12} className="text-app-text-subtle flex-shrink-0" />
                             <span className="text-app-text-muted font-mono truncate">
-                              {Array.isArray(diff.fsValue) ? diff.fsValue.join(', ') : diff.fsValue || '(empty)'}
+                              <span className="sr-only">Ancestry: </span>
+                              {(Array.isArray(diff.fsValue) ? diff.fsValue.join(', ') : diff.fsValue) || '(empty)'}
                             </span>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
+                          </span>
+                        </span>
+                      </span>
+                    </label>
                   ))}
                 </div>
               )}
@@ -190,82 +203,90 @@ export function UploadToAncestryDialog({ dbId, personId, onClose }: UploadToAnce
               {photo?.localPhotoUrl && photo?.photoDiffers && (
                 <div className="space-y-2">
                   <h3 className="text-sm font-medium text-app-text-subtle">Photo</h3>
-                  <div
-                    className={`p-3 rounded-lg border cursor-pointer transition-colors ${
+                  <label
+                    className={`block p-3 rounded-lg border cursor-pointer transition-colors ${
                       selectedFields.has('photo')
                         ? 'bg-emerald-500/10 border-emerald-500/30'
                         : 'bg-app-bg border-app-border hover:border-emerald-500/30'
                     }`}
-                    onClick={() => toggleField('photo')}
                   >
-                    <div className="flex items-start gap-3">
-                      {/* Checkbox */}
-                      <div className={`flex-shrink-0 w-5 h-5 rounded border mt-0.5 flex items-center justify-center ${
-                        selectedFields.has('photo')
-                          ? 'bg-emerald-500 border-emerald-500'
-                          : 'border-app-border'
-                      }`}>
-                        {selectedFields.has('photo') && <Check size={14} className="text-white" />}
-                      </div>
+                    <span className="flex items-start gap-3">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 size-5 shrink-0 accent-emerald-600"
+                        aria-label={`Profile Photo, Local photo, Ancestry ${photo.fsHasPhoto ? 'has a photo' : 'has no photo'}`}
+                        checked={selectedFields.has('photo')}
+                        disabled={uploading}
+                        onChange={() => toggleField('photo')}
+                      />
 
                       {/* Photo Content */}
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-2">
+                      <span className="flex-1 min-w-0">
+                        <span className="flex items-center gap-2 mb-2">
                           <Camera size={16} className="text-emerald-500" />
                           <span className="font-medium text-app-text">Profile Photo</span>
-                          <span className="text-xs px-1.5 py-0.5 bg-amber-500/20 text-amber-600 dark:text-amber-400 rounded">
+                          <span className="text-xs px-1.5 py-0.5 bg-amber-500/20 text-app-warning dark:text-amber-400 rounded">
                             {photo.fsHasPhoto ? 'Different from Ancestry' : 'Not on Ancestry'}
                           </span>
-                        </div>
+                        </span>
 
                         {/* Photo Preview */}
-                        <div className="flex items-center gap-4">
+                        <span className="flex items-center gap-4">
                           {/* Local Photo */}
-                          <div className="text-center">
+                          <span className="text-center">
                             <span className="text-xs text-app-text-subtle block mb-1">Local</span>
                             <img
                               src={`${BASE_URL}${photo.localPhotoUrl}`}
                               alt="Local photo"
                               className="w-16 h-16 rounded object-cover border border-app-success"
                             />
-                          </div>
+                          </span>
 
                           <ArrowRight size={16} className="text-app-text-subtle" />
 
                           {/* Ancestry Photo */}
-                          <div className="text-center">
+                          <span className="text-center">
                             <span className="text-xs text-app-text-subtle block mb-1">Ancestry</span>
                             {photo.fsHasPhoto ? (
-                              <div className="w-16 h-16 rounded bg-app-bg border border-app-border flex items-center justify-center">
+                              <span className="w-16 h-16 rounded bg-app-bg border border-app-border flex items-center justify-center">
                                 <span className="text-xs text-app-text-muted">Has photo</span>
-                              </div>
+                              </span>
                             ) : (
-                              <div className="w-16 h-16 rounded bg-app-bg border border-app-border flex items-center justify-center">
+                              <span className="w-16 h-16 rounded bg-app-bg border border-app-border flex items-center justify-center">
                                 <User size={24} className="text-app-text-subtle" />
-                              </div>
+                              </span>
                             )}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+                          </span>
+                        </span>
+                      </span>
+                    </span>
+                  </label>
                 </div>
               )}
             </div>
           )}
         </div>
 
+        {uploadError && (
+          <p role="alert" className="px-6 py-3 text-sm whitespace-pre-line text-app-error bg-app-error/10">
+            {uploadError}
+          </p>
+        )}
+
         {/* Footer */}
         <div className="flex items-center justify-between px-6 py-4 border-t border-app-border bg-app-bg/50">
           <button
+            type="button"
+            disabled={uploading}
             onClick={onClose}
             className="px-4 py-2 text-app-text-muted hover:text-app-text transition-colors"
           >
             Cancel
           </button>
           <button
+            type="button"
             onClick={handleUpload}
-            disabled={uploading || loading || !hasSelections}
+            disabled={uploading || loading || Boolean(error) || !hasSelections}
             className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded hover:bg-emerald-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {uploading ? (
@@ -282,6 +303,6 @@ export function UploadToAncestryDialog({ dbId, personId, onClose }: UploadToAnce
           </button>
         </div>
       </div>
-    </div>
+    </AccessibleDialog>
   );
 }

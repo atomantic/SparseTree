@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 /**
  * Playwright configuration for scraper tests only
- * These tests use their own mock servers, no webServer needed
+ * These tests use synthetic pages, no webServer needed
  */
 export default defineConfig({
   testDir: './tests/scraper',
@@ -27,5 +27,5 @@ export default defineConfig({
       },
     },
   ],
-  // No webServer - scraper tests use mock servers
+  // No webServer - scraper tests intercept all page requests
 });

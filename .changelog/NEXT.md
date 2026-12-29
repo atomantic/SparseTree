@@ -1,19 +1,156 @@
 # Unreleased Changes
 
+- **[issue-364] Pan and zoom family trees without D3** — All four tree views share mouse and touch navigation. Sparse-tree cards open from the keyboard, and the vertical view gains a reset control.
+
+- **[issue-365] Draw the migration map without Leaflet** — Explore the same light and dark maps with shared pan and zoom controls, keyboard-accessible ancestor markers, and person details.
+
+- **[issue-367] Replace react-hot-toast with a local notifier** — Toasts keep their durations, IDs, hover pause, theme colors, and screen reader announcements without react-hot-toast or goober.
+
+- **[issue-431] Keep the full tree when refreshing fewer generations** — Max Gens limits the refresh and keeps previously saved people in JSON and PostgreSQL.
+
+- **[issue-449] Keep local people linked when FamilySearch merges records** — Downloads keep the retired ID as an alias, so rebuilds preserve edits and favorites and links use the surviving ID. Downloads and scrapes stop when the surviving ID belongs to another local person.
+
+- **[issue-441] Preserve person IDs when moving to PostgreSQL** — The first rebuild reuses IDs from the old SQLite database so bookmarked person pages, saved photos, and augmentation files still work.
+
+- **[issue-369] Replace Express with a Node HTTP router** — API routing, request bodies, and UI asset delivery use Node.js directly, preserving authorization, timeouts, and live progress streams.
+
+- **[issue-405] Simplify Ancestry update progress and hint processing** — Progress events share a common format, and Ancestry hint processing checks for cancellation before clicks, navigation, and waits.
+
+- **[issue-368] Replace React Router with local navigation** — SparseTree uses browser history and an app-specific route matcher, preserving deep links, filters, focus, and Back and Forward navigation.
+- **[issue-426] Clear tree-scoped page results when switching trees** — Search, Find Path, and Data Integrity remount for a different tree, clearing results while preserving state across tabs within the same tree.
+
+- **[issue-419] Load more ancestors in Focus view** — Focus navigation fetches a person's parents when reaching the loaded generation limit and shows a loading state until they arrive.
+
+- **[issue-410] Remove unused code** — Deleted unused components, service methods, shared types, and test helpers while keeping the types still used by the person page.
+
+- **[issue-408] Verify API service behavior on PostgreSQL** — Route tests check validation and parameter forwarding with simple stubs. The PostgreSQL suite covers search, favorites, trees, and relationship persistence. Removed the in-memory SQLite test harness.
+
+- **[issue-360] Replace small dependencies with Node built-ins** — CLI parsing, terminal colors, ULID generation, CORS handling, SQLite test storage, and route input checks now use Node APIs or local validation, removing the six direct packages and their type packages.
+- **[issue-391] Show failed searches clearly** — Search errors announce the failure, clear earlier results, and offer a retry with the same filters.
+- **[issue-400] Keep FamilySearch photos on the selected person** — Portrait lookup now checks only the person's portrait control and header. Previously saved photos may be wrong; review identical `*-familysearch.*` files belonging to two people.
+- **[issue-413] Keep indexing controls in sync when stopping** — Stop works while connecting to the browser, and Start stays disabled until the previous job has stopped.
+
+- **[issue-390] Skip parent links when names conflict** — Bulk discovery leaves parents with two known, mismatching names unlinked and lists each child and both parent names in Integrity.
+- **[issue-370] Remove incorrect family links** — The person page lets you remove a parent, spouse, or child after confirmation. The people stay in the tree, and rebuilding from provider data respects the removal.
+
+- **[issue-422] Keep people from repeating in Find Path** — Shortest, Longest, and Random skip shared ancestors whose two lines would visit the same person twice.
+- **[issue-425] Refresh the sidebar after tree changes** — Removing a root, finishing or stopping indexing, or importing a GEDCOM tree updates the sidebar immediately.
+- **[issue-430] Include shared ancestors within the generation limit** — A shorter route to an ancestor can uncover more of their parents without fetching the ancestor again.
+- **[issue-432] Recover from page rendering errors** — A page drawing failure keeps the sidebar available and offers reload or dashboard navigation; switching pages clears the error.
+- **[issue-433] Isolate FamilySearch downloads and uploads** — Each operation uses and closes its own browser tab, so concurrent operations keep the right person open and leave your existing tabs alone.
+- **[issue-458] Match places before uploading to FamilySearch** — Birth and death uploads use the first suggestion that contains every requested place part. If suggestions are available and none match, the place is left unsaved.
+- **[issue-444] Continue legacy import past orphaned edits** — PostgreSQL imports preserve the remaining local data and report edits whose old event or claim row is missing, including during dry runs.
+
+- **[issue-376] Filter audit findings by person** — Tree Auditor badges and person pages show the person's findings even when the tree has more than 500 issues.
+- **[issue-424] Open the current tree in the sidebar** — Tree-scoped pages expand their matching sidebar section for current tree IDs.
+- **[issue-436] Survive PostgreSQL connection loss** — A dropped connection during a save or tree audit no longer exits the server.
+- **[issue-445] Recover backups into a fresh database** — Restore instructions now avoid mixing schemas and apply pending migrations before checking recovered data.
+
+- **[issue-388] Report ignored search filters** — JSON-only searches now say when Has photo or Generations Away was not applied.
+
+- **[issue-375] Remove retired Tree Auditor options** — Configure the depth limit and filter by checks and statuses the auditor produces. See missing provider links in Integrity → Coverage. Paused audits can still resume.
+
+- **[issue-355] Reload person data after reverting edits** — Reverting a name, birth date, or death date reloads the person so the original value appears immediately.
+
+- **[issue-359] Replace the AI toolkit runner** — AI discovery and prompt runs handle split streaming replies, recover from rate limits on the selected provider, and pass prompts directly to CLI providers. Provider responses report whether a key is saved.
+- **[issue-373] Audit controls work immediately after starting a run** — Pause and Cancel use the new run ID as soon as it appears in run history; pausing and resuming refreshes the controls without a page reload.
+- **[issue-398] Attribute imported facts to GEDCOM** — New imports record GEDCOM as the fact source. The database upgrade corrects older rows for people with GEDCOM identities and no FamilySearch identity while preserving local edits.
+- **[issue-411] Share favorites list components** — Both favorites pages use the same cards, filters, empty state, and pagination while keeping their tree-specific controls.
+
+- **[issue-399] Remove unused code** — Deleted unused exports, helpers, the ancestry card component, and obsolete fact type constants.
+
+- **[issue-371] Remember tree audit decisions** — Repeat tree and path audits skip open, rejected, and dismissed findings with the same description. Audit runs report how many new issues they added, and the database upgrade removes repeated open copies while keeping review history.
+
+- **[issue-382] Register WikiTree links for parent discovery** — Linking a WikiTree profile now records its external identity, and PostgreSQL backfills previously saved WikiTree links.
+
+- **[issue-381] Change or remove provider links** — Replace or remove Ancestry, WikiTree, Wikipedia, and LinkedIn links from the person page. Removing a link keeps downloaded photos.
+
+- **[issue-397] Show causes of death for imported GEDCOM trees** — Death searches now resolve a tree's root person ID to its stored database ID, so GEDCOM tree membership is applied correctly.
+
+- **[issue-330] Improve status text contrast in light theme** — Audit, integrity, ancestry update, provider comparison, edit, and favorite labels use theme-aware or paired light/dark text colors.
+
+- **[issue-335] Give app fields accessible names** — Form controls have accessible names that describe their purpose, and visible labels focus their fields.
+
+- **[issue-387] Show and retry places the map could not find** — Migration maps list failed place names and let users reset them for another geocoding attempt.
+
+- **[issue-378] Remove inaccurate UI promises** — Path Audit now asks for a person ID, and Ancestry Update no longer suggests it will create records.
+
+- **[issue-348] Provider photo replacements show the new image** — Choosing or refreshing a provider photo removes the stale primary or provider cache file with the other extension only after the replacement succeeds.
+
+- **[issue-336] Person page controls have clear accessible names** — Edit, save, cancel, revert, provider-use, add, and audit actions identify their field or finding; the person name and family sections are headings, and invalid dates are announced.
+
+- **[issue-417] Show newly loaded ancestors in Columns view** — Expanding a branch reveals new generations and updates the loaded depth. The visible-generation controls can hide and restore columns.
+
+- **[issue-418] Make horizontal generation controls work** — The horizontal pedigree starts at the loaded depth, limits visible ancestors to the selected generation count, and updates when more ancestors load.
+
+- **[issue-427] Search pagination keeps submitted filters** — Next and Previous keep browsing the same results while you edit the fields. Search and Enter apply the edits from page 1.
+
+- **[issue-421] Missing trees show an error** — Opening a missing tree offers a way back to the dashboard, and opening another tree starts a fresh load.
+- **[issue-439] Cancel Ancestry updates from another tab** — Opening the update page for the same tree shows the running update and enables Cancel.
+
+- **[issue-415] Load ancestors in tree views** — Horizontal, vertical, and columns views show newly loaded ancestors on the selected branch, including trees with a missing parent.
+
+- **[issue-339] Users can remove added aliases and occupations** — Local claims are highlighted and show a remove button; provider claims remain read-only.
+
+- **[issue-428] Keep Causes of Death results in sync with the search** — Late responses are ignored, and typing no longer adds browser history entries.
+
+- **[issue-414] Keep the vertical tree visible when branches share ancestors** — Closing shared branches keeps the tree on screen and lets you reopen those branches.
+
+- **[issue-393] Preserve saved trees during a rebuild** — Rebuild uses the FamilySearch provider cache, keeps people whose raw records are missing, and skips GEDCOM trees. Run `node scripts/migrate-legacy-cache.ts` first if raw records are still in `data/person`.
+
+## Privacy
+
+- **[issue-317] Remove AI discovery transcripts after runs finish** — Successful, failed, cancelled, and timed-out AI discovery runs now remove their saved transcripts unless AI debug mode is enabled. Existing transcripts in `data/ai/runs/` can be deleted by hand.
+
+- **[issue-385] Restore dismissed AI suggestions** — The AI Discovery start view lists dismissed people with their reason and date, and lets users restore one or all after confirmation. Restored people can be suggested again in a later run.
+
+- **[issue-316] Personal data stays out of server logs** — Server logs now omit provider sign-in queries, saved usernames, and family details from provider and search diagnostics. Indexer output remains available in the app. Run `pm2 flush sparsetree-server` to clear existing server logs.
+
+## Development setup
+
+- **[issue-363] Require Node.js 22.18 or newer** — Updated setup guidance, declared the root package engine requirement, and corrected the release workflow Node.js step label.
+
 ## Browser automation
+
+- **[issue-402] Download the FamilySearch portrait without reading page facts** — Download refreshes facts through the FamilySearch API and uses the browser to look for the portrait.
+
+- **[issue-384] Apply saved provider delays** — Discover All and Ancestry hint processing now use the delay ranges in `data/provider-config.json`. Obsolete provider settings are ignored.
+
+- **[issue-379] Respect provider auto-login settings** — Background jobs need auto-login enabled to sign in when a provider session expires. Existing sessions and the Providers page’s Login Now actions still work with auto-login off.
+
+- **[issue-403] Report Ancestry hints that could not be saved** — Hint counts include confirmed saves, and the person page shows the first failure even when other hints were saved.
+
+- **[issue-456] Ancestry name uploads preserve known surnames** — Quick Edit uses the existing surname to split names and reports an error when the split is ambiguous.
 
 - SparseTree now reuses an already-running shared browser (e.g. PortOS's Chrome on CDP port 5556) instead of always launching its own. When a shared browser is reachable it connects to that one and skips starting a second Chrome process; it only launches its own browser (port 9920) as a fallback when no shared browser is found. The Browser settings page shows whether the active browser is "Shared" or "Own", and the shared ports / preference are configurable.
 
 ## App launch
 
+- **[issue-452] Updates work without PostgreSQL** — The updater skips schema migrations when `DATABASE_URL` is unset or empty and continues to the restart step.
+
 - Starting the app (via `pm2 start` or `./update.sh`) now automatically opens the SparseTree UI in a browser tab once the dev server is ready, so you no longer have to remember and type the local URL.
 
 ## Data storage resilience
+
+- **[issue-412] Preserve trees when indexing stops or FamilySearch fails** — Indexing falls back to saved records after failed requests and finishes from disk after Stop or session expiration. The Indexer reports an expired session and prompts you to log in again.
+
+- **[issue-394] Keep mothers in the correct position when the father is unknown** — FamilySearch imports, ancestry trees, provider comparisons, and GEDCOM exports now preserve the mother's role. The database upgrade also corrects lone FamilySearch father links to female parents.
+
+- **[issue-353] Confirm before replacing a tree with a GEDCOM import** — Importing under a name that resolves to an existing tree now asks before replacing it. Change the name to import a separate tree, or confirm replacement when importing a newer export of the same file.
+
+- **[issue-455] Preserve original photos during FamilySearch downloads** — A completed download replaces the FamilySearch cache entry without overwriting the uploaded source photo. Failed downloads preserve existing photos, and uploads replace broken cache links.
+- **[issue-438] Resume interrupted tree audits after a server restart** — Interrupted audits return to their last saved checkpoint, and pending cancellations are finalized when the server starts.
 
 - **[issue-150] PostgreSQL core reads with JSON fallback** — Database browsing, person loads, generations, and statistics now use the rebuilt PostgreSQL store, fall back to JSON during outages, and preserve source data when database cleanup cannot complete.
 - The app now falls back to reading family-tree data from JSON files when the SQLite database driver can't be loaded, instead of every page failing to load. Previously a missing/incompatible native SQLite binary caused all data endpoints (and avatars on the dashboard and sidebar) to return errors.
 
 ## Internal
+
+- **[issue-404] Test production page readers** — Scraper tests run the Ancestry and FamilySearch readers on synthetic pages. Removed the unused mock selector checks and the coverage upload that had no generated report.
+
+- **[issue-461] Test FamilySearch and Ancestry uploads** — Offline browser tests check submitted names, dates, and places. PostgreSQL tests verify the upload comparison after local edits and for living people.
+
+- **[issue-463] Smoke-test every application page in CI** — Replaced the old browser suite with mocked route rendering tests and removed the obsolete E2E and handwritten feature coverage reports (#409).
 
 - **[issue-152] PostgreSQL relationships and identities** — Family navigation, provider links, integrity checks, and migration maps now use PostgreSQL, with atomic relationship creation and awaited identity updates.
 
@@ -26,7 +163,13 @@
 - Dev server binds all interfaces and accepts Tailscale `*.ts.net` hostnames, so the UI is reachable across the tailnet (over plain HTTP, or HTTPS when fronted by `tailscale serve`).
 - PM2 launches the vite UI via the repo-root bin path with an explicit node interpreter, fixing a crash loop (`ERR_MODULE_NOT_FOUND`) that left port 6373 down when npm hoisted vite out of the client workspace.
 
+- **[issue-462] Test protection for hand-entered data** — PostgreSQL integration tests cover scoped tree cleanup, re-indexing, edit reversal, and person edits.
+
 ## Added
+
+- **[issue-356] Complete the API reference** — Document all mounted SparseTree and AI Toolkit API routes, including SSE streams and the current behavior of the shadowed AI provider status-list route.
+
+- **[issue-372] Show saved verification decisions and notes** — The Verification Queue lists decisions by outcome, including their notes and dates. Review again clears a decision so the subject can return to the queue.
 
 - Guided verification queue for recording person and parent-link decisions in PostgreSQL, with progress by generation and automatic resume.
 
@@ -41,6 +184,8 @@
 - File size guard: `npm run check:file-sizes` (wired into CI) fails the build if tracked god-files grow beyond their recorded budget. Locks in shrinkage wins from the Phase 15 god-file remediation
 
 ## Changed
+
+- **[issue-406] Reuse one provider link updater** — Wikipedia, Ancestry, LinkedIn, and WikiTree share platform metadata updates. Missing scrape data preserves saved photos and descriptions, and provider identity registration stays consistent.
 
 - Person pages load family members and photo availability in a single request and refresh them after relationship and photo changes.
 - Update Yargs to 18.2.1, Vite to 8.4.2, and Lucide React to 1.89.0.
@@ -72,7 +217,52 @@
 
 ## Fixed
 
-- **[issue-349] Larger GEDCOM files** — GEDCOM files up to 50 MB can be validated, previewed and imported. Anything over 100 KB was rejected and shown as a validation error.
+- **[issue-420] Keep ancestry views in sync with navigation** — History and tree links open the person in the address, and late responses cannot replace the current view.
+
+- **[issue-435] Keep provider downloads moving** — Wikipedia and WikiTree fetches follow HTTPS redirects, report failed responses, and time out. Canceling Ancestry Update interrupts its active photo download.
+
+- **[issue-443] Import local edits from large SQLite trees** — The PostgreSQL importer skips unused provider records, keeps edited provider facts, and reports why a legacy snapshot could not be read.
+- **[issue-442] Preserve relatives and links from legacy SQLite trees** — The PostgreSQL importer brings over non-FamilySearch IDs, people, tree memberships, relationships, and favorites. To recover data missed by an earlier import, use a separate empty PostgreSQL database.
+
+- **[issue-460] Keep Ancestry upload comparisons current** — Successful uploads update the local comparison. Equivalent date formats match, and replacement photos are optional.
+
+- **[issue-448] Import favorites after each tree rebuild** — Trees added to PostgreSQL later pick up their saved favorites, notes, and tags without a server restart. Removed favorites stay removed.
+
+- **[issue-437] Show failures during Ancestry Update** — Failed hint and download steps show their reasons and count toward the final result. The update stops with instructions to sign in when it cannot restore the Ancestry session.
+
+- **[issue-434] Keep saved profiles when provider downloads fail** — Failed Ancestry and WikiTree downloads show the reason and preserve saved facts and photos.
+
+- **[issue-377] Show accurate Tree Auditor summary counts** — Summary cards use database-wide SQL counts on page load and refresh after audits and issue or change updates.
+
+- **[issue-386] Remove unusable background AI discovery** — Removed the unconsumed background discovery routes and service path; AI Discovery continues through the quick flow, which returns candidates for review and dismissal.
+
+- **[issue-383] Hide unsupported 23andMe coverage** — Coverage checks now use FamilySearch, Ancestry, and WikiTree; the 23andMe provider card only appears when saved credentials can be removed.
+
+- **[issue-343] Keep known parents when linking Ancestry profiles** — Matching parents can gain an Ancestry identity without adding another person or relationship. The comparison table offers Use for missing parents only.
+
+- Preserve typed aliases and occupations when saving fails; report failed add and remove requests.
+
+- **[issue-346] Include provider-added parents in the tree** — Parents added from provider data or by linking an Ancestry profile show up in searches, person lists, and exports. A migration restores eligible parents added before the fix.
+
+- **[issue-374] Keep Tree Auditor gender fixes through re-indexing** — A rebuild preserves a gender correction while provider data still reports an unknown value. A later concrete provider value can replace it.
+
+- **[issue-396] Show saved favorite notes and tags in the sparse tree** — Favorite details come from the tree’s saved favorites.
+
+- **[issue-327] Keyboard navigation in Favorites, Remove Root, and AI Discovery** — The dialogs keep keyboard focus inside, close with Escape, and return focus to their launch buttons. Favorites actions and save errors stay inside the dialog.
+
+- **[issue-407] Parent discovery explains missing Ancestry tree numbers** — SparseTree reports the missing tree number before opening a provider page.
+
+- Report a save error for favorites and person details when configured PostgreSQL is unavailable, preserving their JSON backups. (#447)
+
+- **[issue-352] Browser launch and test stop outcomes** — Preserve failed operation messages in successful HTTP response envelopes so the UI can display the server result and refresh status.
+- **[issue-314] AI discovery excludes possibly living people** — Discovery leaves out people flagged as living and people born within the last 110 years who have no death or burial record. The discovery dialog explains that selected ancestor details go to the active AI provider.
+- **[issue-331] Mobile menu keyboard navigation** — The closed drawer is skipped when tabbing. Opening it focuses Close menu, and closing it with Escape or Close menu returns focus to Open menu.
+
+- **[issue-329] Higher-contrast text in both themes** — Dates, places, status labels, placeholders, and primary button labels are easier to read.
+- **[issue-334] Keyboard focus stays in the ancestry tree** — Vertical ancestor toggles retain focus when showing or hiding a branch. Horizontal ancestor loading keeps focus on the same person, and zooming preserves focus in both views.
+- **[issue-344] New roots include their ancestors** — Making a person a root now populates search, person lists, and statistics for the new tree. Calculate generations repairs older trees with missing memberships.
+
+- **[issue-349] Larger GEDCOM files** — Validation, preview and import accept request bodies up to 50 MB. Anything over 100 KB was rejected and shown as a validation error.
 - Provider badges and comparison labels now use consistent colors across the app, with higher-contrast text in the light theme.
 - The tree auditor now checks mismatched provider names, missing local parents, and likely duplicates that share a close relative. Stale provider records are listed in the Integrity page.
 
@@ -90,6 +280,7 @@
 - **[issue-175] Responsive ancestry tree controls** — Tree view headers now wrap cleanly at narrow widths, truncate long titles, and keep generation and zoom buttons at 44×44px touch targets.
 - **[issue-172] Relationship search results stay current** — Debounced searches are invalidated when the query, dialog visibility, or database context changes, so stale responses cannot replace visible candidates or clear a newer search's loading state.
 - **[issue-171] Accessible application dialogs** — Credential and relationship dialogs now expose labelled modal semantics, keep keyboard focus contained, restore focus when closed, and provide names for their controls.
+- **[issue-325] Keyboard-accessible provider uploads** — The Ancestry and FamilySearch upload dialogs keep focus inside, expose each field and photo as a labelled checkbox, and show upload errors where you can act on them.
 - **[issue-177] Mobile sidebar touch targets meet 44px minimum** — Primary navigation links, database expanders, the drawer close button, and the theme toggle in the mobile sidebar now render at a 44x44px minimum, matching the hamburger button, instead of the previous 40px.
 - **[issue-163] Provider operation failures stay actionable** — Browser connection and provider scraper failures now surface as recoverable errors instead of being reported as a logged-out session or an empty tree list.
 - **[issue-162] Provider refresh page cleanup** — Provider comparison refreshes now close their temporary browser page even when Ancestry navigation or scraping fails, preventing failed retries from accumulating pages in the shared browser.
@@ -103,9 +294,42 @@
 - **[issue-290] Provider comparison highlights added detail** in blue for compatible names, dates, and places, with a Use action and separate conflict counts.
 - `isLegacyFormat` augmentation type guard no longer crashes on string/null input
 - DELETE database route no longer sends success response on error (headers-already-sent crash)
-- **[issue-281] Day-first dates keep the real year** — Lifespans now use the year from dates such as "3 May 1979" instead of the day, and `npx tsx scripts/rebuild.ts --all` corrects the stored date years.
+- **[issue-281] Day-first dates keep the real year** — Lifespans now use the year from dates such as "3 May 1979" instead of the day, and `node scripts/rebuild.ts --all` corrects the stored date years.
+
+- **[issue-318] Purge works again and can erase a person** — `scripts/purge.ts` no longer crashes on nested data folders or deletes your augmentation data by default, and the new `--erase` option removes a person from PostgreSQL, data files and unshared photos.
+- **[issue-326] Keyboard access for narrow provider cards** — Profile links and provider actions respond to the keyboard, and expanding or collapsing a card keeps focus on its toggle.
+
+- **[issue-321] Parse full birth dates in quick AI discovery** — JSON-only discovery now uses the shared date parser, so day-first birth dates are filtered by their year when excluding ancient people.
+
+- **[issue-324] Dialog failures stay visible and accessible** — Platform link and relationship search/link/create errors now appear inside their open dialogs as announced alerts; platform URL errors are associated with the input, and credential errors are announced.
+
+- **[issue-337] Expose navigation and disclosure state to assistive technology** — Active sidebar links and page tabs announce the current page, expandable controls expose their state, and the ancestry view menu closes on Escape and returns focus to its button.
+
+- **[issue-338] Tree auditor person cards have clear accessible controls** — Each person card uses one named link for the avatar and details, and the ancestor control announces who it loads.
+
+- **[issue-345] Keep the latest person field edit** — Typed edits and provider values applied with Use share one override. Both upload comparisons use the current value, and you can revert applied places on the person page. The database upgrade keeps the newest existing override for each field.
+
+- **[issue-347] Compare only FamilySearch aliases as already uploaded** — Locally added aliases remain visible as alternate names that can be uploaded.
+
+- **[issue-350] Bad requests and missing trees return client errors** — Malformed or oversized JSON, missing request bodies, unknown trees and invalid root creation now return their appropriate 400, 404, 409 or 413 status with the standard error response. Expected client errors are logged as warnings; unexpected failures keep their 500 stack-trace logging.
+
+- **[issue-332] Page navigation is easier to follow with a keyboard or screen reader** — Browser tabs show the current page or person's name, page links move focus to the main content, and a Skip to content link bypasses the sidebar. Audit and integrity tab changes preserve focus.
+
+- **[issue-354] Keep manually added relatives after re-indexing** — Relatives connected to people in the rebuilt tree remain searchable and included in the tree’s member count.
+
+- **[issue-358] Run Prompt shows results without reloading** — Rebuilt the AI Providers page on the existing HTTP API. Prompts show completed output or a run error, and the browser no longer loads Socket.IO.
+
+- **[issue-340] Fetch missing photos from the desktop provider table** — The fetch action stays visible on missing photos for linked providers.
 
 ## Security
+
+- **[issue-320] FamilySearch test fixture anonymized** — Replaced real contributor and genealogy record identifiers, identity details, dates, and places with synthetic values while preserving the response structure used by both specs. The original fixture remains in Git history.
+
+- **[issue-311] Genealogy text cannot run commands** — AI discovery and AI runs now pass prompts and provider arguments to command-line providers as literal text, so record contents are never executed by the shell and discovery works with those providers. Command-line providers are refused on Windows.
+- **[issue-312] Other websites can no longer use the local API** — Without an API token, requests with a non-loopback `Host`, a foreign or `null` `Origin`, or a cross-site browser fetch are refused with HTTP 403, blocking DNS rebinding and cross-site requests. The local web UI, `curl` and scripts keep working.
+- **[issue-319] GEDCOM exports hide living people** — People who may be living are exported as "Living" with only sex and family links. To export their details, check "Include details of living people" on the export page or add `?includeLiving=true` to the API call.
+- **[issue-315] Failed automatic login no longer writes your password to the log** — When the password field could not be typed into during automatic login (for example, a hidden or disabled field), Playwright's error echoed the saved password into the server log as "Auto-login failed". The error is now a generic "Could not fill the password field". If you have seen "Auto-login failed" in your server log, clear that log and consider changing your saved provider password.
+- **[issue-313] Screenshots with family records removed** — Removed two root-level dashboard screenshots that showed real family records from the repository, and ignored root-level `*.png` files so screenshots are not committed there again. The images remain in Git history.
 
 - **[issue-284] Data file path containment** — Favorites, database, photo, and provider-cache operations keep IDs within their intended data directories. The API returns HTTP 400 for invalid file identifiers.
 
@@ -120,6 +344,10 @@
 
 ## Removed
 
+- **[issue-401] Remove unused provider readers and routes** — Deleted the obsolete FamilySearch person reader, provider tree and scrape endpoints, photo existence routes, and unused scraper helpers. Ancestry now always uses its working page-side vital reader.
+
+- **[issue-389] Remove unused whole-tree scraper API** — Provider scrapers now expose single-person downloads only; goals and provider docs describe supported imports and uploads.
+
 - Removed the legacy per-person favorites API and unused PostgreSQL-era client and server code. The global favorites list still shows saved legacy records.
 
 - Remove the unused MSW development dependency and its transitive packages.
@@ -132,3 +360,14 @@
 - Dead `/socket.io` Vite proxy config
 - Removed `lodash.sample` and its declaration file, replacing it with a typed random-element helper for graph path selection.
 - Removed the legacy provider sync API, including single-person imports and batch sync that could overwrite local tree data.
+
+- Removed unused person relationship endpoints and their unused client dialog. Adding relatives continues through the checked `link-relationship` route; `unlink-relationship` remains available.
+- Removed unused ancestry hint progress, status, and cancel endpoints. Single-person hint processing remains available.
+- Removed the legacy genealogy provider registry API and service. Existing `data/genealogy-providers.json` files are no longer read or modified; the provider screen continues to use `/api/scrape-providers`.
+
+- **[issue-451] Restore saved photos after enabling PostgreSQL** — Migrate FamilySearch photo filenames and recover pictures previously moved to blob storage while preserving existing photos.
+
+- **[issue-361] Run the API and CLI directly on Node.js** — Removed the runtime TypeScript loader and added build checks for syntax that Node cannot strip.
+- **[issue-366] Keep the client icons locally** — Replaced `lucide-react` with the 89 icons used by the app, preserving Lucide SVG defaults and adding a render regression test.
+
+- **[issue-395] Use corrected person details across the tree** — Search, favorites, paths, maps, statistics, anniversaries, verification, and the auditor now use local edits. Reverting a field restores the provider value.

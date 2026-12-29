@@ -1,25 +1,40 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
-import { Briefcase, Users, ExternalLink, GitBranch, Loader2, User, BookOpen, Heart, TreeDeciduous, Calendar, MapPin, Check, X, Copy } from 'lucide-react';
-import toast from 'react-hot-toast';
-import type { PersonFamily, PathResult, DatabaseInfo, PersonAugmentation } from '@fsf/shared';
+import { useParams, Link, useNavigate } from '../../lib/router';
+import { Briefcase, Users, ExternalLink, GitBranch, Loader2, User, BookOpen, Heart, TreeDeciduous, Calendar, MapPin, Check, X, Copy } from '../../lib/icons';
+import toast from '../../lib/toast';
+import type { PathResult, DatabaseInfo, PersonAugmentation } from '@fsf/shared';
 import { api, PersonOverrides, PersonClaim } from '../../services/api';
 import { FavoriteButton } from '../favorites/FavoriteButton';
 import { usePersonFamily } from '../../hooks/usePersonFamily';
+import { usePageTitle } from '../../hooks/usePageTitle';
 import { useSidebar } from '../../context/SidebarContext';
 import { EditableField } from '../ui/EditableField';
 import { EditableDate } from '../ui/EditableDate';
-import type { ListItem } from '../ui/EditableList';
-import type { VitalEventOverrides } from './VitalEventCard';
+import { VitalPlace } from './VitalPlace';
 import { UploadToFamilySearchDialog } from './UploadToFamilySearchDialog';
 import { UploadToAncestryDialog } from './UploadToAncestryDialog';
 import { ProviderDataTable } from './ProviderDataTable';
 import { LinkPlatformDialog } from './LinkPlatformDialog';
 import { RelationshipModal } from './RelationshipModal';
+import { FamilyMemberCard, RemoveRelationshipDialog, type RelationshipRemoval } from './PersonFamilyRelationship';
 import type { RelationshipType } from '../../types/relationship';
 
 import { PersonAuditIssues } from './PersonAuditIssues';
 import { CauseOfDeathSection } from './CauseOfDeathSection';
+import { ClaimTag, type ListItem } from './ClaimTag';
+
+interface VitalEventOverrides {
+  date?: {
+    value: string | null;
+    originalValue: string | null;
+    isOverridden: boolean;
+  };
+  place?: {
+    value: string | null;
+    originalValue: string | null;
+    isOverridden: boolean;
+  };
+}
 
 interface CachedLineage {
   path: PathResult;
@@ -74,7 +89,7 @@ function getOrdinal(n: number): string {
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
 
-function InlineAddInput({ onAdd, onCancel, placeholder }: { onAdd: (value: string) => void; onCancel: () => void; placeholder: string }) {
+function InlineAddInput({ onAdd, onCancel, placeholder, label }: { onAdd: (value: string) => void; onCancel: () => void; placeholder: string; label: string }) {
   const [value, setValue] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -98,68 +113,16 @@ function InlineAddInput({ onAdd, onCancel, placeholder }: { onAdd: (value: strin
           if (e.key === 'Escape') onCancel();
         }}
         placeholder={placeholder}
+        aria-label={label}
         className="flex-1 px-2 py-0.5 bg-app-bg border border-app-accent rounded text-app-text text-xs focus:outline-none focus:ring-1 focus:ring-app-accent"
       />
-      <button onClick={handleSubmit} className="p-0.5 text-app-success hover:bg-app-success/10 rounded" title="Add">
+      <button onClick={handleSubmit} className="p-0.5 text-app-success hover:bg-app-success/10 rounded" title={`Save ${label.toLowerCase()}`} aria-label={`Save ${label.toLowerCase()}`}>
         <Check size={14} />
       </button>
-      <button onClick={onCancel} className="p-0.5 text-app-error hover:bg-app-error/10 rounded" title="Cancel">
+      <button onClick={onCancel} className="p-0.5 text-app-error hover:bg-app-error/10 rounded" title={`Cancel adding ${label.toLowerCase()}`} aria-label={`Cancel adding ${label.toLowerCase()}`}>
         <X size={14} />
       </button>
     </div>
-  );
-}
-
-// Compact family member card with photo
-interface FamilyMemberCardProps {
-  person: PersonFamily['relatives'][string];
-  dbId: string;
-  gender?: 'male' | 'female';
-}
-
-function FamilyMemberCard({ person, dbId, gender }: FamilyMemberCardProps) {
-  const { id, lifespan, hasPhoto } = person;
-  const displayName = person.name || id.slice(0, 8);
-  const firstName = displayName.split(' ')[0];
-  // Use person's gender if available, otherwise use the passed gender prop
-  const effectiveGender = person.gender || gender;
-
-  return (
-    <Link
-      to={`/person/${dbId}/${id}`}
-      className="flex items-center gap-2 p-1.5 rounded-lg bg-app-bg/50 hover:bg-app-hover transition-colors group min-w-0"
-    >
-      {/* Photo or placeholder */}
-      {hasPhoto ? (
-        <img
-          src={api.getPhotoUrl(id)}
-          alt={displayName}
-          className="w-8 h-8 rounded-full object-cover flex-shrink-0"
-        />
-      ) : (
-        <div className="w-8 h-8 rounded-full bg-app-card flex items-center justify-center flex-shrink-0">
-          <User size={14} className="text-app-text-subtle" />
-        </div>
-      )}
-      {/* Name and lifespan */}
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1">
-          <span className="text-xs font-medium text-app-text truncate group-hover:text-app-accent">
-            {firstName}
-          </span>
-          {effectiveGender && effectiveGender !== 'unknown' && (
-            <span className={`text-[10px] ${effectiveGender === 'male' ? 'text-app-male' : 'text-app-female'}`}>
-              {effectiveGender === 'male' ? '♂' : '♀'}
-            </span>
-          )}
-        </div>
-        {lifespan && (
-          <span className="text-[10px] text-app-text-subtle truncate block">
-            {lifespan}
-          </span>
-        )}
-      </div>
-    </Link>
   );
 }
 
@@ -195,6 +158,9 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
   const [showUploadDialog, setShowUploadDialog] = useState(false);
   const [showAncestryUploadDialog, setShowAncestryUploadDialog] = useState(false);
   const [relationshipModalType, setRelationshipModalType] = useState<RelationshipType | null>(null);
+  const [relationshipRemoval, setRelationshipRemoval] = useState<RelationshipRemoval | null>(null);
+  const familySectionRef = useRef<HTMLDivElement>(null);
+  const focusFamilyAfterRemoval = useRef(false);
   const [hintsProcessing, setHintsProcessing] = useState(false);
 
   // Local overrides state
@@ -266,20 +232,25 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
     setLineageLoading(false);
   };
 
-  const handleScrape = async () => {
-    setScrapeLoading(true);
+  const downloadFamilySearchPhoto = async () => {
+    const toastId = toast.loading('Looking for a FamilySearch photo...');
+    const result = await api.scrapePerson(personId).catch(err => {
+      toast.error(`Photo download failed: ${err.message}`, { id: toastId });
+      return null;
+    });
 
-    const data = await api.scrapePerson(personId)
-      .catch(err => {
-        toast.error(err.message);
-        return null;
-      });
-
-    if (data) {
-      await refreshPhotoState();
-      toast.success('Person data scraped successfully');
+    if (result?.photoPath) {
+      toast.success('Photo downloaded', { id: toastId });
+    } else if (result) {
+      toast('No photo on the FamilySearch page', { id: toastId, icon: 'ℹ️' });
     }
 
+    await refreshPhotoState();
+  };
+
+  const handleScrape = async () => {
+    setScrapeLoading(true);
+    await downloadFamilySearchPhoto();
     setScrapeLoading(false);
   };
 
@@ -290,8 +261,8 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
 
     const data = await api.linkPlatform(personId, platform, url.trim())
       .catch(err => {
-        toast.error(err.message);
-        return null;
+        setLinkingLoading(false);
+        throw err;
       });
 
     if (data) {
@@ -368,31 +339,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
         toast.success('Person is up to date with FamilySearch');
       }
 
-      // Also scrape photo from FamilySearch as part of download
-      const scrapeToastId = toast.loading('Scraping FamilySearch page for photo...');
-      const scrapeData = await api.scrapePerson(personId).catch(err => {
-        toast.error(`Scraping failed: ${err.message}`, { id: scrapeToastId });
-        return null;
-      });
-
-      if (scrapeData) {
-        const parts: string[] = [];
-        if (scrapeData.fullName) parts.push(`Name: ${scrapeData.fullName}`);
-        if (scrapeData.birthDate) parts.push(`Birth: ${scrapeData.birthDate}`);
-        if (scrapeData.deathDate) parts.push(`Death: ${scrapeData.deathDate}`);
-
-        if (scrapeData.photoPath) {
-          parts.push('Photo downloaded');
-        }
-
-        if (parts.length > 0) {
-          toast.success(`Scraped: ${parts.join(', ')}`, { id: scrapeToastId, duration: 5000 });
-        } else {
-          toast.dismiss(scrapeToastId);
-          toast('No additional data found on FamilySearch page', { icon: 'ℹ️' });
-        }
-      }
-      await refreshPhotoState();
+      await downloadFamilySearchPhoto();
     }
 
     setSyncLoading(false);
@@ -407,22 +354,22 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
     });
 
     if (result) {
+      if (result.errors.length > 0) {
+        toast.error(`Hints processing failed: ${result.errors[0]}`);
+      } else if (result.hintsFound === 0) {
+        toast('No free hints available', { icon: 'ℹ️' });
+      }
+
       if (result.hintsProcessed > 0) {
         toast.success(`Processed ${result.hintsProcessed} free hints on Ancestry`);
         // Refresh data from Ancestry after processing hints
-        await handleRefreshProvider('ancestry');
-      } else if (result.hintsFound === 0) {
-        toast('No free hints available', { icon: 'ℹ️' });
-      } else if (result.errors.length > 0) {
-        toast.error(`Hints processing failed: ${result.errors[0]}`);
+        await api.refreshFromProvider(dbId, personId, 'ancestry').catch(err => {
+          toast.error(`Failed to refresh from Ancestry: ${err.message}`);
+        });
       }
     }
 
     setHintsProcessing(false);
-  };
-
-  const handleRefreshProvider = async (provider: 'ancestry' | 'wikitree' | 'familysearch') => {
-    await api.refreshFromProvider(dbId, personId, provider).catch(() => null);
   };
 
   // =============================================================================
@@ -466,8 +413,9 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
       fieldName,
     });
     await refreshOverrides();
+    await reload().catch(() => toast.error('Failed to refresh the person'));
     toast.success('Reverted to original');
-  }, [dbId, personId, refreshOverrides]);
+  }, [dbId, personId, refreshOverrides, reload]);
 
   const handleSaveVitalEventField = useCallback(async (eventType: string, fieldName: string, value: string, originalValue: string | null) => {
     await api.setPersonOverride(dbId, personId, {
@@ -486,21 +434,36 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
       fieldName: `${eventType}_${fieldName}`,
     });
     await refreshOverrides();
+    await reload().catch(() => toast.error('Failed to refresh the person'));
     toast.success('Reverted to original');
-  }, [dbId, personId, refreshOverrides]);
+  }, [dbId, personId, refreshOverrides, reload]);
+
+  const handleRevertPlace = async (eventType: 'birth' | 'death') => {
+    await handleRevertVitalEventField(eventType, 'place');
+  };
 
   const handleAddClaim = useCallback(async (predicate: string, value: string) => {
-    await api.addPersonClaim(dbId, personId, predicate, value);
-    await refreshOverrides();
-    await reload();
-    toast.success('Added');
+    try {
+      await api.addPersonClaim(dbId, personId, predicate, value);
+      await refreshOverrides();
+      await reload();
+      toast.success('Added');
+      return true;
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to add');
+      return false;
+    }
   }, [dbId, personId, refreshOverrides, reload]);
 
   const handleDeleteClaim = useCallback(async (claimId: string) => {
-    await api.deletePersonClaim(dbId, personId, claimId);
-    await refreshOverrides();
-    await reload();
-    toast.success('Deleted');
+    try {
+      await api.deletePersonClaim(dbId, personId, claimId);
+      await refreshOverrides();
+      await reload();
+      toast.success('Deleted');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to delete');
+    }
   }, [dbId, personId, refreshOverrides, reload]);
 
   // Called when a field value is applied from provider data (e.g., "Use" button)
@@ -541,7 +504,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
     };
   };
 
-  // Build ListItem array from claims for EditableList
+  // Build list item data from claims
   const buildClaimsListItems = (predicate: string): ListItem[] => {
     return claims
       .filter(c => c.predicate === predicate)
@@ -553,6 +516,16 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
         originalValue: c.originalValue,
       }));
   };
+
+  const displayNameOverride = getPersonOverride('display_name')?.overrideValue;
+  useEffect(() => {
+    if (!relationshipRemoval && focusFamilyAfterRemoval.current) {
+      focusFamilyAfterRemoval.current = false;
+      familySectionRef.current?.focus();
+    }
+  }, [relationshipRemoval]);
+
+  usePageTitle((displayNameOverride ?? family?.person.name) || 'Person');
 
   const loadError = error || familyError;
   if (loadError) {
@@ -622,7 +595,9 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
             {/* Name row */}
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mb-1">
               <EditableField
-                value={getPersonOverride('display_name')?.overrideValue ?? person.name}
+                label="Name"
+                heading
+                value={displayNameOverride ?? person.name}
                 originalValue={person.name}
                 isOverridden={!!getPersonOverride('display_name')}
                 onSave={async (value) => { await handleSavePersonField('display_name', value, person.name); }}
@@ -756,6 +731,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
               <Calendar size={14} className="text-app-success shrink-0" />
               <span className="text-app-text-muted">Birth:</span>
               <EditableDate
+                label="Birth date"
                 value={buildVitalEventOverrides('birth').date?.value ?? person.birth?.date}
                 originalValue={person.birth?.date}
                 isOverridden={buildVitalEventOverrides('birth').date?.isOverridden ?? false}
@@ -764,11 +740,11 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
                 emptyText="—"
                 compact
               />
-              {person.birth?.place && (
-                <span className="text-app-text-subtle text-xs truncate max-w-[150px]" title={person.birth.place}>
-                  • {person.birth.place}
-                </span>
-              )}
+              <VitalPlace
+                label="birth place"
+                value={person.birth?.place}
+                onRevert={getVitalEventOverride('birth', 'place') ? () => handleRevertPlace('birth') : undefined}
+              />
             </div>
 
             {/* Death */}
@@ -776,6 +752,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
               <Calendar size={14} className="text-app-error shrink-0" />
               <span className="text-app-text-muted">Death:</span>
               <EditableDate
+                label="Death date"
                 value={buildVitalEventOverrides('death').date?.value ?? person.death?.date}
                 originalValue={person.death?.date}
                 isOverridden={buildVitalEventOverrides('death').date?.isOverridden ?? false}
@@ -784,11 +761,11 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
                 emptyText="Living"
                 compact
               />
-              {person.death?.place && (
-                <span className="text-app-text-subtle text-xs truncate max-w-[150px]" title={person.death.place}>
-                  • {person.death.place}
-                </span>
-              )}
+              <VitalPlace
+                label="death place"
+                value={person.death?.place}
+                onRevert={getVitalEventOverride('death', 'place') ? () => handleRevertPlace('death') : undefined}
+              />
             </div>
 
             {/* Cause of death + story */}
@@ -815,19 +792,26 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
             <p role="status" className="mt-3 text-xs text-app-text-muted">Family members are temporarily unavailable.</p>
           )}
           {/* Family - Parents/Spouses/Children as compact cards */}
-          <div className="mt-3 pt-3 border-t border-app-border/50 grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div
+            ref={familySectionRef}
+            tabIndex={-1}
+            role="group"
+            aria-label="Family"
+            className="mt-3 pt-3 border-t border-app-border/50 grid grid-cols-1 md:grid-cols-3 gap-3"
+          >
             {/* Parents */}
             <div className="flex flex-wrap items-start gap-2 md:flex-col md:items-start md:gap-2 md:bg-app-bg/30 md:border md:border-app-border/50 md:rounded-lg md:p-2">
               <div className="flex items-center justify-between gap-2 text-xs text-app-text-muted w-24 shrink-0 pt-2 md:w-full md:pt-0 md:pb-1 md:border-b md:border-app-border/40">
                 <div className="flex items-center gap-1">
                 <Users size={12} />
-                Parents
+                <h2 className="font-normal">Parents</h2>
                 </div>
                 {person.parents.filter(id => id != null).length < 2 && (
                   <button
                     type="button"
                     className="text-[10px] text-app-accent hover:underline"
                     title="Add or link a parent"
+                    aria-label="Add parent"
                     onClick={() => {
                       const knownGenders = parents
                         .map(id => relatives[id].gender)
@@ -848,6 +832,8 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
                       key={parentId}
                       person={relatives[parentId]}
                       dbId={dbId}
+                      type={idx === 1 ? 'mother' : 'father'}
+                      onRemove={setRelationshipRemoval}
                       gender={idx === 0 ? 'male' : 'female'}
                     />
                   ) : null)}
@@ -862,12 +848,13 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
               <div className="flex items-center justify-between gap-2 text-xs text-app-text-muted w-24 shrink-0 pt-2 md:w-full md:pt-0 md:pb-1 md:border-b md:border-app-border/40">
                 <div className="flex items-center gap-1">
                 <Heart size={12} />
-                Spouse{spouses.length > 1 ? 's' : ''}
+                <h2 className="font-normal">Spouse{spouses.length > 1 ? 's' : ''}</h2>
                 </div>
                 <button
                   type="button"
                   className="text-[10px] text-app-accent hover:underline"
                   title="Add or link a spouse"
+                  aria-label="Add spouse"
                   onClick={() => setRelationshipModalType('spouse')}
                 >
                   + Add
@@ -880,6 +867,8 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
                       key={spouseId}
                       person={relatives[spouseId]}
                       dbId={dbId}
+                      type="spouse"
+                      onRemove={setRelationshipRemoval}
                     />
                   ))}
                 </div>
@@ -893,12 +882,13 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
               <div className="flex items-center justify-between gap-2 text-xs text-app-text-muted w-24 shrink-0 pt-2 md:w-full md:pt-0 md:pb-1 md:border-b md:border-app-border/40">
                 <div className="flex items-center gap-1">
                 <Users size={12} />
-                Children
+                <h2 className="font-normal">Children</h2>
                 </div>
                 <button
                   type="button"
                   className="text-[10px] text-app-accent hover:underline"
                   title="Add or link a child"
+                  aria-label="Add child"
                   onClick={() => setRelationshipModalType('child')}
                 >
                   + Add
@@ -911,6 +901,8 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
                       key={childId}
                       person={relatives[childId]}
                       dbId={dbId}
+                      type="child"
+                      onRemove={setRelationshipRemoval}
                     />
                   ))}
                 </div>
@@ -926,13 +918,14 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
           {/* Aliases as inline tags */}
           <div className="bg-app-card rounded-lg border border-app-border p-3">
             <div className="flex items-center justify-between mb-2">
-              <h3 className="flex items-center gap-1.5 text-xs font-semibold text-app-text-secondary">
+              <h2 className="flex items-center gap-1.5 text-xs font-semibold text-app-text-secondary">
                 <User size={14} className="text-app-accent" />
                 Also Known As
-              </h3>
+              </h2>
               <button
                 onClick={() => setAddingAlias(true)}
                 className="text-xs text-app-accent hover:underline"
+                aria-label="Add alias"
               >
                 + Add
               </button>
@@ -942,23 +935,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
                 [...buildClaimsListItems('alias')]
                   .sort((a, b) => a.value.toLowerCase().localeCompare(b.value.toLowerCase()))
                   .map(item => (
-                    <span
-                      key={item.id}
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs ${
-                        item.source === 'user' ? 'bg-app-accent/20 text-app-accent' : 'bg-app-bg text-app-text-secondary'
-                      }`}
-                    >
-                      {item.value}
-                      {item.source === 'user' && (
-                        <button
-                          onClick={() => handleDeleteClaim(item.id)}
-                          className="hover:text-app-error"
-                          title="Remove"
-                        >
-                          ×
-                        </button>
-                      )}
-                    </span>
+                    <ClaimTag key={item.id} item={item} kind="alias" onRemove={handleDeleteClaim} />
                   ))
               ) : (
                 !addingAlias && <span className="text-xs text-app-text-subtle">No aliases</span>
@@ -966,8 +943,11 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
             </div>
             {addingAlias && (
               <InlineAddInput
+                label="Alias"
                 placeholder="Enter new alias..."
-                onAdd={(value) => { handleAddClaim('alias', value); setAddingAlias(false); }}
+                onAdd={async (value) => {
+                  if (await handleAddClaim('alias', value)) setAddingAlias(false);
+                }}
                 onCancel={() => setAddingAlias(false)}
               />
             )}
@@ -976,13 +956,14 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
           {/* Occupations as inline tags */}
           <div className="bg-app-card rounded-lg border border-app-border p-3">
             <div className="flex items-center justify-between mb-2">
-              <h3 className="flex items-center gap-1.5 text-xs font-semibold text-app-text-secondary">
+              <h2 className="flex items-center gap-1.5 text-xs font-semibold text-app-text-secondary">
                 <Briefcase size={14} className="text-app-warning" />
                 Occupations
-              </h3>
+              </h2>
               <button
                 onClick={() => setAddingOccupation(true)}
                 className="text-xs text-app-accent hover:underline"
+                aria-label="Add occupation"
               >
                 + Add
               </button>
@@ -990,23 +971,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
             <div className="flex flex-wrap gap-1.5">
               {buildClaimsListItems('occupation').length > 0 ? (
                 buildClaimsListItems('occupation').map(item => (
-                  <span
-                    key={item.id}
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs ${
-                      item.source === 'user' ? 'bg-app-warning/20 text-app-warning' : 'bg-app-bg text-app-text-secondary'
-                    }`}
-                  >
-                    {item.value}
-                    {item.source === 'user' && (
-                      <button
-                        onClick={() => handleDeleteClaim(item.id)}
-                        className="hover:text-app-error"
-                        title="Remove"
-                      >
-                        ×
-                      </button>
-                    )}
-                  </span>
+                  <ClaimTag key={item.id} item={item} kind="occupation" onRemove={handleDeleteClaim} />
                 ))
               ) : (
                 !addingOccupation && <span className="text-xs text-app-text-subtle">No occupations</span>
@@ -1014,8 +979,11 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
             </div>
             {addingOccupation && (
               <InlineAddInput
+                label="Occupation"
                 placeholder="Enter new occupation..."
-                onAdd={(value) => { handleAddClaim('occupation', value); setAddingOccupation(false); }}
+                onAdd={async (value) => {
+                  if (await handleAddClaim('occupation', value)) setAddingOccupation(false);
+                }}
                 onCancel={() => setAddingOccupation(false)}
               />
             )}
@@ -1025,10 +993,10 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
           {/* Compact Biography Section */}
           <div className="bg-app-card rounded-lg border border-app-border p-3">
             <div className="flex items-center justify-between mb-2">
-              <h3 className="flex items-center gap-1.5 text-xs font-semibold text-app-text-secondary">
+              <h2 className="flex items-center gap-1.5 text-xs font-semibold text-app-text-secondary">
                 <BookOpen size={14} className="text-app-accent" />
                 Biography
-              </h3>
+              </h2>
             </div>
             {wikiDescription ? (
               <div className="space-y-2">
@@ -1047,6 +1015,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
               </div>
             ) : (
               <EditableField
+                label="Biography"
                 value={getPersonOverride('bio')?.overrideValue ?? person.bio}
                 originalValue={person.bio}
                 isOverridden={!!getPersonOverride('bio')}
@@ -1068,7 +1037,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
             dbId={dbId}
             personId={personId}
             localData={{
-              name: getPersonOverride('display_name')?.overrideValue ?? person.name,
+              name: displayNameOverride ?? person.name,
               birthDate: buildVitalEventOverrides('birth').date?.value ?? person.birth?.date ?? undefined,
               birthPlace: buildVitalEventOverrides('birth').place?.value ?? person.birth?.place ?? undefined,
               deathDate: buildVitalEventOverrides('death').date?.value ?? person.death?.date ?? undefined,
@@ -1095,6 +1064,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
             onShowUploadDialog={() => setShowUploadDialog(true)}
             onShowAncestryUploadDialog={() => setShowAncestryUploadDialog(true)}
             onShowLinkInput={(platform) => setLinkingPlatform(platform)}
+            onAugmentationChanged={setAugmentation}
             onPhotoChanged={refreshPhotoState}
             onFieldChanged={handleFieldApplied}
             onProcessAncestryHints={handleProcessAncestryHints}
@@ -1107,10 +1077,10 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
           {/* Lineage path - compact */}
           {lineage && lineage.path.length > 1 && (
             <div className="bg-app-card rounded-lg border border-app-border p-3">
-              <h3 className="flex items-center gap-1.5 text-xs font-semibold text-app-text-secondary mb-2">
+              <h2 className="flex items-center gap-1.5 text-xs font-semibold text-app-text-secondary mb-2">
                 <GitBranch size={14} className="text-app-warning" />
                 Lineage Path ({lineage.path.length} generations)
-              </h3>
+              </h2>
               <div className="flex flex-wrap gap-1">
                 {lineage.path.map((ancestor, idx) => (
                   <Link
@@ -1153,6 +1123,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
       {/* Link Platform Dialog */}
       <LinkPlatformDialog
         platform={linkingPlatform}
+        currentUrl={augmentation?.platforms.find(link => link.platform === linkingPlatform)?.url}
         onClose={() => setLinkingPlatform(null)}
         onLink={handleLinkPlatform}
         loading={linkingLoading}
@@ -1174,6 +1145,16 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
           }
         }}
       />
+      {relationshipRemoval && (
+        <RemoveRelationshipDialog
+          dbId={dbId}
+          personId={personId}
+          relationshipRemoval={relationshipRemoval}
+          reload={reload}
+          onClose={() => setRelationshipRemoval(null)}
+          onRemoved={() => { focusFamilyAfterRemoval.current = true; }}
+        />
+      )}
     </div>
   );
 }

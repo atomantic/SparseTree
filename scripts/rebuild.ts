@@ -1,35 +1,44 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env node
 /**
  * Rebuild database files from existing person JSON files
  * Uses the updated json2person extraction logic
  *
  * Usage:
- *   npx tsx scripts/rebuild.ts DB_ID           # Rebuild specific database
- *   npx tsx scripts/rebuild.ts --all           # Rebuild all databases
+ *   node scripts/rebuild.ts DB_ID           # Rebuild specific database
+ *   node scripts/rebuild.ts --all           # Rebuild all databases
  */
 
 import fs from 'fs';
 import path from 'path';
-import yargs from 'yargs';
-import { hideBin } from 'yargs/helpers';
+import { parseCliArgs } from './utils/args.ts';
 
 import { json2person } from '../server/src/lib/familysearch/transformer.js';
-import { loadFamilySearchTreeFromJson } from '../server/src/lib/json-tree-loader.js';
-import { postgresWriter } from '../server/src/lib/postgres-writer.js';
+import { loadFamilySearchTreeFromJson } from '../server/src/lib/json-tree-loader.ts';
+import { postgresWriter } from '../server/src/lib/postgres-writer.ts';
+import { loadLegacyCanonicalIds } from '../server/src/lib/postgres-local-data-import.ts';
+import { idMappingService } from '../server/src/services/id-mapping.service.ts';
+import { requireFileId, resolveInside } from '../server/src/utils/paths.ts';
 import type { Person, Database } from '@fsf/shared';
 
-const argv = yargs(hideBin(process.argv)).argv as {
+const argv = parseCliArgs(process.argv.slice(2), {
+  all: { type: 'boolean' }, max: { type: 'string' },
+}, 'Usage: node scripts/rebuild.ts DB_ID [--max=N] or node scripts/rebuild.ts --all') as {
   _: (string | number)[];
   all?: boolean;
-  max?: number;
+  max?: string;
 };
 
 const [dbId] = argv._ as string[];
 const rebuildAll = argv.all;
 const requestedMaxGenerations = argv.max === undefined ? undefined : Number(argv.max);
+if (requestedMaxGenerations !== undefined && Number.isNaN(requestedMaxGenerations)) {
+  console.error('Invalid number for --max');
+  process.exit(2);
+}
 
 const DATA_DIR = './data';
-const PERSON_DIR = `${DATA_DIR}/person`;
+const PERSON_DIR = `${DATA_DIR}/provider-cache/familysearch`;
+let legacyCanonicalIds: ReadonlyMap<string, string> | undefined;
 
 /**
  * Get list of all database files
@@ -45,50 +54,42 @@ const getDatabaseFiles = (): { filename: string; rootId: string }[] => {
 };
 
 /**
- * Read existing database to get list of person IDs
- */
-const getPersonIdsFromDb = (dbPath: string): string[] => {
-  const db: Database = JSON.parse(fs.readFileSync(dbPath, 'utf-8'));
-  return Object.keys(db);
-};
-
-/**
  * Read and process a person JSON file
  */
-const processPerson = (personId: string): Person | null => {
-  const file = path.join(PERSON_DIR, `${personId}.json`);
+const processPerson = (personId: string, aliases: ReadonlyMap<string, string>): Person | null => {
+  const preferredId = aliases.get(personId);
+  const preferredFile = preferredId && resolveInside(PERSON_DIR, `${requireFileId(preferredId)}.json`);
+  const file = preferredFile && fs.existsSync(preferredFile) ? preferredFile : path.join(PERSON_DIR, `${personId}.json`);
   if (!fs.existsSync(file)) {
     console.log(`  Warning: Missing person file for ${personId}`);
     return null;
   }
 
   const json = JSON.parse(fs.readFileSync(file, 'utf-8'));
-  return json2person(json);
+  return json2person(json) ?? null;
 };
 
 /**
  * Rebuild a single database
  */
-const rebuildDatabase = (dbPath: string): Database => {
+const rebuildDatabase = (dbPath: string, aliases: ReadonlyMap<string, string>): Database | undefined => {
   console.log(`\nRebuilding ${dbPath}...`);
 
-  // Get person IDs from existing database
-  const personIds = getPersonIdsFromDb(dbPath);
+  const previous: Database = JSON.parse(fs.readFileSync(dbPath, 'utf8'));
+  const personIds = Object.keys(previous);
   console.log(`  Found ${personIds.length} persons in database`);
 
   // Re-process each person
   const db: Database = {};
   let processed = 0;
-  let skipped = 0;
-
   for (const id of personIds) {
-    const person = processPerson(id);
-    if (person) {
-      db[id] = person;
-      processed++;
-    } else {
-      skipped++;
-    }
+    const person = processPerson(id, aliases);
+    db[id] = person ?? previous[id];
+    if (person) processed++;
+  }
+  if (processed === 0) {
+    console.log('  No usable FamilySearch cache records found; leaving the tree unchanged.');
+    return;
   }
 
   // Add children relationships
@@ -106,7 +107,7 @@ const rebuildDatabase = (dbPath: string): Database => {
   // Write updated database
   fs.writeFileSync(dbPath, JSON.stringify(db, null, 2));
 
-  console.log(`  Processed: ${processed}, Skipped: ${skipped}`);
+  console.log(`  Processed: ${processed}, Kept from saved tree: ${personIds.length - processed}`);
   console.log(`  Database saved to ${dbPath}`);
 
   // Show sample of new fields
@@ -145,17 +146,21 @@ const maxGenerationsFromFilename = (filename: string): number => {
 };
 
 /**
- * Populate PostgreSQL directly from the read-only raw person cache. This path
- * deliberately does not consult any legacy database file.
+ * Populate PostgreSQL from the read-only FamilySearch cache and a rebuilt tree,
+ * when one exists.
  */
 const rebuildPostgresDatabase = async (
   rootExternalId: string,
-  maxGenerations: number
+  maxGenerations: number,
+  aliases: ReadonlyMap<string, string>,
+  fallback?: Database,
 ): Promise<void> => {
   const { database, missingPersonIds } = await loadFamilySearchTreeFromJson({
     rootExternalId,
     personDir: PERSON_DIR,
     maxGenerations,
+    fallback,
+    aliases,
   });
   if (!database[rootExternalId]) {
     throw new Error(`Root source file not found: ${path.join(PERSON_DIR, `${rootExternalId}.json`)}`);
@@ -164,9 +169,12 @@ const rebuildPostgresDatabase = async (
     console.warn(`  Warning: ${missingPersonIds.length} referenced person file(s) were missing`);
   }
 
+  legacyCanonicalIds ??= loadLegacyCanonicalIds();
   const result = await postgresWriter.rebuildDatabase({
     rootExternalId,
-    database,
+    // Keep existing members even when updated provider links bypass their saved branch.
+    database: requestedMaxGenerations === undefined ? { ...fallback, ...database } : database,
+    canonicalIds: legacyCanonicalIds,
   });
   console.log(
     `  PostgreSQL query store rebuilt as ${result.databaseId}: ` +
@@ -175,27 +183,38 @@ const rebuildPostgresDatabase = async (
   );
 };
 
+const rebuildSavedDatabase = async (filename: string, rootId: string, aliases: ReadonlyMap<string, string>): Promise<void> => {
+  const rebuilt = rebuildDatabase(path.join(DATA_DIR, filename), aliases);
+  if (rebuilt && postgresWriter.isConfigured()) {
+    await rebuildPostgresDatabase(
+      rootId,
+      requestedMaxGenerations ?? maxGenerationsFromFilename(filename),
+      aliases,
+      rebuilt,
+    );
+  }
+};
+
 /**
  * Main entry point
  */
 const main = async (): Promise<void> => {
   if (!rebuildAll && !dbId) {
-    console.error('Usage: npx tsx scripts/rebuild.ts DB_ID [--max=N]  or  npx tsx scripts/rebuild.ts --all');
+    console.error('Usage: node scripts/rebuild.ts DB_ID [--max=N]  or  node scripts/rebuild.ts --all');
     process.exit(1);
   }
 
   const databases = getDatabaseFiles();
+  let aliases: ReadonlyMap<string, string> = new Map();
+  if (postgresWriter.isConfigured()) {
+    await postgresWriter.init();
+    aliases = await idMappingService.getFamilySearchAliases();
+  }
 
   if (rebuildAll) {
     console.log(`Found ${databases.length} databases to rebuild`);
     for (const { filename, rootId } of databases) {
-      rebuildDatabase(path.join(DATA_DIR, filename));
-      if (postgresWriter.isConfigured()) {
-        await rebuildPostgresDatabase(
-          rootId,
-          requestedMaxGenerations ?? maxGenerationsFromFilename(filename)
-        );
-      }
+      await rebuildSavedDatabase(filename, rootId, aliases);
     }
   } else {
     // Find matching database
@@ -210,12 +229,10 @@ const main = async (): Promise<void> => {
       process.exit(1);
     }
 
-    if (match) rebuildDatabase(path.join(DATA_DIR, match.filename));
-    if (postgresWriter.isConfigured()) {
-      await rebuildPostgresDatabase(
-        match?.rootId ?? dbId,
-        requestedMaxGenerations ?? (match ? maxGenerationsFromFilename(match.filename) : Infinity)
-      );
+    if (match) {
+      await rebuildSavedDatabase(match.filename, match.rootId, aliases);
+    } else {
+      await rebuildPostgresDatabase(dbId, requestedMaxGenerations ?? Infinity, aliases);
     }
   }
 

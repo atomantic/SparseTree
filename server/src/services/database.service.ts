@@ -1,10 +1,10 @@
-import { createPostgresSearch } from './postgres-search.js';
-import { createJsonSearch } from './json-search.js';
-import { postgresService } from '../db/postgres.service.js';
-import { logger } from '../lib/logger.js';
-import { createJsonDatabase } from './json-database.js';
-import { createPostgresDatabase, DatabaseNotFoundError, type PostgresStore } from './postgres-database.js';
-import { scraperService } from './scraper.service.js';
+import { createPostgresSearch } from './postgres-search.ts';
+import { createJsonSearch } from './json-search.ts';
+import { postgresService } from '../db/postgres.service.ts';
+import { logger } from '../lib/logger.ts';
+import { createJsonDatabase } from './json-database.ts';
+import { createPostgresDatabase, DatabaseNotFoundError, type PostgresStore } from './postgres-database.ts';
+import { scraperService } from './scraper.service.ts';
 
 /** Only availability failures may replay a read against JSON; SQL bugs surface. */
 export function isQueryStoreUnavailable(error: unknown): boolean {
@@ -20,10 +20,31 @@ export function isQueryStoreUnavailable(error: unknown): boolean {
   ].includes(message ?? ''));
 }
 
+export class PostgresWriteUnavailableError extends Error {
+  constructor() {
+    super('PostgreSQL is not available, so nothing was saved');
+  }
+}
+
+export async function assertWritable(
+  store: Pick<typeof postgresService, 'isConfigured' | 'isAvailable'>,
+  isEnabled: () => Promise<boolean>,
+  onUnavailable?: () => void,
+): Promise<boolean> {
+  if (!store.isConfigured()) return false;
+  if (!await isEnabled()) throw new PostgresWriteUnavailableError();
+  // The read router can cache an earlier successful check.
+  if (!await store.isAvailable()) {
+    onUnavailable?.();
+    throw new PostgresWriteUnavailableError();
+  }
+  return true;
+}
+
 export function createDatabaseService(
   store: PostgresStore = postgresService,
   json = createJsonDatabase(),
-  postgres = createPostgresDatabase(store, undefined, id => scraperService.hasPhoto(id)),
+  postgres = createPostgresDatabase(store, id => scraperService.hasPhoto(id)),
 ) {
   let availability: Promise<boolean> | undefined;
   let retryAfter = 0;
@@ -76,6 +97,7 @@ export function createDatabaseService(
     search: read(postgresSearch.search, jsonSearch.search),
     quickSearch: read(postgresSearch.quickSearch, jsonSearch.quickSearch),
     isPostgresEnabled,
+    assertWritable: () => assertWritable(store, isPostgresEnabled, unavailable),
     async reinitialize(): Promise<boolean> {
       availability = undefined;
       retryAfter = 0;

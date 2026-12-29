@@ -1,16 +1,15 @@
-import { randomUUID } from 'node:crypto';
-import { Router, Request, Response } from 'express';
+import { createRouter, type Request, type Response } from '../lib/http.ts';
 import fs from 'fs';
 import path from 'path';
-import { browserService } from '../services/browser.service';
-import { scraperService, ScrapeProgress } from '../services/scraper.service';
-import { browserSseManager } from '../utils/browserSseManager';
-import { logger } from '../lib/logger.js';
-import { pickFields, sanitizePersonId, isAllowedNavigationUrl } from '../utils/validation.js';
-import { asyncHandler } from '../utils/asyncHandler.js';
-import { initSSE, createSSEOperation } from '../utils/sseHelpers.js';
+import { PHOTO_MIME_TYPES, type PhotoExtension } from '../utils/photo-formats.ts';
+import { browserService } from '../services/browser.service.ts';
+import { scraperService } from '../services/scraper.service.ts';
+import { browserSseManager } from '../utils/browserSseManager.ts';
+import { logger } from '../lib/logger.ts';
+import { pickFields, sanitizePersonId, isAllowedNavigationUrl } from '../utils/validation.ts';
+import { asyncHandler } from '../utils/asyncHandler.ts';
 
-const router = Router();
+const router = createRouter();
 
 // SSE endpoint for real-time browser status updates
 router.get('/events', (req: Request, res: Response) => {
@@ -56,7 +55,7 @@ router.put('/config', (req: Request, res: Response) => {
 // Launch browser process
 router.post('/launch', asyncHandler(async (_req: Request, res: Response) => {
   const result = await browserService.launchBrowser();
-  res.json({ success: result.success, data: result });
+  res.json({ success: true, data: result });
 }));
 
 // Check if browser process is running
@@ -137,30 +136,7 @@ router.post('/login', asyncHandler(async (_req: Request, res: Response) => {
   });
 }));
 
-// Scrape person data (streaming)
-router.get('/scrape/:personId', async (req: Request<{ personId: string }>, res: Response) => {
-  const personId = sanitizePersonId(req.params.personId);
-
-  const sendEvent = initSSE(res);
-
-  const onProgress = (progress: ScrapeProgress) => {
-    if (progress.phase !== 'complete') sendEvent(progress.phase, progress);
-  };
-
-  const operationId = `scrape-${randomUUID()}`;
-  const operation = createSSEOperation(req, res, () => undefined, {
-    route: '/api/browser/scrape/:personId', operationId: () => operationId,
-  });
-  await operation.run(async signal => {
-    const data = await scraperService.scrapePerson(personId, onProgress, signal).catch(err => {
-      if (!signal.aborted) sendEvent('error', { message: err.message, personId });
-      return null;
-    });
-    if (data && !signal.aborted) sendEvent('complete', { data, personId });
-  });
-});
-
-// Scrape person data (non-streaming)
+// Download the FamilySearch portrait
 router.post('/scrape/:personId', async (req: Request<{ personId: string }>, res: Response) => {
   const personId = sanitizePersonId(req.params.personId);
 
@@ -175,19 +151,6 @@ router.post('/scrape/:personId', async (req: Request<{ personId: string }>, res:
   }
 });
 
-// Get scraped data for a person
-router.get('/scraped/:personId', async (req: Request<{ personId: string }>, res: Response) => {
-  const personId = sanitizePersonId(req.params.personId);
-  const data = scraperService.getScrapedData(personId);
-
-  if (!data) {
-    res.status(404).json({ success: false, error: 'No scraped data found' });
-    return;
-  }
-
-  res.json({ success: true, data });
-});
-
 // Serve photo files
 router.get('/photos/:personId', async (req: Request<{ personId: string }>, res: Response) => {
   const personId = sanitizePersonId(req.params.personId);
@@ -198,22 +161,12 @@ router.get('/photos/:personId', async (req: Request<{ personId: string }>, res: 
     return;
   }
 
-  const ext = path.extname(photoPath).toLowerCase();
-  const contentType = ext === '.png' ? 'image/png' : 'image/jpeg';
+  const extension = path.extname(photoPath).slice(1).toLowerCase() as PhotoExtension;
+  const contentType = PHOTO_MIME_TYPES[extension];
 
   res.setHeader('Content-Type', contentType);
   res.setHeader('Cache-Control', 'public, max-age=86400'); // Cache for 24 hours
   fs.createReadStream(photoPath).pipe(res);
-});
-
-// Check if photo exists
-router.get('/photos/:personId/exists', async (req: Request<{ personId: string }>, res: Response) => {
-  const personId = sanitizePersonId(req.params.personId);
-  const exists = scraperService.hasPhoto(personId);
-  const fsExists = scraperService.hasFsPhoto(personId);
-  // Disable caching so changes are detected immediately
-  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-  res.json({ success: true, data: { exists, fsExists } });
 });
 
 export const browserRouter = router;

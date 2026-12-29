@@ -1,10 +1,10 @@
-import { databaseService } from './database.service.js';
+import { assertWritable, databaseService } from './database.service.ts';
 import fs from 'fs';
-import type { PersonAugmentation, PlatformType, PersonPhoto, PersonDescription, PlatformReference } from '@fsf/shared';
-import { idMappingService } from './id-mapping.service.js';
-import { sanitizePersonId } from '../utils/validation.js';
-import { AUGMENT_DIR, resolveInside } from '../utils/paths.js';
-import { postgresService, type createPostgresService } from '../db/postgres.service.js';
+import type { PersonAugmentation, PlatformType, PersonPhoto, PersonDescription, PlatformReference, EditablePlatform } from '@fsf/shared';
+import { idMappingService, type IdentityTransaction } from './id-mapping.service.ts';
+import { sanitizePersonId } from '../utils/validation.ts';
+import { AUGMENT_DIR, resolveInside } from '../utils/paths.ts';
+import { postgresService, type createPostgresService } from '../db/postgres.service.ts';
 
 // Legacy interface for migration
 interface LegacyAugmentation {
@@ -98,19 +98,19 @@ export async function registerExternalIdentityIfEnabled(
 /**
  * Core augmentation CRUD service.
  *
- * Platform linking, photo management, and provider mappings
- * have been extracted to their own service files:
+ * Provider scraping and photo management are handled by:
  * - platform-linking.service.ts
  * - augmentation-photo.service.ts
- * - provider-mapping.service.ts
  */
 export function createAugmentationService(
   store: ReturnType<typeof createPostgresService> = postgresService,
   directory = AUGMENT_DIR,
   isEnabled: () => Promise<boolean> = () => databaseService.isPostgresEnabled(),
 ) {
-  const resolveCanonical = async (personId: string): Promise<string | null> => {
-    if (!await isEnabled()) return null;
+  const checkWritable = store === postgresService
+    ? () => databaseService.assertWritable()
+    : () => assertWritable(store, isEnabled);
+  const resolvePostgresCanonical = async (personId: string): Promise<string | null> => {
     await store.initDb();
     const row = await store.queryOne<{ person_id: string }>(
       `SELECT person_id FROM person WHERE person_id = @personId
@@ -118,6 +118,8 @@ export function createAugmentationService(
          WHERE source = 'familysearch' AND external_id = @personId LIMIT 1`, { personId });
     return row?.person_id ?? null;
   };
+  const resolveCanonical = async (personId: string) =>
+    await isEnabled() ? resolvePostgresCanonical(personId) : null;
   const saveFile = (data: PersonAugmentation): void => {
     fs.mkdirSync(directory, { recursive: true });
     fs.writeFileSync(resolveInside(directory, `${sanitizePersonId(data.id)}.json`), JSON.stringify(data, null, 2));
@@ -126,6 +128,7 @@ export function createAugmentationService(
     id, platforms: [], photos: [], descriptions: [], updatedAt: new Date().toISOString(),
   });
   return {
+    assertWritable: checkWritable,
     async getAugmentation(personId: string): Promise<PersonAugmentation | null> {
       const canonical = await resolveCanonical(personId);
       if (canonical) {
@@ -194,7 +197,8 @@ export function createAugmentationService(
 
     async saveAugmentation(data: PersonAugmentation): Promise<void> {
       sanitizePersonId(data.id);
-      const canonical = await resolveCanonical(data.id);
+      const enabled = await checkWritable();
+      const canonical = enabled ? await resolvePostgresCanonical(data.id) : null;
       if (canonical) {
         await store.transaction(async tx => {
           await tx.run('SELECT person_id FROM person WHERE person_id = @canonical FOR NO KEY UPDATE', { canonical });
@@ -208,10 +212,15 @@ export function createAugmentationService(
     },
 
     /** Serialize read-modify-write updates across aliases, requests and processes. */
-    async updateAugmentation(personId: string, update: (data: PersonAugmentation) => void): Promise<PersonAugmentation> {
-      const canonical = await resolveCanonical(personId);
+    async updateAugmentation(
+      personId: string,
+      update: (data: PersonAugmentation) => void,
+      updateIdentities?: (tx: IdentityTransaction, canonical: string) => Promise<void>,
+    ): Promise<PersonAugmentation> {
+      const enabled = await checkWritable();
+      const canonical = enabled ? await resolvePostgresCanonical(personId) : null;
       if (!canonical) {
-        const data = await this.getOrCreate(personId);
+        const data = await this.getFileAugmentation(personId) ?? empty(personId);
         update(data);
         data.updatedAt = new Date().toISOString();
         saveFile(data);
@@ -226,6 +235,7 @@ export function createAugmentationService(
           'SELECT data FROM person_augmentation WHERE person_id = @canonical', { canonical });
         const current = row?.data ?? legacy ?? empty(personId);
         update(current);
+        await updateIdentities?.(tx, canonical);
         current.updatedAt = new Date().toISOString();
         await tx.run(
           `INSERT INTO person_augmentation (person_id, data) VALUES (@canonical, @data::jsonb)
@@ -237,32 +247,71 @@ export function createAugmentationService(
       return data;
     },
 
+    async removePlatformLink(personId: string, platform: EditablePlatform): Promise<PersonAugmentation> {
+      return this.updateAugmentation(personId, data => {
+        data.platforms = data.platforms.filter(item => item.platform !== platform);
+        data.descriptions = data.descriptions.filter(item => item.source !== platform);
+      }, async (tx, canonical) => {
+        await tx.run(
+          'DELETE FROM external_identity WHERE person_id = @canonical AND source = @platform',
+          { canonical, platform },
+        );
+      });
+    },
+
     /**
      * Add or update a platform reference
      */
-    async addPlatform(personId: string, platform: PlatformType, url: string, externalId?: string, options?: { registerIdentity?: boolean }): Promise<PersonAugmentation> {
-      if (options?.registerIdentity !== false) {
+    async addPlatform(
+      personId: string,
+      platform: PlatformType,
+      url: string,
+      externalId?: string,
+      options?: { registerIdentity?: boolean; replaceLink?: boolean; photoUrl?: string; description?: string },
+    ): Promise<PersonAugmentation> {
+      const transactionalIdentity = options?.replaceLink && options.registerIdentity !== false
+        && (platform === 'ancestry' || platform === 'wikitree') && !!externalId;
+      if (options?.registerIdentity !== false && !transactionalIdentity) {
         await registerExternalIdentityIfEnabled(personId, platform, externalId, url);
       }
+      const updateIdentity = transactionalIdentity ? async (tx: IdentityTransaction, canonical: string) => {
+        await tx.run(
+          `DELETE FROM external_identity
+           WHERE person_id = @canonical AND source = @platform AND external_id <> @externalId`,
+          { canonical, platform, externalId },
+        );
+        await idMappingService.registerExternalId(canonical, platform, externalId!, { url }, tx);
+      } : undefined;
       return this.updateAugmentation(personId, existing => {
-        // Check if platform already linked
         const existingPlatform = existing.platforms.find(p => p.platform === platform);
         if (existingPlatform) {
+          if (options?.replaceLink && (existingPlatform.url !== url || existingPlatform.externalId !== externalId)) {
+            delete existingPlatform.verified;
+          }
           existingPlatform.url = url;
-          if (externalId) existingPlatform.externalId = externalId;
+          if (externalId || options?.replaceLink) existingPlatform.externalId = externalId;
+          existingPlatform.photoUrl = options?.photoUrl ?? existingPlatform.photoUrl;
           existingPlatform.linkedAt = new Date().toISOString();
         } else {
           existing.platforms.push({
             platform,
             url,
             externalId,
+            photoUrl: options?.photoUrl,
             linkedAt: new Date().toISOString(),
+          });
+        }
 
-      });
-      }
-
-
-      });
+        if (options?.description) {
+          const description = existing.descriptions.find(item => item.source === platform);
+          if (description) {
+            description.text = options.description;
+            description.language = 'en';
+          } else {
+            existing.descriptions.push({ source: platform, text: options.description, language: 'en' });
+          }
+        }
+      }, updateIdentity);
     },
 
     /**

@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   POSTGRES_SCHEMA_PATH,
   createPostgresService,
-} from '../../../server/src/db/postgres.service.js';
+} from '../../../server/src/db/postgres.service.ts';
 
 const connectionString = process.env.SPARSETREE_TEST_DATABASE_URL;
 const describePostgres = connectionString ? describe : describe.skip;
@@ -54,6 +54,36 @@ describePostgres('PostgreSQL schema baseline', () => {
       'audit_change',
       'migration',
     ]));
+  });
+
+  it('repairs only a lone FamilySearch father edge to a female parent', async () => {
+    await pool.query(`INSERT INTO person (person_id, display_name, gender) VALUES
+      ('female', 'Female Parent', 'female'), ('male', 'Male Parent', 'male'),
+      ('unknown', 'Unknown Parent', 'unknown'),
+      ('repair', 'Repair', NULL), ('keep-male', 'Keep Male', NULL),
+      ('keep-unknown', 'Keep Unknown', NULL), ('keep-manual', 'Keep Manual', NULL),
+      ('keep-two', 'Keep Two', NULL), ('keep-mother', 'Keep Mother', NULL)`);
+    await pool.query(`INSERT INTO parent_edge (child_id, parent_id, parent_role, source) VALUES
+      ('repair', 'female', 'father', 'familysearch'),
+      ('keep-male', 'male', 'father', 'familysearch'),
+      ('keep-unknown', 'unknown', 'father', 'familysearch'),
+      ('keep-manual', 'female', 'father', 'manual'),
+      ('keep-two', 'female', 'father', 'familysearch'),
+      ('keep-two', 'male', 'parent', 'manual'),
+      ('keep-mother', 'female', 'mother', 'familysearch')`);
+
+    const migration = await readFile(new URL('../../../server/src/db/postgres-migrations/008_repair_familysearch_mother_roles.sql', import.meta.url), 'utf8');
+    expect((await pool.query(migration)).rowCount).toBe(1);
+    expect((await pool.query(migration)).rowCount).toBe(0);
+    expect((await pool.query('SELECT child_id, parent_role FROM parent_edge ORDER BY child_id, parent_role')).rows).toEqual([
+      { child_id: 'keep-male', parent_role: 'father' },
+      { child_id: 'keep-manual', parent_role: 'father' },
+      { child_id: 'keep-mother', parent_role: 'mother' },
+      { child_id: 'keep-two', parent_role: 'father' },
+      { child_id: 'keep-two', parent_role: 'parent' },
+      { child_id: 'keep-unknown', parent_role: 'father' },
+      { child_id: 'repair', parent_role: 'mother' },
+    ]);
   });
 
   it('uses PostgreSQL-native booleans, timestamps, JSON, and indexed tsvectors', async () => {

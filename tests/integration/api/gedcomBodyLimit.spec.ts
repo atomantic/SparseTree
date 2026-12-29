@@ -1,13 +1,12 @@
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createApp } from '../../../server/src/app.js';
-import { gedcomService } from '../../../server/src/services/gedcom.service.js';
+import { createApp } from '../../../server/src/app.ts';
+import { gedcomService } from '../../../server/src/services/gedcom.service.ts';
 
 const token = 'test-api-token';
 const makeApp = (env: NodeJS.ProcessEnv = { HOST: 'localhost' }) => createApp({
   env,
-  clientDist: '/nonexistent-client-dist',
-  aiToolkit: { mountRoutes: () => undefined }
+  clientDist: '/nonexistent-client-dist'
 });
 
 const PEOPLE = 5_000;
@@ -41,7 +40,7 @@ describe('GEDCOM request size', () => {
     expect(previewed.body.data.individualCount).toBe(PEOPLE);
 
     await request(app).post('/api/gedcom/import').send({ content, dbName: 'big' }).expect(200);
-    expect(importGedcom).toHaveBeenCalledWith(content, 'big');
+    expect(importGedcom).toHaveBeenCalledWith(content, 'big', false);
   });
 
   it('keeps the 100 KB limit on other endpoints', async () => {

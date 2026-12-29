@@ -79,11 +79,7 @@ node rebuild --all           # Rebuild all databases
 
 ## Phase 6: Multi-Provider Genealogy System ✅
 
-Supported providers: FamilySearch, MyHeritage, Geni, WikiTree, FindMyPast, Ancestry, Find A Grave
-
-**Routes:** `/providers/genealogy`, `/providers/genealogy/new`, `/providers/genealogy/:id/edit`
-
-**Storage:** `data/genealogy-providers.json`
+The provider screen at `/providers/genealogy` uses the current scrape-provider API. The legacy genealogy provider registry and its `data/genealogy-providers.json` storage are retired; existing files are no longer read.
 
 ---
 
@@ -202,7 +198,7 @@ See [Architecture](./architecture.md) for details.
 - Parent discovery that links provider IDs using name matching
 - Indexer page with live progress and stop control
 
-WikiTree and 23andMe are download-only.
+WikiTree is download-only. 23andMe downloads are not supported yet.
 
 ---
 
@@ -215,7 +211,8 @@ This phase planned to replace SSE with Socket.IO. Socket.IO was added and later 
 ## Phase 18: Tree Auditor ✅
 
 - Breadth-first walk with pause, resume and cancel, persisted in PostgreSQL
-- Checks for impossible dates, parent age conflicts, placeholder names, missing gender, orphaned edges, unlinked providers, and date or place mismatches
+- Checks for impossible dates, parent age conflicts, placeholder names, missing gender, orphaned edges, date, place or name mismatches, missing parents, and potential duplicates
+- The Integrity page’s Coverage tab shows missing provider links
 - Accept, reject and undo with a change log
 - Audit dashboard with filters and a tree overlay
 
