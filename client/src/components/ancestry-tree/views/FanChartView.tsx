@@ -12,7 +12,7 @@
  */
 import { useRef, useEffect, useState, useCallback, useMemo } from 'react';
 import { Link } from '../../../lib/router';
-import * as d3 from 'd3';
+import { usePanZoom } from '../../../lib/usePanZoom';
 import type { AncestryTreeResult, AncestryPersonCard, AncestryFamilyUnit } from '@fsf/shared';
 import { TreeControls } from '../shared/TreeControls';
 import { TreeToolbar } from '../shared/TreeToolbar';
@@ -161,8 +161,8 @@ function RootPersonLabel({
 export function FanChartView({ data, dbId }: FanChartViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
-  const zoomRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null);
-  const [currentZoom, setCurrentZoom] = useState(1);
+  const groupRef = useRef<SVGGElement>(null);
+  const [currentZoom, setCurrentZoom] = useState(0.9);
   const [generations, setGenerations] = useState(5);
   const [hoveredAhn, setHoveredAhn] = useState<number | null>(null);
   const [dimensions, setDimensions] = useState({ width: 800, height: 600 });
@@ -231,54 +231,22 @@ export function FanChartView({ data, dbId }: FanChartViewProps) {
     return () => resizeObserver.disconnect();
   }, []);
 
-  // Setup D3 zoom behavior
+  const { moveTo, zoomBy } = usePanZoom(svgRef, {
+    min: 0.3,
+    max: 3,
+    onChange: ({ x, y, k }) => {
+      groupRef.current?.setAttribute('transform', `translate(${x},${y}) scale(${k})`);
+      setCurrentZoom(k);
+    },
+  });
+
   useEffect(() => {
-    const svg = svgRef.current;
-    if (!svg) return;
-
-    const svgSelection = d3.select(svg);
-    const g = svgSelection.select('g.zoom-group');
-
-    const zoom = d3.zoom<SVGSVGElement, unknown>()
-      .scaleExtent([0.3, 3])
-      .on('zoom', (event) => {
-        g.attr('transform', event.transform.toString());
-        setCurrentZoom(event.transform.k);
-      });
-
-    svgSelection.call(zoom);
-    zoomRef.current = zoom;
-
-    // Center the view initially
-    const initialTransform = d3.zoomIdentity
-      .translate(0, 0)
-      .scale(0.9);
-    svgSelection.call(zoom.transform, initialTransform);
-
-    return () => {
-      svgSelection.on('.zoom', null);
-    };
-  }, [dimensions]);
-
-  // Zoom controls
-  const handleZoomIn = useCallback(() => {
-    const svg = svgRef.current;
-    if (!svg || !zoomRef.current) return;
-    d3.select(svg).transition().duration(200).call(zoomRef.current.scaleBy, 1.3);
-  }, []);
-
-  const handleZoomOut = useCallback(() => {
-    const svg = svgRef.current;
-    if (!svg || !zoomRef.current) return;
-    d3.select(svg).transition().duration(200).call(zoomRef.current.scaleBy, 0.7);
-  }, []);
+    moveTo({ x: 0, y: 0, k: 0.9 });
+  }, [dimensions, moveTo]);
 
   const handleResetZoom = useCallback(() => {
-    const svg = svgRef.current;
-    if (!svg || !zoomRef.current) return;
-    const transform = d3.zoomIdentity.translate(0, 0).scale(0.9);
-    d3.select(svg).transition().duration(300).call(zoomRef.current.transform, transform);
-  }, []);
+    moveTo({ x: 0, y: 0, k: 0.9 }, 300);
+  }, [moveTo]);
 
   // Render an arc segment with curved or radial text
   const renderArc = (arc: ArcData) => {
@@ -441,8 +409,10 @@ export function FanChartView({ data, dbId }: FanChartViewProps) {
           maxGenerations={Math.min(10, data.maxGenerationLoaded)}
           maxGenerationsLoaded={data.maxGenerationLoaded}
           currentZoom={currentZoom}
-          onZoomIn={handleZoomIn}
-          onZoomOut={handleZoomOut}
+          minZoom={0.3}
+          maxZoom={3}
+          onZoomIn={() => zoomBy(1.3)}
+          onZoomOut={() => zoomBy(0.7)}
           onResetZoom={handleResetZoom}
         />
       </TreeToolbar>
@@ -458,7 +428,7 @@ export function FanChartView({ data, dbId }: FanChartViewProps) {
           height={dimensions.height}
           className="w-full h-full"
         >
-          <g className="zoom-group">
+          <g ref={groupRef} className="zoom-group">
             {/* Arc segments for ancestors */}
             {arcs.map(renderArc)}
 
