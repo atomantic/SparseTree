@@ -9,6 +9,7 @@ import { createDatabaseService, databaseService } from '../../../server/src/serv
 import { createJsonDatabase } from '../../../server/src/services/json-database.js';
 import { createPostgresDatabase } from '../../../server/src/services/postgres-database.js';
 import { gedcomService } from '../../../server/src/services/gedcom.service.js';
+import { createDeathsService } from '../../../server/src/services/deaths.service.js';
 
 const fixture = vi.hoisted(() => ({ directory: '' }));
 
@@ -149,5 +150,37 @@ describePostgres('GEDCOM import and export against PostgreSQL', () => {
       { person_id: second.rootId, external_id: 'tree-two:1', source: 'gedcom' },
     ]);
     expect(new Set(identities.map(row => row.person_id)).size).toBe(2);
+  });
+
+  it('lists GEDCOM deaths by either the root person id or stored database id', async () => {
+    const imported = await gedcomService.importGedcom(`0 HEAD
+1 GEDC
+2 VERS 5.5.1
+2 FORM LINEAGE-LINKED
+1 CHAR UTF-8
+0 @I1@ INDI
+1 NAME Alice /One/
+1 DEAT
+2 DATE 1 JAN 1900
+2 CAUS Accident
+0 TRLR
+`, 'Death Tree');
+    await store.run(
+      `INSERT INTO claim (claim_id, person_id, predicate, value_text)
+       VALUES ('gedcom-death-cause', @personId, 'causeOfDeath', 'Accident')`,
+      { personId: imported.rootId },
+    );
+
+    const deaths = createDeathsService(store);
+    const byRoot = await deaths.listDeaths({ dbId: imported.rootId });
+    const byStoredId = await deaths.listDeaths({ dbId: imported.dbId });
+
+    expect(imported.dbId).toBe('death-tree');
+    expect(byRoot).toEqual(byStoredId);
+    expect(byRoot.items).toEqual([expect.objectContaining({
+      personId: imported.rootId,
+      displayName: 'Alice /One/',
+      cause: 'Accident',
+    })]);
   });
 });
