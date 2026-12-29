@@ -3,6 +3,7 @@ import type { createPostgresService } from '../db/postgres.service.js';
 import { buildLifespan } from '../utils/lifespan.js';
 import { parseYear } from '../utils/parseYear.js';
 import { applyOverrideFields, createOverrideApplier, loadOverridesBatch } from '../utils/applyOverrides.js';
+import { loadParentSlots } from './postgres-parent-slots.js';
 import { getPostgresTreeStats } from './postgres-database-stats.js';
 import { matchesAnniversary, sortAnniversaries } from './database-stats.js';
 
@@ -135,12 +136,7 @@ export function createPostgresDatabase(
       place_id: string | null;
     }>(`SELECT person_id, event_type, date_original, date_year, date_formal, place, place_id FROM vital_event WHERE person_id = ANY(@personIds::text[])`, params);
 
-    // Batch: Parent edges
-    const parentEdges = await store.queryAll<{
-      child_id: string;
-      parent_id: string;
-      parent_role: string | null;
-    }>(`SELECT child_id, parent_id, parent_role FROM parent_edge WHERE child_id = ANY(@personIds::text[]) ORDER BY child_id, id`, params);
+    const parentMap = await loadParentSlots(store, personIds);
 
     // Batch: Child edges
     const childEdges = await store.queryAll<{
@@ -166,28 +162,6 @@ export function createPostgresDatabase(
        WHERE c.person_id = ANY(@personIds::text[])`, params);
 
     // Build lookup maps
-    const parentMap = new Map<string, PersonWithId['parents']>();
-    const unplacedEdges: typeof parentEdges = [];
-    for (const edge of parentEdges) {
-      const parents = parentMap.get(edge.child_id) ?? [];
-      parentMap.set(edge.child_id, parents);
-      if (edge.parent_role === 'father' && !parents[0]) {
-        parents[0] = edge.parent_id;
-      } else if (edge.parent_role === 'mother' && !parents[1]) {
-        parents[0] ??= null;
-        parents[1] = edge.parent_id;
-      } else {
-        unplacedEdges.push(edge);
-      }
-    }
-
-    // Fill vacancies after reserving the slots for explicit roles.
-    for (const edge of unplacedEdges) {
-      const parents = parentMap.get(edge.child_id)!;
-      const vacant = parents.indexOf(null);
-      parents[vacant === -1 ? parents.length : vacant] = edge.parent_id;
-    }
-
     const childMap = new Map<string, string[]>();
     for (const edge of childEdges) {
       const arr = childMap.get(edge.parent_id) || [];
