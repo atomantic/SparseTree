@@ -78,6 +78,7 @@ const responses: Record<string, unknown> = {
   '/test-runner/reports': { codeCoverage: false },
   '/verify/db/next': null,
   '/verify/db/next?progress=true': { item: null, progress: [] },
+  '/verify/db/decisions?decision=needs_research': [],
   '/sync/db/P1/multi-platform-compare': {
     personId: 'P1', canonicalId: 'P1', displayName: rootPerson.name, providers: [], fields: [],
     summary: { totalFields: 0, matchingFields: 0, differingFields: 0, missingOnProviders: {} },

@@ -1,6 +1,7 @@
 import { ulid } from 'ulid';
 import type {
-  VerificationDecisionInput, VerificationGeneration, VerificationItem, VerificationOverview, VerificationSubject,
+  VerificationDecision, VerificationDecisionInput, VerificationGeneration, VerificationItem, VerificationOverview,
+  VerificationSavedDecision, VerificationSubject,
 } from '@fsf/shared';
 import { postgresService } from '../db/postgres.service.js';
 import { createPostgresDatabase, type PostgresStore } from './postgres-database.js';
@@ -8,7 +9,15 @@ import { createPostgresDatabase, type PostgresStore } from './postgres-database.
 type Transaction = Parameters<Parameters<PostgresStore['transaction']>[0]>[0];
 type Tree = { dbId: string; rootId: string };
 type QueueRow = { personId: string; parentId: string | null; decided: boolean };
+type DecisionRow = Omit<VerificationSavedDecision, 'subject' | 'decidedAt'> & {
+  personId: string;
+  parentId: string | null;
+  decidedAt: Date;
+};
 const cursorFor = (row: QueueRow) => JSON.stringify([row.personId, row.parentId]);
+const subjectFor = (personId: string, parentId: string | null): VerificationSubject => parentId === null
+  ? { subjectType: 'person', personId }
+  : { subjectType: 'parent_edge', personId, parentId };
 
 export class VerificationError extends Error {
   constructor(message: string, readonly status: number) {
@@ -72,9 +81,7 @@ export function createVerificationService(store: PostgresStore = postgresService
 
   async function buildItem(db: PostgresStore, tree: Tree, row: QueueRow, generation: number): Promise<VerificationItem> {
     const { personId, parentId } = row;
-    const subject: VerificationSubject = parentId === null
-      ? { subjectType: 'person', personId }
-      : { subjectType: 'parent_edge', personId, parentId };
+    const subject = subjectFor(personId, parentId);
     const personIds = parentId === null || parentId === personId ? [personId] : [personId, parentId];
     const [person, other] = await createPostgresDatabase(db).getPersonsBatch(personIds);
     const relatives = await db.queryAll<VerificationItem['relatives'][number]>(
@@ -136,6 +143,26 @@ export function createVerificationService(store: PostgresStore = postgresService
     overview: (id: string, after?: string) => readQueue(id, after, true, true),
     async progress(id: string) {
       return (await readQueue(id, undefined, false, true)).progress;
+    },
+
+    listDecisions(id: string, decision: VerificationDecision): Promise<VerificationSavedDecision[]> {
+      return readTree(id, async (db, { dbId }) => {
+        // Read saved decisions even if a rebuild removed a parent link or tree membership.
+        const rows = await db.queryAll<DecisionRow>(
+          `SELECT d.decision_id AS "decisionId", d.person_id AS "personId", d.parent_id AS "parentId",
+             p.display_name AS "personName", parent.display_name AS "parentName",
+             d.decision, d.note, d.decided_at AS "decidedAt"
+           FROM review_decision d
+           JOIN person p ON p.person_id = d.person_id
+           LEFT JOIN person parent ON parent.person_id = d.parent_id
+           WHERE d.db_id = @dbId AND d.decision = @decision
+           ORDER BY d.decided_at DESC, d.decision_id DESC
+           LIMIT 500`, { dbId, decision },
+        );
+        return rows.map(({ personId, parentId, decidedAt, ...row }) => ({
+          ...row, subject: subjectFor(personId, parentId), decidedAt: decidedAt.toISOString(),
+        }));
+      });
     },
 
     async decide(id: string, input: VerificationDecisionInput) {

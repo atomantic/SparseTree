@@ -177,12 +177,15 @@ research saves an optional note and advances the queue. Reject records the
 decision. To remove a link, edit the relationship on the person page. With a decision button focused, keys
 `1`–`4` select Confirm, Reject, Needs research, or Skip. The queue resumes with
 the first undecided subject when reopened, including any subjects skipped during
-the previous visit.
+the previous visit. The **Decided** section shows saved notes and dates,
+starting with **Needs research**. **Review again** clears the saved decision
+and returns the subject to the queue if the person or link is still in the tree.
 
 | Method | Endpoint | Behavior |
 |--------|----------|----------|
 | GET | `/api/verify/:dbId/next` | Next undecided subject with vitals, relatives and open audit issues, or `null`. Pass the item's `cursor` as `after` to skip past it for the current visit. Add `progress=true` to get `{ item, progress }` in one snapshot. |
 | GET | `/api/verify/:dbId/progress` | Generation rows with `generation`, `decided` and `total` counts. |
+| GET | `/api/verify/:dbId/decisions?decision=needs_research` | Filter saved decisions by `needs_research`, `rejected` or `confirmed`. Returns up to 500 rows, newest first, with `decisionId`, `subject`, `personName`, `parentName`, `decision`, `note` and ISO `decidedAt`. Includes saved parent-link decisions after the link is removed. |
 | PUT | `/api/verify/:dbId/decisions` | Save or replace a decision and optional `note` of up to 4,000 characters. |
 | DELETE | `/api/verify/:dbId/decisions` | Clear a decision using the same subject fields in the JSON body. |
 
