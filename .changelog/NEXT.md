@@ -135,6 +135,8 @@
 
 ## Internal
 
+- **[issue-461] Test FamilySearch and Ancestry uploads** — Offline browser tests check submitted names, dates, and places. PostgreSQL tests verify the upload comparison after local edits and for living people.
+
 - **[issue-463] Smoke-test every application page in CI** — Replaced the old browser suite with mocked route rendering tests and removed the obsolete E2E and handwritten feature coverage reports (#409).
 
 - **[issue-152] PostgreSQL relationships and identities** — Family navigation, provider links, integrity checks, and migration maps now use PostgreSQL, with atomic relationship creation and awaited identity updates.
