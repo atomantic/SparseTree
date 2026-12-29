@@ -74,12 +74,14 @@ async function executeAiPrompt(prompt: string, timeoutMs = 300000, signal?: Abor
   });
 
   let discardRunPromise: Promise<void> | undefined;
-  const discardRun = (): Promise<void> => {
-    if (process.env.ENABLE_AI_DEBUG === '1') return Promise.resolve();
-    discardRunPromise ??= runner.deleteRun(runId).catch((err: Error) => {
-      logger.warn('ai-discovery', `Failed to delete provider run ${runId}: ${err.message}`);
-    });
-    return discardRunPromise;
+  const discardRun = async (): Promise<void> => {
+    if (process.env.ENABLE_AI_DEBUG === '1') return;
+    discardRunPromise ??= runner.deleteRun(runId)
+      .then(() => undefined)
+      .catch((err: Error) => {
+        logger.warn('ai-discovery', `Failed to delete provider run ${runId}: ${err.message}`);
+      });
+    await discardRunPromise;
   };
 
   if (signal?.aborted) {
