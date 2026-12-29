@@ -106,7 +106,8 @@ export function AuditPage() {
   // Issues state
   const [issues, setIssues] = useState<AuditIssue[]>([]);
   const [issuesLoading, setIssuesLoading] = useState(false);
-  const [issueFilter, setIssueFilter] = useState<{ type?: AuditIssueType; severity?: AuditIssueSeverity; status?: string }>({});
+  const [issueFilter, setIssueFilter] = useState<IssueFilter>({});
+  const [issuePersonName, setIssuePersonName] = useState<string>();
   const [selectedIssueIds, setSelectedIssueIds] = useState<Set<string>>(new Set());
 
   // Changes state
@@ -171,6 +172,7 @@ export function AuditPage() {
     if (issueFilter.type) params.set('type', issueFilter.type);
     if (issueFilter.severity) params.set('severity', issueFilter.severity);
     if (issueFilter.status) params.set('status', issueFilter.status);
+    if (issueFilter.personId) params.set('personId', issueFilter.personId);
     api.getAuditIssues(dbId, Object.fromEntries(params))
       .then(setIssues)
       .catch(err => toast.error(`Failed to load issues: ${err.message}`))
@@ -502,8 +504,10 @@ export function AuditPage() {
       {activeTab === 'tree' && (
         <AuditTreeView
           dbId={dbId!}
-          onPersonIssuesClick={(_personId) => {
-            setIssueFilter({ status: 'open' });
+          onPersonIssuesClick={(personId, personName) => {
+            setIssuePersonName(personName || personId);
+            setSelectedIssueIds(new Set());
+            setIssueFilter({ status: 'open', personId });
             setActiveTab('issues');
           }}
         />
@@ -513,6 +517,7 @@ export function AuditPage() {
           issues={issues}
           loading={issuesLoading}
           filter={issueFilter}
+          personName={issuePersonName}
           onFilterChange={setIssueFilter}
           selectedIds={selectedIssueIds}
           onToggleSelect={toggleIssueSelection}
@@ -577,11 +582,14 @@ function SummaryCard({ label, value, color, onClick }: {
   );
 }
 
-function IssuesTab({ issues, loading, filter, onFilterChange, selectedIds, onToggleSelect, onToggleSelectAll, onAccept, onReject, onRefresh, dbId }: {
+type IssueFilter = { type?: AuditIssueType; severity?: AuditIssueSeverity; status?: string; personId?: string };
+
+function IssuesTab({ issues, loading, filter, personName, onFilterChange, selectedIds, onToggleSelect, onToggleSelectAll, onAccept, onReject, onRefresh, dbId }: {
   issues: AuditIssue[];
   loading: boolean;
-  filter: { type?: AuditIssueType; severity?: AuditIssueSeverity; status?: string };
-  onFilterChange: (f: { type?: AuditIssueType; severity?: AuditIssueSeverity; status?: string }) => void;
+  filter: IssueFilter;
+  personName?: string;
+  onFilterChange: (f: IssueFilter) => void;
   selectedIds: Set<string>;
   onToggleSelect: (id: string) => void;
   onToggleSelectAll: () => void;
@@ -594,6 +602,12 @@ function IssuesTab({ issues, loading, filter, onFilterChange, selectedIds, onTog
 
   return (
     <div className="space-y-4">
+      {filter.personId && (
+        <div className="flex items-center gap-2 text-sm text-app-text">
+          <span>Issues for {personName || filter.personId}</span>
+          <button type="button" onClick={() => onFilterChange({ ...filter, personId: undefined })} className="underline">Clear person filter</button>
+        </div>
+      )}
       {/* Filters and bulk actions */}
       <div className="flex flex-wrap items-center gap-2 sm:gap-3">
         <select
