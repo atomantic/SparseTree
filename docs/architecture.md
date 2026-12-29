@@ -3,8 +3,8 @@
 SparseTree keeps raw provider JSON as its source of truth and read fallback. PostgreSQL
 stores normalized query data, local edits, relationships, enrichment, and audit state.
 The explicit read-only local-data importer is the only SQLite use in supported
-runtime tooling; it transfers user metadata from older installations. Tests use a
-separate in-memory SQLite adapter without a native driver.
+runtime tooling. It transfers user metadata from older installations. Integration
+tests exercise database services against PostgreSQL.
 See [PostgreSQL database](./development.md#postgresql-database) for setup, recovery,
 backup, and write behavior.
 
