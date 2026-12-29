@@ -281,17 +281,17 @@ export function Sidebar() {
   );
 }
 
-function extractDbIdFromPath(pathname: string): string | null {
+export function extractDbIdFromPath(pathname: string): string | null {
   const verification = /^\/verify\/([^/]+)/.exec(pathname);
   if (verification) return verification[1];
-  // Match patterns like /tree/db-XXX, /search/db-XXX, /path/db-XXX, /person/db-XXX/YYY, /favorites/sparse-tree/db-XXX, /db/db-XXX/favorites
+  // Match tree-scoped pages, whose first path parameter is the database ID.
   const patterns = [
-    /^\/tree\/(db-[^/]+)/,
-    /^\/search\/(db-[^/]+)/,
-    /^\/path\/(db-[^/]+)/,
-    /^\/person\/(db-[^/]+)/,
-    /^\/favorites\/sparse-tree\/(db-[^/]+)/,
-    /^\/db\/(db-[^/]+)/,
+    /^\/tree\/([^/]+)/,
+    /^\/search\/([^/]+)/,
+    /^\/path\/([^/]+)/,
+    /^\/person\/([^/]+)/,
+    /^\/favorites\/sparse-tree\/([^/]+)/,
+    /^\/db\/([^/]+)/,
   ];
 
   for (const pattern of patterns) {
