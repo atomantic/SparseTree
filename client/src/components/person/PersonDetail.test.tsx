@@ -11,22 +11,23 @@ const mocks = vi.hoisted(() => ({
   toastError: vi.fn(),
   reload: vi.fn().mockResolvedValue(undefined),
   personName: 'Test Person',
+  birthDate: '1900-01-01',
 }));
 const { addPersonClaim, deletePersonClaim, getPersonClaims, getPersonOverrides, revertPersonOverride, reload, toastError } = mocks;
 
 vi.mock('../../services/api', () => ({
   api: {
     getIdentities: vi.fn().mockResolvedValue({ canonicalId: 'person-1', identities: [] }),
-    getPersonOverrides,
-    getPersonClaims,
+    getPersonOverrides: mocks.getPersonOverrides,
+    getPersonClaims: mocks.getPersonClaims,
     getDatabase: vi.fn().mockResolvedValue({ rootId: 'person-1', name: 'Test' }),
     getAugmentation: vi.fn().mockResolvedValue(null),
-    addPersonClaim,
-    deletePersonClaim,
-    revertPersonOverride,
+    addPersonClaim: mocks.addPersonClaim,
+    deletePersonClaim: mocks.deletePersonClaim,
+    revertPersonOverride: mocks.revertPersonOverride,
   },
 }));
-vi.mock('react-hot-toast', () => ({ default: { error: toastError, success: vi.fn() } }));
+vi.mock('react-hot-toast', () => ({ default: { error: mocks.toastError, success: vi.fn() } }));
 vi.mock('../../context/SidebarContext', () => ({ useSidebar: () => ({ refreshDatabases: vi.fn(), expandDatabase: vi.fn() }) }));
 vi.mock('../../hooks/usePageTitle', () => ({ usePageTitle: vi.fn() }));
 vi.mock('../favorites/FavoriteButton', () => ({ FavoriteButton: () => null }));
@@ -42,10 +43,17 @@ vi.mock('../../hooks/usePersonFamily', async () => {
   return {
     usePersonFamily: () => {
       const [name, setName] = useState(mocks.personName);
-      reload.mockImplementation(async () => setName('Original Person'));
+      const [birthDate, setBirthDate] = useState(mocks.birthDate);
+      reload.mockImplementation(async () => {
+        setName('Original Person');
+        setBirthDate('1899-01-01');
+      });
       return {
         family: {
-          person: { id: 'person-1', name, lifespan: '1900-1980', parents: [], spouses: [], children: [], gender: 'unknown' },
+          person: {
+            id: 'person-1', name, lifespan: '1900-1980', parents: [], spouses: [], children: [], gender: 'unknown',
+            birth: { date: birthDate },
+          },
           relatives: {}, photos: { primary: null },
         },
         error: null,
@@ -62,6 +70,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   mocks.personName = 'Test Person';
+  mocks.birthDate = '1900-01-01';
 });
 
 describe('PersonDetail claim saving', () => {
@@ -106,6 +115,7 @@ describe('PersonDetail claim saving', () => {
 
   it('reloads the person after reverting a name override', async () => {
     mocks.personName = 'Edited Person';
+    getPersonOverrides.mockResolvedValue({ personOverrides: [], eventOverrides: [], claimOverrides: [] });
     getPersonOverrides
       .mockResolvedValueOnce({
         personOverrides: [{ fieldName: 'display_name', overrideValue: 'Edited Person', originalValue: 'Original Person' }],
@@ -129,6 +139,33 @@ describe('PersonDetail claim saving', () => {
     expect(revertPersonOverride).toHaveBeenCalledWith('db-1', 'person-1', {
       entityType: 'person',
       fieldName: 'display_name',
+    });
+  });
+
+  it('reloads the person after reverting a birth date override', async () => {
+    mocks.birthDate = '1910-01-01';
+    getPersonOverrides.mockResolvedValue({ personOverrides: [], eventOverrides: [], claimOverrides: [] });
+    getPersonOverrides.mockResolvedValueOnce({
+      personOverrides: [],
+      eventOverrides: [{ fieldName: 'birth_date', overrideValue: '1910-01-01', originalValue: '1899-01-01' }],
+    });
+    getPersonClaims.mockResolvedValue([]);
+    revertPersonOverride.mockResolvedValue({ removed: true });
+
+    render(
+      <MemoryRouter initialEntries={['/person/db-1/person-1']}>
+        <Routes><Route path="/person/:dbId/:personId" element={<PersonDetail />} /></Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText('1910-01-01');
+    fireEvent.click(screen.getByRole('button', { name: 'Revert birth date to original' }));
+
+    await screen.findByText('1899-01-01');
+    expect(reload).toHaveBeenCalledOnce();
+    expect(revertPersonOverride).toHaveBeenCalledWith('db-1', 'person-1', {
+      entityType: 'vital_event',
+      fieldName: 'birth_date',
     });
   });
 });
