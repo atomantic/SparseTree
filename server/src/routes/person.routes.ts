@@ -614,36 +614,34 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
     if (!canonical) return;
 
     // Map field names to entity types and internal field names
-    // Note: internalField must match what applyLocalOverrides checks in multi-platform-comparison.service.ts
+    // Use the same keys as typed edits so both routes update the same row.
     const fieldMapping: Record<string, { entityType: string; internalField: string }> = {
-      name: { entityType: 'person', internalField: 'name' },
+      name: { entityType: 'person', internalField: 'display_name' },
       gender: { entityType: 'person', internalField: 'gender' },
-      birthDate: { entityType: 'vital_event', internalField: 'date' },
-      birthPlace: { entityType: 'vital_event', internalField: 'place' },
-      deathDate: { entityType: 'vital_event', internalField: 'date' },
-      deathPlace: { entityType: 'vital_event', internalField: 'place' },
+      birthDate: { entityType: 'vital_event', internalField: 'birth_date' },
+      birthPlace: { entityType: 'vital_event', internalField: 'birth_place' },
+      deathDate: { entityType: 'vital_event', internalField: 'death_date' },
+      deathPlace: { entityType: 'vital_event', internalField: 'death_place' },
     };
 
-    const mapping = fieldMapping[fieldName];
-    if (!mapping) {
+    if (!Object.hasOwn(fieldMapping, fieldName)) {
       return res.status(400).json({
         success: false,
         error: `Unsupported field: ${fieldName}. Use use-parent endpoint for parent fields.`
       });
     }
 
-    // Determine entity ID
-    let entityId = canonical;
-    if (mapping.entityType === 'vital_event') {
-      const eventType = fieldName.startsWith('birth') ? 'birth' : 'death';
-      entityId = (await localOverrideService.ensureVitalEvent(canonical, eventType)).toString();
+    const { entityType, internalField } = fieldMapping[fieldName];
+    const entityId = await resolveOverrideEntityId(entityType, undefined, internalField, canonical, 'ensure');
+    if (!entityId) {
+      return res.status(400).json({ success: false, error: 'Could not resolve entity ID' });
     }
 
     // Create the override
     const override = await localOverrideService.setOverride(
-      mapping.entityType,
+      entityType,
       entityId,
-      mapping.internalField,
+      internalField,
       value,
       null, // originalValue - could fetch from DB if needed
       { source: provider, reason: `Applied from ${provider}` }

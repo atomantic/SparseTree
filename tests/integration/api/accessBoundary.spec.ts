@@ -2,6 +2,8 @@ import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../../server/src/app.js';
 import { resolveAccessConfig } from '../../../server/src/middleware/accessBoundary.js';
+import { createAiProvidersRouter } from '../../../server/src/routes/ai-providers.routes.js';
+import { aiProvidersService } from '../../../server/src/services/ai-providers.service.js';
 import { browserService } from '../../../server/src/services/browser.service.js';
 
 const token = 'test-api-token';
@@ -9,9 +11,11 @@ const externalEnv = { HOST: '0.0.0.0', SPARSETREE_API_TOKEN: token };
 const makeApp = (env = externalEnv) => createApp({
   env,
   clientDist: '/nonexistent-client-dist',
-  aiToolkit: { mountRoutes: app => {
-    app.get('/toolkit-test', (_req, res) => res.json({ success: true }));
-  } }
+  routers: {
+    aiProviders: createAiProvidersRouter({
+      ...aiProvidersService, list: async () => ({ activeProvider: null, providers: [] }),
+    }),
+  },
 });
 
 describe('production app access boundary', () => {
@@ -48,7 +52,7 @@ describe('production app access boundary', () => {
     ['get', '/api/browser/token'],
     ['get', '/api/health'],
     ['get', '/api/missing'],
-    ['get', '/toolkit-test']
+    ['get', '/api/providers']
   ] as const)('gates %s %s before reaching its handler', async (method, route) => {
     const app = makeApp();
     await request(app)[method](route).expect(401);
@@ -57,9 +61,9 @@ describe('production app access boundary', () => {
     await request(app)[method](route).set('Authorization', 'Bearer much-longer-wrong-token').expect(403);
   });
 
-  it('permits intended API and Toolkit routes with a valid token without reflecting it', async () => {
+  it('permits intended API routes with a valid token without reflecting it', async () => {
     const app = makeApp();
-    for (const route of ['/api/health', '/toolkit-test']) {
+    for (const route of ['/api/health', '/api/providers']) {
       const response = await request(app).get(route).set('Authorization', `Bearer ${token}`).expect(200);
       expect(response.text).not.toContain(token);
     }

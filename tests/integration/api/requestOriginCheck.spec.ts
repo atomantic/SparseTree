@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import request from 'supertest';
+import { Router } from 'express';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../../server/src/app.js';
 import { browserService } from '../../../server/src/services/browser.service.js';
@@ -11,15 +12,14 @@ writeFileSync(path.join(clientDist, 'index.html'), '<html>built ui</html>');
 afterAll(() => rmSync(clientDist, { recursive: true, force: true }));
 
 const handler = vi.fn();
+const aiRouter = Router().all('/', (_req, res) => {
+  handler();
+  res.json({ success: true });
+});
 const makeApp = (env: NodeJS.ProcessEnv = {}) => createApp({
   env,
   clientDist,
-  aiToolkit: { mountRoutes: app => {
-    app.all(['/api/providers', '/api/runs'], (_req, res) => {
-      handler();
-      res.json({ success: true });
-    });
-  } }
+  routers: { aiProviders: aiRouter, aiRuns: aiRouter },
 });
 
 const local = '127.0.0.1:6374';
@@ -38,7 +38,7 @@ describe('token-free request origin check', () => {
 
   it.each([
     'https://hostile.example', 'null', 'http://localhost:8080', 'https://localhost:6373', 'file://'
-  ])('rejects a POST with Origin %s before the toolkit handler', async origin => {
+  ])('rejects a POST with Origin %s before the AI handler', async origin => {
     for (const route of ['/api/providers', '/api/runs', '/API/runs']) {
       await request(makeApp()).post(route).set('Host', local).set('Origin', origin)
         .set('Sec-Fetch-Site', 'cross-site').expect(403);

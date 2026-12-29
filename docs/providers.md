@@ -77,8 +77,6 @@ interface ProviderScraper {
   getLoggedInUser(page): Promise<{name?, userId?} | null>;
   listTrees(page): Promise<ProviderTreeInfo[]>;
   scrapePersonById(page, id): Promise<ScrapedPersonData>;
-  scrapeAncestors(page, rootId, maxGen): AsyncGenerator<ScrapedPersonData>;
-
   loginSelectors: LoginSelectors;
   performLogin(page, username, password): Promise<boolean>;
 }

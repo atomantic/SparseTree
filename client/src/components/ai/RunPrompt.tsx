@@ -68,7 +68,7 @@ export function RunPrompt({ provider, hidden, onActiveRun, onRunFinished }: RunP
           continue;
         }
 
-        // The runner clears isActive before writing the terminal metadata and output.
+        // A poll can read pending metadata just before the runner finishes.
         if (typeof run.success !== 'boolean') {
           finalizingSince ??= Date.now();
           if (Date.now() - finalizingSince >= FINALIZATION_TIMEOUT_MS) {

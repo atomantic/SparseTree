@@ -29,9 +29,10 @@ vi.mock('../../../server/src/utils/paths.js', async () => {
   };
 });
 vi.mock('../../../server/src/services/scraper.service.js', () => ({ scraperService: { hasPhoto: () => false } }));
-vi.mock('../../../server/src/services/ai-toolkit.service.js', () => ({ getAIToolkit: () => {
-  throw new Error('Persistence tests must not invoke an AI provider');
-} }));
+vi.mock('../../../server/src/services/ai-providers.service.js', async importOriginal => ({
+  ...await importOriginal<typeof import('../../../server/src/services/ai-providers.service.js')>(),
+  aiProvidersService: { getActive: () => { throw new Error('Persistence tests must not invoke an AI provider'); } },
+}));
 vi.mock('../../../server/src/lib/logger.js', () => ({ logger: {
   start: vi.fn(), done: vi.fn(), error: vi.fn(), warn: vi.fn(), data: vi.fn(),
   skip: vi.fn(), api: vi.fn(), ok: vi.fn(),

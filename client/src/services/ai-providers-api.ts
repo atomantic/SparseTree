@@ -14,9 +14,10 @@ export interface AIProvider {
   heavyModel?: string | null;
   timeout?: number;
   enabled: boolean;
+  hasApiKey: boolean;
 }
 
-export type AIProviderInput = Omit<AIProvider, 'id'> & { apiKey?: string };
+export type AIProviderInput = Omit<AIProvider, 'id' | 'hasApiKey'> & { apiKey?: string };
 
 export interface AIProviderList {
   providers: AIProvider[];

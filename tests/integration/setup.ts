@@ -332,7 +332,6 @@ export const createTestApp = (): TestContext => {
   const app = createApp({
     env: { HOST: 'localhost' },
     clientDist: '/nonexistent-test-client-dist',
-    aiToolkit: { mountRoutes: () => {} },
     routers: databaseRouters,
   });
 

@@ -12,6 +12,7 @@ import { EditableField } from '../ui/EditableField';
 import { EditableDate } from '../ui/EditableDate';
 import type { ListItem } from '../ui/EditableList';
 import type { VitalEventOverrides } from './VitalEventCard';
+import { VitalPlace } from './VitalPlace';
 import { UploadToFamilySearchDialog } from './UploadToFamilySearchDialog';
 import { UploadToAncestryDialog } from './UploadToAncestryDialog';
 import { ProviderDataTable } from './ProviderDataTable';
@@ -471,7 +472,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
       fieldName,
     });
     await refreshOverrides();
-    await reload();
+    await reload().catch(() => toast.error('Failed to refresh the person'));
     toast.success('Reverted to original');
   }, [dbId, personId, refreshOverrides, reload]);
 
@@ -492,9 +493,13 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
       fieldName: `${eventType}_${fieldName}`,
     });
     await refreshOverrides();
-    await reload();
+    await reload().catch(() => toast.error('Failed to refresh the person'));
     toast.success('Reverted to original');
   }, [dbId, personId, refreshOverrides, reload]);
+
+  const handleRevertPlace = async (eventType: 'birth' | 'death') => {
+    await handleRevertVitalEventField(eventType, 'place');
+  };
 
   const handleAddClaim = useCallback(async (predicate: string, value: string) => {
     try {
@@ -787,11 +792,11 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
                 emptyText="—"
                 compact
               />
-              {person.birth?.place && (
-                <span className="text-app-text-subtle text-xs truncate max-w-[150px]" title={person.birth.place}>
-                  • {person.birth.place}
-                </span>
-              )}
+              <VitalPlace
+                label="birth place"
+                value={person.birth?.place}
+                onRevert={getVitalEventOverride('birth', 'place') ? () => handleRevertPlace('birth') : undefined}
+              />
             </div>
 
             {/* Death */}
@@ -808,11 +813,11 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
                 emptyText="Living"
                 compact
               />
-              {person.death?.place && (
-                <span className="text-app-text-subtle text-xs truncate max-w-[150px]" title={person.death.place}>
-                  • {person.death.place}
-                </span>
-              )}
+              <VitalPlace
+                label="death place"
+                value={person.death?.place}
+                onRevert={getVitalEventOverride('death', 'place') ? () => handleRevertPlace('death') : undefined}
+              />
             </div>
 
             {/* Cause of death + story */}

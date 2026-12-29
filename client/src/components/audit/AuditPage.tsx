@@ -100,7 +100,6 @@ export function AuditPage() {
   const [loading, setLoading] = useState(true);
 
   // Audit run state
-  const [activeRun, setActiveRun] = useState<AuditRun | null>(null);
   const [progress, setProgress] = useState<AuditProgress | null>(null);
   const [isRunning, setIsRunning] = useState(false);
   const eventSourceRef = useRef<EventSource | null>(null);
@@ -117,6 +116,7 @@ export function AuditPage() {
 
   // Runs state
   const [runs, setRuns] = useState<AuditRun[]>([]);
+  const activeRun = runs.find(r => r.status === 'running' || r.status === 'paused') ?? null;
   const [runsLoading, setRunsLoading] = useState(false);
   const [expandedRunId, setExpandedRunId] = useState<string | null>(null);
   const [runSummary, setRunSummary] = useState<AuditSummary | null>(null);
@@ -140,10 +140,8 @@ export function AuditPage() {
         setConfig(cfg);
         setDepthLimit(cfg.depthLimit);
         setRuns(runList);
-        // Check if there's an active run
         const active = runList.find(r => r.status === 'running' || r.status === 'paused');
         if (active) {
-          setActiveRun(active);
           if (active.status === 'running') {
             setIsRunning(true);
             connectSSE();
@@ -245,10 +243,11 @@ export function AuditPage() {
         setIsRunning(true);
         setProgress(null);
         toast.success('Audit started');
+        loadRuns();
         connectSSE();
       })
       .catch(err => toast.error(`Failed to start audit: ${err.message}`));
-  }, [dbId, depthLimit, connectSSE]);
+  }, [dbId, depthLimit, connectSSE, loadRuns]);
 
   const pauseAudit = useCallback(() => {
     if (!activeRun?.runId || !dbId) return;
@@ -263,10 +262,11 @@ export function AuditPage() {
       .then(() => {
         setIsRunning(true);
         toast.success('Audit resumed');
+        loadRuns();
         connectSSE();
       })
       .catch(err => toast.error(`Failed to resume: ${err.message}`));
-  }, [dbId, activeRun, connectSSE]);
+  }, [dbId, activeRun, connectSSE, loadRuns]);
 
   const cancelAudit = useCallback(() => {
     if (!activeRun?.runId || !dbId) return;
@@ -373,7 +373,7 @@ export function AuditPage() {
               <Play size={14} /> Start Audit
             </button>
           )}
-          {activeRun?.status === 'paused' && (
+          {activeRun?.status === 'paused' && !isRunning && (
             <>
               <button
                 onClick={resumeAudit}
@@ -389,7 +389,7 @@ export function AuditPage() {
               </button>
             </>
           )}
-          {isRunning && (
+          {isRunning && activeRun?.status === 'running' && (
             <>
               <button
                 onClick={pauseAudit}
