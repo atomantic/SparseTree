@@ -373,7 +373,7 @@ export function AuditPage() {
               <Play size={14} /> Start Audit
             </button>
           )}
-          {activeRun?.status === 'paused' && (
+          {activeRun?.status === 'paused' && !isRunning && (
             <>
               <button
                 onClick={resumeAudit}
@@ -389,7 +389,7 @@ export function AuditPage() {
               </button>
             </>
           )}
-          {isRunning && (
+          {isRunning && activeRun?.status === 'running' && (
             <>
               <button
                 onClick={pauseAudit}
