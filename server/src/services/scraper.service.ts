@@ -59,19 +59,30 @@ export const PERSON_PHOTO_EVALUATOR = `
       var svgSrc = svgImg && (svgImg.getAttribute('href') || svgImg.getAttribute('xlink:href'));
       return svgSrc || pickSrcFromBackground(el);
     };
+    var isUsable = function(src) {
+      return src && src.indexOf('silhouette') === -1 && src.indexOf('default') === -1 && src.indexOf('placeholder') === -1;
+    };
     var portraitBtn = document.querySelector('[data-testid="update-portrait-button"]');
-    if (portraitBtn && portraitBtn.parentElement) {
-      var src = pickSrcFromElement(portraitBtn.parentElement);
-      if (src && src.indexOf('silhouette') === -1 && src.indexOf('default') === -1) return src;
+    var roots = [];
+    if (portraitBtn) {
+      roots.push(portraitBtn.parentElement, portraitBtn.previousElementSibling,
+        portraitBtn.parentElement && portraitBtn.parentElement.previousElementSibling,
+        portraitBtn.parentElement && portraitBtn.parentElement.parentElement);
     }
     var h1 = document.querySelector('h1');
     if (h1) {
       var rowContainer = h1.closest('[class*="rowCss"]');
-      var container = rowContainer && rowContainer.parentElement;
-      if (container) {
-        var hSrc = pickSrcFromElement(container);
-        if (hSrc && hSrc.indexOf('silhouette') === -1 && hSrc.indexOf('default') === -1) return hSrc;
-      }
+      roots.push(rowContainer && rowContainer.parentElement, h1.closest('.person-header'), h1.closest('[data-testid="person-header"]'), h1.closest('header'));
+    }
+    var portraitSelectors = '[data-testid="person-portrait"], .person-portrait, .portrait-container, .fs-person-portrait, [data-testid="artifact-image"], .artifact-image';
+    for (var i = 0; i < roots.length; i++) {
+      var root = roots[i];
+      if (!root) continue;
+      var portrait = root.matches(portraitSelectors) ? root : root.querySelector(portraitSelectors);
+      var portraitSrc = pickSrcFromElement(portrait);
+      if (isUsable(portraitSrc)) return portraitSrc;
+      var rootSrc = pickSrcFromElement(root);
+      if (isUsable(rootSrc)) return rootSrc;
     }
     return null;
   })()
@@ -354,116 +365,11 @@ export const scraperService = {
       scrapedAt: new Date().toISOString()
     };
 
-    const getImageUrlFromSelector = async (selector: string): Promise<string | null> => {
-      return page.evaluate((sel) => {
-        const pickSrcFromImg = (img: any): string | null => {
-          if (!img) return null;
-          const srcset = img.getAttribute('srcset') || img.getAttribute('data-srcset');
-          const srcsetUrl = srcset ? srcset.split(',')[0]?.trim().split(' ')[0] : null;
-          return img.currentSrc || img.src || img.getAttribute('src') || img.getAttribute('data-src') || srcsetUrl || null;
-        };
-
-        const pickSrcFromPicture = (picture: any): string | null => {
-          if (!picture) return null;
-          const source = picture.querySelector('source[srcset], source[data-srcset]');
-          const srcset = source?.getAttribute('srcset') || source?.getAttribute('data-srcset');
-          if (srcset) return srcset.split(',')[0]?.trim().split(' ')[0] || null;
-          const img = picture.querySelector('img');
-          return pickSrcFromImg(img);
-        };
-
-        const pickSrcFromBackground = (el: any): string | null => {
-          if (!el) return null;
-          const style = window.getComputedStyle(el);
-          const bg = style?.backgroundImage;
-          if (bg && bg !== 'none') {
-            const match = bg.match(/url\\([\"']?(.+?)[\"']?\\)/);
-            if (match?.[1]) return match[1];
-          }
-          return null;
-        };
-
-        const pickSrcFromSvgImage = (el: any): string | null => {
-          if (!el) return null;
-          const svgImg = el.querySelector('image');
-          if (!svgImg) return null;
-          return svgImg.getAttribute('href') || svgImg.getAttribute('xlink:href');
-        };
-
-        const extractFromElement = (el: any): string | null => {
-          if (!el) return null;
-          if (el.tagName === 'IMG') return pickSrcFromImg(el);
-          const picture = el.querySelector('picture');
-          const pictureSrc = pickSrcFromPicture(picture);
-          if (pictureSrc) return pictureSrc;
-          const img = el.querySelector('img');
-          const imgSrc = pickSrcFromImg(img);
-          if (imgSrc) return imgSrc;
-          const svgSrc = pickSrcFromSvgImage(el);
-          if (svgSrc) return svgSrc;
-          return pickSrcFromBackground(el);
-        };
-
-        const target = document.querySelector(sel);
-        if (!target) return null;
-
-        if (sel === '[data-testid="update-portrait-button"]') {
-          const candidates: Array<any> = [
-            target.parentElement,
-            target.previousElementSibling,
-            target.parentElement?.previousElementSibling,
-            target.parentElement?.parentElement,
-          ];
-          for (const candidate of candidates) {
-            const src = extractFromElement(candidate);
-            if (src) return src;
-          }
-        }
-
-        return extractFromElement(target);
-      }, selector).catch(() => null);
-    };
-
-    // Try multiple selectors for profile photo - FamilySearch uses various structures
-    // The person portrait is near the update-portrait-button, NOT the user's profile photo
-    const photoSelectors = [
-      // Primary: Avatar image near the update portrait button (person's portrait)
-      '[data-testid="update-portrait-button"]',  // We'll get sibling image
-      // Main portrait selectors
-      '[data-testid="person-portrait"]',
-      '[data-testid="person-portrait"] img',
-      '.person-portrait',
-      '.person-portrait img',
-      '.portrait-container',
-      '.portrait-container img',
-      '.fs-person-portrait',
-      '.fs-person-portrait img',
-      // Artifact/photo gallery
-      '[data-testid="artifact-image"]',
-      '.artifact-image',
-      '.artifact-image img',
-    ];
-
-    for (const selector of photoSelectors) {
-      if (data.photoUrl) break;
-
-      const src = await getImageUrlFromSelector(selector);
-      if (src && !isPlaceholderImage(src)) {
-        data.photoUrl = src.startsWith('//') ? `https:${src}` : src;
-        logger.photo('scraper', 'Found FamilySearch photo');
-      }
-    }
-
-    // If still no photo, use page.evaluate to find the correct portrait
-    // This is more reliable than scanning all images since we can use DOM context
-    if (!data.photoUrl) {
-      // Use a string function to avoid TypeScript __name decorator issues in page.evaluate
-      const photoSrc = await page.evaluate(PERSON_PHOTO_EVALUATOR).catch(() => null) as string | null;
-
-      if (photoSrc) {
-        data.photoUrl = photoSrc.startsWith('//') ? `https:${photoSrc}` : photoSrc;
-        logger.photo('scraper', 'Found FamilySearch photo from DOM context');
-      }
+    // The evaluator searches only within the person's portrait control or header.
+    const photoSrc = await page.evaluate(PERSON_PHOTO_EVALUATOR).catch(() => null) as string | null;
+    if (photoSrc && !isPlaceholderImage(photoSrc)) {
+      data.photoUrl = photoSrc.startsWith('//') ? `https:${photoSrc}` : photoSrc;
+      logger.photo('scraper', 'Found FamilySearch photo from person context');
     }
 
     // Get full name - multiple selector options
