@@ -61,6 +61,8 @@
 
 ## Browser automation
 
+- **[issue-384] Apply saved provider delays** — Discover All and Ancestry hint processing now use the delay ranges in `data/provider-config.json`. Obsolete provider settings are ignored.
+
 - **[issue-379] Respect provider auto-login settings** — Background jobs need auto-login enabled to sign in when a provider session expires. Existing sessions and the Providers page’s Login Now actions still work with auto-login off.
 
 - **[issue-403] Report Ancestry hints that could not be saved** — Hint counts include confirmed saves, and the person page shows the first failure even when other hints were saved.

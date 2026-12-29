@@ -106,11 +106,8 @@ Backend runs on port 6374 by default. SparseTree JSON endpoints use the envelope
 |--------|------|-------------|
 | GET | `/api/scrape-providers` | List all providers |
 | GET | `/api/scrape-providers/:provider` | Get provider config |
-| PUT | `/api/scrape-providers/:provider` | Update provider config |
-| POST | `/api/scrape-providers/:provider/toggle` | Enable/disable |
 | POST | `/api/scrape-providers/:provider/check-session` | Check login status |
 | POST | `/api/scrape-providers/:provider/login` | Open login page |
-| POST | `/api/scrape-providers/:provider/login-google` | Open Google SSO (FS only) |
 | GET | `/api/scrape-providers/:provider/trees` | List available trees |
 | POST | `/api/scrape-providers/:provider/scrape/:personId` | Scrape person |
 
@@ -253,11 +250,6 @@ canonical person also clears decisions about that person and their links.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | `/api/scrape-providers/:provider/toggle-browser-scrape` | Enable or disable browser scraping for a provider |
-| POST | `/api/scrape-providers/:provider/confirm-browser-login` | Confirm the provider login completed in the browser |
-| POST | `/api/scrape-providers/check-all-sessions` | Check login sessions for all providers |
-| POST | `/api/scrape-providers/:provider/default-tree` | Set the provider's default tree |
-| PUT | `/api/scrape-providers/:provider/rate-limit` | Update a provider's request rate limit |
 | GET | `/api/scrape-providers/:provider/scrape/:personId` | Get cached scrape data for a person |
 
 ## Additional AI Discovery Endpoints

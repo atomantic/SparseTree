@@ -1,9 +1,8 @@
 import { Router, Request, Response } from 'express';
-import type { BuiltInProvider, UserProviderConfig, ProviderCredentials, AutoLoginMethod } from '@fsf/shared';
+import type { BuiltInProvider, ProviderCredentials, AutoLoginMethod } from '@fsf/shared';
 import { providerService } from '../services/provider.service';
 import { browserService } from '../services/browser.service';
 import { credentialsService } from '../services/credentials.service';
-import { pickFields } from '../utils/validation.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { initSSE } from '../utils/sseHelpers.js';
 
@@ -47,62 +46,6 @@ router.get('/:provider', (req: Request, res: Response) => {
 });
 
 /**
- * Update provider configuration
- */
-router.put('/:provider', (req: Request, res: Response) => {
-  const { provider } = req.params as { provider: BuiltInProvider };
-  const updates = pickFields(req.body, ['enabled', 'defaultTreeId', 'rateLimit', 'browserScrapeEnabled', 'browserLoggedIn', 'browserLastLogin', 'hasCredentials', 'autoLoginEnabled', 'autoLoginMethod']);
-
-  const existing = providerService.getConfig(provider);
-  if (!existing) {
-    res.status(404).json({ success: false, error: `Provider ${provider} not found` });
-    return;
-  }
-
-  const updated: UserProviderConfig = {
-    ...existing,
-    ...updates,
-    provider // Ensure provider can't be changed
-  };
-
-  const saved = providerService.saveConfig(updated);
-  res.json({ success: true, data: saved });
-});
-
-/**
- * Toggle provider enabled/disabled
- */
-router.post('/:provider/toggle', (req: Request, res: Response) => {
-  const { provider } = req.params as { provider: BuiltInProvider };
-  const { enabled } = req.body as { enabled: boolean };
-
-  const updated = providerService.toggleProvider(provider, enabled);
-  res.json({ success: true, data: updated });
-});
-
-/**
- * Toggle browser scrape enabled/disabled
- */
-router.post('/:provider/toggle-browser-scrape', (req: Request, res: Response) => {
-  const { provider } = req.params as { provider: BuiltInProvider };
-  const { enabled } = req.body as { enabled: boolean };
-
-  const updated = providerService.toggleBrowserScrape(provider, enabled);
-  res.json({ success: true, data: updated });
-});
-
-/**
- * Confirm browser login status for a provider
- */
-router.post('/:provider/confirm-browser-login', (req: Request, res: Response) => {
-  const { provider } = req.params as { provider: BuiltInProvider };
-  const { loggedIn } = req.body as { loggedIn: boolean };
-
-  const updated = providerService.confirmBrowserLogin(provider, loggedIn);
-  res.json({ success: true, data: updated });
-});
-
-/**
  * Check browser login session for provider
  */
 router.post('/:provider/check-session', async (req: Request, res: Response) => {
@@ -122,52 +65,12 @@ router.post('/:provider/check-session', async (req: Request, res: Response) => {
 });
 
 /**
- * Check sessions for all enabled providers
- */
-router.post('/check-all-sessions', asyncHandler(async (_req: Request, res: Response) => {
-  const summary = await providerService.checkAllSessions();
-  const failedProviders = Object.keys(summary.failures);
-  if (failedProviders.length > 0) {
-    res.status(503).json({
-      success: false,
-      error: `Failed to check ${failedProviders.length} provider session${failedProviders.length === 1 ? '' : 's'}`,
-      details: summary
-    });
-    return;
-  }
-
-  res.json({ success: true, data: summary.statuses });
-}));
-
-/**
  * Open login page in browser
  */
 router.post('/:provider/login', async (req: Request, res: Response) => {
   const { provider } = req.params as { provider: BuiltInProvider };
 
   const result = await providerService.openLoginPage(provider)
-    .catch(err => ({ error: err.message }));
-
-  if ('error' in result) {
-    res.status(500).json({ success: false, error: result.error });
-    return;
-  }
-
-  res.json({ success: true, data: result });
-});
-
-/**
- * Open login page with Google SSO (FamilySearch only)
- */
-router.post('/:provider/login-google', async (req: Request, res: Response) => {
-  const { provider } = req.params as { provider: BuiltInProvider };
-
-  if (provider !== 'familysearch') {
-    res.status(400).json({ success: false, error: 'Google SSO is only available for FamilySearch' });
-    return;
-  }
-
-  const result = await providerService.openGoogleLoginPage(provider)
     .catch(err => ({ error: err.message }));
 
   if ('error' in result) {
@@ -195,33 +98,6 @@ router.get('/:provider/trees', async (req: Request, res: Response) => {
   }
 
   res.json({ success: true, data: result.data });
-});
-
-/**
- * Set default tree for provider
- */
-router.post('/:provider/default-tree', (req: Request, res: Response) => {
-  const { provider } = req.params as { provider: BuiltInProvider };
-  const { treeId } = req.body as { treeId?: string };
-
-  const updated = providerService.setDefaultTree(provider, treeId);
-  res.json({ success: true, data: updated });
-});
-
-/**
- * Update rate limits
- */
-router.put('/:provider/rate-limit', (req: Request, res: Response) => {
-  const { provider } = req.params as { provider: BuiltInProvider };
-  const { minDelayMs, maxDelayMs } = req.body as { minDelayMs: number; maxDelayMs: number };
-
-  if (!minDelayMs || !maxDelayMs || minDelayMs < 0 || maxDelayMs < minDelayMs) {
-    res.status(400).json({ success: false, error: 'Invalid rate limit values' });
-    return;
-  }
-
-  const updated = providerService.updateRateLimits(provider, minDelayMs, maxDelayMs);
-  res.json({ success: true, data: updated });
 });
 
 /**
@@ -305,9 +181,7 @@ router.post('/:provider/credentials', (req: Request, res: Response) => {
 
   credentialsService.saveCredentials(provider, { email, username, password });
 
-  // Update provider config to indicate credentials exist and set method to credentials
   const config = providerService.getConfig(provider);
-  config.hasCredentials = true;
   // If no method was set, default to credentials when saving credentials
   if (!config.autoLoginMethod) {
     config.autoLoginMethod = 'credentials';
@@ -344,7 +218,6 @@ router.delete('/:provider/credentials', (req: Request, res: Response) => {
 
   // Update provider config - disable auto-login if it was using credentials
   const config = providerService.getConfig(provider);
-  config.hasCredentials = false;
   if (config.autoLoginMethod === 'credentials') {
     config.autoLoginEnabled = false;
     config.autoLoginMethod = undefined;

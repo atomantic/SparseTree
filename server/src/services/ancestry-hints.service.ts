@@ -12,7 +12,6 @@ import { browserService } from './browser.service.js';
 import { augmentationService } from './augmentation.service.js';
 import { parseAncestryUrl } from './platform-linking.service.js';
 import { providerService } from './provider.service.js';
-import { PROVIDER_DEFAULTS } from './scrapers/base.scraper.js';
 import { logger } from '../lib/logger.js';
 
 
@@ -264,7 +263,7 @@ async function processPersonHints(
   }
 
   // Process each hint
-  const delays = PROVIDER_DEFAULTS.ancestry.rateLimitDefaults;
+  const delays = providerService.getConfig('ancestry').rateLimit;
   let consecutiveFailures = 0;
   const maxConsecutiveFailures = 3;
 
