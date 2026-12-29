@@ -162,19 +162,25 @@ npx tsx scripts/migrate-local-data-to-postgres.ts --sqlite data/sparsetree.db
 This explicit legacy importer transfers local metadata from an older SQLite file;
 it does not alter or delete the source file. See the [database setup and recovery guide](./development.md#postgresql-database) before importing.
 
-### Migrate Photos to Blobs
+### Migrate saved photo filenames
+
+Run this from the project directory after rebuilding provider identities in
+PostgreSQL. Stop application writes while running it.
 
 ```bash
-npx tsx scripts/migrate-photos-to-blobs.ts [options]
+npx tsx scripts/migrate-photo-filenames.ts --dry-run
+npx tsx scripts/migrate-photo-filenames.ts
 ```
 
-Move photos from `data/photos/` to content-addressed blob storage.
+The command uses `DATABASE_URL` to map FamilySearch IDs to canonical person IDs.
+It renames `<FamilySearch ID>[-source].<ext>` to `<person ID>[-source].<ext>` in
+`data/photos/`. If the destination exists, it reports the conflict and leaves
+both files in place. Files without a matching identity are left in place.
 
-**Options:**
-| Option | Description |
-|--------|-------------|
-| `--dry-run` | Preview without making changes |
-| `--keep-originals` | Don't delete original files |
+It also copies photos previously moved into `data/blobs/` back into `data/photos/`
+when the person has no local file for that source. It keeps the blob files and
+PostgreSQL records. The `--dry-run` flag previews changes without writing files
+or database rows. You can rerun the command after importing more identities or media.
 
 ## Update Script
 

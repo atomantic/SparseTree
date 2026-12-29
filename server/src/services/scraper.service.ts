@@ -6,7 +6,7 @@ import { providerService } from './provider.service.js';
 import { checkForRedirect, type RedirectInfo } from './familysearch-redirect.service.js';
 import { isPlaceholderImage } from './scrapers/base.scraper.js';
 import { logger, urlForLog } from '../lib/logger.js';
-import { PHOTOS_DIR, SCRAPE_DIR, requireFileId, resolveInside } from '../utils/paths.js';
+import { BROWSER_PHOTO_SOURCES, findLocalPhoto, hasLocalPhoto, PHOTOS_DIR, SCRAPE_DIR, requireFileId, resolveInside } from '../utils/paths.js';
 import { downloadImage } from '../utils/downloadImage.js';
 import { sanitizePersonId } from '../utils/validation.js';
 
@@ -185,35 +185,11 @@ export const scraperService = {
 
   /** Check if a FamilySearch-specific photo exists */
   hasFsPhoto(personId: string): boolean {
-    const safeId = sanitizePersonId(personId);
-    const extensions = ['.jpg', '.png'];
-    for (const ext of extensions) {
-      const filePath = resolveInside(PHOTOS_DIR, `${safeId}-familysearch${ext}`);
-      if (fs.existsSync(filePath)) return true;
-    }
-    return false;
+    return hasLocalPhoto(sanitizePersonId(personId), 'familysearch', PHOTOS_DIR);
   },
 
   getPhotoPath(personId: string): string | null {
-    const safeId = sanitizePersonId(personId);
-    const extensions = ['.jpg', '.png'];
-
-    // First check for primary photo (user-selected, no suffix)
-    for (const ext of extensions) {
-      const primaryPath = resolveInside(PHOTOS_DIR, `${safeId}${ext}`);
-      if (fs.existsSync(primaryPath)) return primaryPath;
-    }
-
-    // Then check provider-specific photos
-    const suffixes = ['-familysearch', '-wiki', '-ancestry', '-wikitree', '-linkedin'];
-    for (const suffix of suffixes) {
-      for (const ext of extensions) {
-        const filePath = resolveInside(PHOTOS_DIR, `${safeId}${suffix}${ext}`);
-        if (fs.existsSync(filePath)) return filePath;
-      }
-    }
-
-    return null;
+    return findLocalPhoto(sanitizePersonId(personId), BROWSER_PHOTO_SOURCES, PHOTOS_DIR)?.path ?? null;
   },
 
   async scrapePerson(personId: string, onProgress?: ProgressCallback, signal?: AbortSignal): Promise<ScrapedPersonData> {

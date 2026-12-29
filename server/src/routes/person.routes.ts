@@ -13,13 +13,12 @@ import { postgresService as defaultPostgresService } from '../db/postgres.servic
 import { logger } from '../lib/logger.js';
 import { lockPostgresRebuild } from '../lib/postgres-writer.js';
 import { BUILT_IN_PROVIDERS, type BuiltInProvider, type PersonFamily } from '@fsf/shared';
-import { findLocalPhoto, hasLocalPhoto, InvalidPathError, PHOTOS_DIR, removeOtherPhotoExtension, requireFileId, resolveInside, type PhotoSource } from '../utils/paths.js';
+import { BROWSER_PHOTO_SOURCES, findLocalPhoto, hasLocalPhoto, InvalidPathError, PHOTOS_DIR, removeOtherPhotoExtension, requireFileId, resolveInside } from '../utils/paths.js';
 import { resolveCanonicalOrFail as resolveCanonicalWithService } from '../utils/resolveCanonical.js';
 import { isCanonicalId } from '../utils/validation.js';
-import { getPhotoSuffix, getCachedProviderData } from '../utils/providerCache.js';
+import { getCachedProviderData } from '../utils/providerCache.js';
 import { providerPersonUrl } from '../utils/providerPersonUrl.js';
 
-const BROWSER_PHOTO_SOURCES = ['generic', 'familysearch', 'wiki', 'ancestry', 'wikitree', 'linkedin'] as const;
 const VALID_RELATIONSHIP_TYPES = ['father', 'mother', 'spouse', 'child'] as const;
 
 function relationshipPair(personId: string, targetId: string, relationshipType: string) {
@@ -141,7 +140,7 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
         throw error;
       }
     };
-    const hasPersonPhoto = (source: PhotoSource) => photoExists(personId, () => hasLocalPhoto(personId, source));
+    const hasPersonPhoto = (source: typeof BROWSER_PHOTO_SOURCES[number]) => photoExists(personId, () => hasLocalPhoto(personId, source));
     const familysearch = hasPersonPhoto('familysearch');
     const wiki = hasPersonPhoto('wiki');
     const ancestry = hasPersonPhoto('ancestry');
@@ -154,7 +153,8 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
         return [relative.id, { ...relative, hasPhoto }];
       })),
       photos: {
-        primary: familysearch || wiki || ancestry || wikitree || linkedin || hasPersonPhoto('generic'),
+        primary: familysearch || wiki || ancestry || wikitree || linkedin ||
+          hasPersonPhoto('generic') || hasPersonPhoto('23andme') || hasPersonPhoto('findagrave'),
         familysearch, wiki, ancestry, wikitree, linkedin,
       },
       ...(relatives === null && { relativesUnavailable: true }),
@@ -488,12 +488,8 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
     requireFileId(canonical);
 
     // Find the provider photo
-    const suffix = getPhotoSuffix(provider as BuiltInProvider);
-    const jpgPath = resolveInside(PHOTOS_DIR, `${canonical}${suffix}.jpg`);
-    const pngPath = resolveInside(PHOTOS_DIR, `${canonical}${suffix}.png`);
-    const sourcePath = fs.existsSync(jpgPath) ? jpgPath : fs.existsSync(pngPath) ? pngPath : null;
-
-    if (!sourcePath) {
+    const photo = findLocalPhoto(canonical, [provider as BuiltInProvider]);
+    if (!photo) {
       return res.status(404).json({
         success: false,
         error: `No photo found for provider ${provider}. Download data from the provider first.`
@@ -501,7 +497,7 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
     }
 
     // Determine extension and destination path (primary photo has no suffix)
-    const ext = sourcePath.endsWith('.png') ? 'png' : 'jpg';
+    const { path: sourcePath, extension: ext } = photo;
     const destPath = resolveInside(PHOTOS_DIR, `${canonical}.${ext}`);
 
     // Update augmentation to mark this provider's photo as primary

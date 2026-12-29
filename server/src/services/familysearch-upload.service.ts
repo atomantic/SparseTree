@@ -6,8 +6,8 @@
  */
 
 import { Page } from 'playwright';
-import { existsSync, rmSync, symlinkSync, readlinkSync, lstatSync } from 'fs';
-import { join, basename, relative, dirname } from 'path';
+import { rmSync, symlinkSync, statSync } from 'fs';
+import { join, basename, extname, relative, dirname } from 'path';
 import { browserService, isFamilySearchAuthUrl } from './browser.service.js';
 import { personService } from './person.service.js';
 import { localOverrideService } from './local-override.service.js';
@@ -16,7 +16,8 @@ import { familySearchRefreshService } from './familysearch-refresh.service.js';
 import { postgresService } from '../db/postgres.service.js';
 import { providerService } from './provider.service.js';
 import { logger, urlForLog } from '../lib/logger.js';
-import { DATA_DIR, PHOTOS_DIR, findLocalPhoto, hasLocalPhoto, localPhotoRoute } from '../utils/paths.js';
+import { DATA_DIR, PHOTOS_DIR, findLocalPhoto, hasLocalPhoto, localPhotoRoute, removeOtherPhotoExtension } from '../utils/paths.js';
+import type { PhotoExtension } from '../utils/photo-formats.js';
 
 export function resolveFamilySearchPhoto(canonicalId: string, photosDir = PHOTOS_DIR) {
   // Preserve upload priority: ancestry > wikitree > wiki > generic.
@@ -256,21 +257,12 @@ export const familySearchUploadService = {
     const { localPhoto, localPhotoPath, localPhotoUrl, fsHasPhoto } = resolveFamilySearchPhoto(canonical);
     const photosDir = join(DATA_DIR, 'photos');
 
-    // Check if the FamilySearch photo is a symlink pointing to our local photo
-    // (meaning we already uploaded this exact photo)
+    // Uploaded photos can share a file with the source through a symbolic or hard link.
     let fsPhotoMatchesLocal = false;
-    if (localPhotoPath && fsHasPhoto) {
-      const ext = localPhotoPath.toLowerCase().endsWith('.png') ? 'png' : 'jpg';
-      const fsSymlinkPath = join(photosDir, `${canonical}-familysearch.${ext}`);
-      if (existsSync(fsSymlinkPath)) {
-        const stats = lstatSync(fsSymlinkPath);
-        if (stats.isSymbolicLink()) {
-          const symlinkTarget = readlinkSync(fsSymlinkPath);
-          // Resolve the relative symlink path to absolute
-          const resolvedTarget = join(dirname(fsSymlinkPath), symlinkTarget);
-          fsPhotoMatchesLocal = resolvedTarget === localPhotoPath;
-        }
-      }
+    if (localPhoto && fsHasPhoto) {
+      const source = statSync(localPhoto.path, { throwIfNoEntry: false });
+      const cached = statSync(join(photosDir, `${canonical}-familysearch.${localPhoto.extension}`), { throwIfNoEntry: false });
+      fsPhotoMatchesLocal = Boolean(source && cached && source.dev === cached.dev && source.ino === cached.ino);
     }
 
     // Photo differs if:
@@ -755,9 +747,10 @@ export const familySearchUploadService = {
     // Cache the uploaded photo locally as the FamilySearch photo
     // Extract canonical ID from photoPath (e.g., /path/to/photos/CANONICAL_ID-ancestry.jpg)
     const photoFilename = basename(photoPath);
-    const canonicalId = photoFilename.replace(/(-ancestry|-wikitree|-wiki|-familysearch|-linkedin)?\.(jpg|png)$/i, '');
+    const extension = extname(photoFilename);
+    const canonicalId = basename(photoFilename, extension).replace(/-(ancestry|wikitree|wiki|familysearch|linkedin)$/i, '');
     const photosDir = join(DATA_DIR, 'photos');
-    const ext = photoPath.toLowerCase().endsWith('.png') ? 'png' : 'jpg';
+    const ext = extension.slice(1).toLowerCase() as PhotoExtension;
     const fsPhotoPath = join(photosDir, `${canonicalId}-familysearch.${ext}`);
 
     // Remove any previous entry, including a link whose source was deleted.
@@ -766,6 +759,7 @@ export const familySearchUploadService = {
     // Use relative path for symlink so it's portable
     const relativeSource = relative(dirname(fsPhotoPath), photoPath);
     symlinkSync(relativeSource, fsPhotoPath);
+    removeOtherPhotoExtension(canonicalId, 'familysearch', ext, photosDir);
     logger.photo('upload', `📎 Symlinked ${fsPhotoPath} → ${relativeSource}`);
 
     return { success: true, photoSynced: true };

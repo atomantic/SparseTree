@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Router, Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
+import { PHOTO_MIME_TYPES, type PhotoExtension } from '../utils/photo-formats.js';
 import { browserService } from '../services/browser.service';
 import { scraperService, ScrapeProgress } from '../services/scraper.service';
 import { browserSseManager } from '../utils/browserSseManager';
@@ -198,8 +199,8 @@ router.get('/photos/:personId', async (req: Request<{ personId: string }>, res: 
     return;
   }
 
-  const ext = path.extname(photoPath).toLowerCase();
-  const contentType = ext === '.png' ? 'image/png' : 'image/jpeg';
+  const extension = path.extname(photoPath).slice(1).toLowerCase() as PhotoExtension;
+  const contentType = PHOTO_MIME_TYPES[extension];
 
   res.setHeader('Content-Type', contentType);
   res.setHeader('Cache-Control', 'public, max-age=86400'); // Cache for 24 hours
