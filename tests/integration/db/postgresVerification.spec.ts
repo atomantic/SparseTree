@@ -177,7 +177,7 @@ describePostgres('PostgreSQL guided verification', () => {
 
   it('keeps a decision when the rebuild CLI removes and restores a parent edge', async () => {
     const dataDir = await mkdtemp(join(tmpdir(), 'sparsetree-verification-'));
-    const personDir = join(dataDir, 'data', 'person');
+    const personDir = join(dataDir, 'data', 'provider-cache', 'familysearch');
     const project = new URL('../../../', import.meta.url);
     const rebuildUrl = new URL(connectionString!);
     rebuildUrl.searchParams.set('options', `-c search_path=${schema}`);

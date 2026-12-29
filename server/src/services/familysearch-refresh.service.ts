@@ -19,11 +19,10 @@ import { json2person } from '../lib/familysearch/transformer.js';
 import type { PersonWithId } from '@fsf/shared';
 import { databaseService } from './database.service.ts';
 import { logger } from '../lib/logger.ts';
-import { PROVIDER_CACHE_DIR, PERSON_CACHE_DIR, ensureDir, requireFileId, resolveInside } from '../utils/paths.ts';
+import { PROVIDER_CACHE_DIR, ensureDir, requireFileId, resolveInside } from '../utils/paths.ts';
 
 const FS_CACHE_DIR = path.join(PROVIDER_CACHE_DIR, 'familysearch');
 ensureDir(FS_CACHE_DIR);
-ensureDir(PERSON_CACHE_DIR);
 
 export interface RefreshResult {
   success: boolean;
@@ -157,10 +156,8 @@ export const familySearchRefreshService = {
 
     // Keep the raw JSON cache authoritative for future rebuilds.
     const safeCurrentId = sanitizePersonId(currentFsId);
-    const safeOriginalId = sanitizePersonId(fsId);
     const rawJson = JSON.stringify(apiData, null, 2);
     fs.writeFileSync(resolveInside(FS_CACHE_DIR, `${safeCurrentId}.json`), rawJson);
-    fs.writeFileSync(resolveInside(PERSON_CACHE_DIR, `${safeCurrentId}.json`), rawJson);
 
     // Mapping changes and normalized writes share a transaction with the same
     // rebuild lock. No partial redirect can strand the local overrides/media.
@@ -175,13 +172,6 @@ export const familySearchRefreshService = {
       }
       await syncPeople(tx, [currentFsId], { [currentFsId]: person }, new Map([[currentFsId, canonical]]));
     });
-
-    if (wasRedirected && currentFsId !== fsId) {
-      // Retain data/person's old raw record: other JSON graphs may still reference
-      // that provider ID. Only the expendable refresh cache follows the redirect.
-      const oldJsonPath = resolveInside(FS_CACHE_DIR, `${safeOriginalId}.json`);
-      if (fs.existsSync(oldJsonPath)) fs.unlinkSync(oldJsonPath);
-    }
 
     // Get the updated person data from the database
     const updatedPerson = await databaseService.getPerson(dbId, canonical);

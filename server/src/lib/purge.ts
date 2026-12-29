@@ -119,7 +119,6 @@ function idsFor({ identities, protectedIds }: Matcher, source: string): string[]
 function matchCacheFiles(dataDir: string, matcher: Matcher): string[] {
   const providerCache = path.join(dataDir, 'provider-cache');
   const candidates = [
-    ...listFiles(path.join(dataDir, 'person')),
     ...listFiles(path.join(dataDir, 'scrape')),
     ...listFiles(providerCache),
     ...treeFiles(dataDir),

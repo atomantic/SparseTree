@@ -22,7 +22,6 @@ vi.mock('../../../server/src/lib/familysearch/transformer.js', () => ({ json2per
 vi.mock('../../../server/src/utils/paths.ts', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../../server/src/utils/paths.ts')>(),
   PROVIDER_CACHE_DIR: '/fixture/provider-cache',
-  PERSON_CACHE_DIR: '/fixture/person',
   ensureDir: vi.fn(),
 }));
 vi.mock('../../../server/src/lib/logger.ts', () => ({ logger: Object.fromEntries(['auth', 'api', 'time', 'timeEnd', 'error', 'data', 'cache', 'sync', 'ok'].map(key => [key, vi.fn()])) }));
@@ -43,14 +42,14 @@ describe('FamilySearch PostgreSQL refresh', () => {
     const result = await familySearchRefreshService.refreshPerson('database', 'OLD-153');
     expect(mocks.createClient).toHaveBeenCalledWith({ accessToken: 'fixture-token', maxThrottledRetries: 3 });
     expect(mocks.writeFileSync.mock.calls.map(call => call[0])).toEqual([
-      '/fixture/provider-cache/familysearch/NEW-153.json', '/fixture/person/NEW-153.json',
+      '/fixture/provider-cache/familysearch/NEW-153.json',
     ]);
     expect(mocks.registerExternalId).toHaveBeenCalledWith('canonical-fixture', 'familysearch', 'NEW-153', expect.any(Object), mocks.tx);
     expect(mocks.removeExternalId).toHaveBeenCalledWith('familysearch', 'OLD-153', mocks.tx);
     expect(mocks.syncPeople).toHaveBeenCalledWith(mocks.tx, ['NEW-153'], expect.any(Object), new Map([['NEW-153', 'canonical-fixture']]));
     expect(mocks.tx.run).toHaveBeenCalledWith(expect.stringContaining('pg_advisory_xact_lock'), { key: 'sparsetree:json-rebuild' });
     expect(result).toMatchObject({ success: true, wasRedirected: true, newFsId: 'NEW-153' });
-    expect(mocks.unlinkSync).toHaveBeenCalledWith('/fixture/provider-cache/familysearch/OLD-153.json');
+    expect(mocks.unlinkSync).not.toHaveBeenCalled();
   });
 
   it('surfaces a failed database write without returning stale data or removing the old cache', async () => {

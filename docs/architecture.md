@@ -22,7 +22,7 @@ backup, and write behavior.
 ├─────────────────────────────────────────────────────────────────┤
 │                     Layer 1: Raw Provider Cache                 │
 │  Immutable API responses from FamilySearch, Ancestry, etc.      │
-│                    (data/person/*.json)                         │
+│          (data/provider-cache/familysearch/*.json)               │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
@@ -30,9 +30,10 @@ backup, and write behavior.
 
 ```
 data/
-├── db-{root}.json       # Rebuildable provider graph snapshots
-├── person/              # Raw FamilySearch API responses (source of truth)
-│   └── {fsId}.json
+├── db-{root}.json       # FamilySearch graph snapshots and GEDCOM imports
+├── provider-cache/
+│   └── familysearch/    # Raw FamilySearch API responses
+│       └── {fsId}.json
 ├── blobs/               # Content-addressed media storage
 │   └── {hash[:2]}/
 │       └── {hash}.{ext}
@@ -44,6 +45,9 @@ data/
 ├── provider-config.json # Provider enable/disable settings
 └── .data-version        # Migration tracking
 ```
+
+For older installations with raw files in `data/person`, run
+`node scripts/migrate-legacy-cache.ts` before rebuilding or pruning.
 
 ## Identity Model
 
@@ -129,7 +133,7 @@ Available computed fields:
 ### Download (Provider → SparseTree)
 
 1. Fetch person from FamilySearch API
-2. Store raw JSON in `data/person/{fsId}.json` (immutable cache)
+2. Store raw JSON in `data/provider-cache/familysearch/{fsId}.json`
 3. Rebuild normalized PostgreSQL rows when `DATABASE_URL` is configured
 4. Register external ID mapping
 5. Download photos to blob storage
