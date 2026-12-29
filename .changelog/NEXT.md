@@ -232,3 +232,6 @@
 # Keep Tree Auditor gender fixes through re-indexing
 
 Re-indexing now preserves an existing gender when provider data still reports it as unknown, so Tree Auditor fixes remain available for undo. A later concrete provider gender continues to replace the stored value.
+# Fix sparse tree favorite details
+
+Sparse tree nodes now read favorite notes and tags from the database-scoped favorites already loaded for the tree, so favorites saved in the app display their details without reading legacy augmentation files.
