@@ -15,27 +15,77 @@ TABLES = (
 )
 
 
+# These columns are used only for identity reconciliation and the unusual-death flag.
+PROJECTIONS = {
+    'person': ('person_id', 'is_unusual_death'),
+    'external_identity': ('person_id', 'source', 'external_id'),
+    'database_info': ('db_id', 'root_id', 'source_provider'),
+    'database_membership': ('db_id', 'person_id', 'is_root'),
+}
+OVERRIDABLE = {'vital_event': 'id', 'claim': 'claim_id'}
+
+
+def rows_for(source, table, tables):
+    if table not in tables:
+        return ()
+    columns = '*'
+    if table in PROJECTIONS:
+        available = {row['name'] for row in source.execute(f'PRAGMA table_info("{table}")')}
+        selected = [column for column in PROJECTIONS[table] if column in available]
+        if selected:
+            columns = ', '.join(selected)
+
+    query = f'SELECT {columns} FROM "{table}"'
+    if table in ('parent_edge', 'spouse_edge'):
+        query += " WHERE source = 'local'"
+    elif table in OVERRIDABLE:
+        query += " WHERE source = 'local'"
+        if 'local_override' in tables:
+            key = OVERRIDABLE[table]
+            # The importer indexes both keys as strings. Compare the exact textual
+            # representation so an edit for e.g. '041' stays an orphan of row 41.
+            query += f"""
+                OR CAST("{key}" AS TEXT) COLLATE BINARY IN (
+                    SELECT CAST(entity_id AS TEXT) FROM local_override WHERE entity_type = ?
+                )
+            """
+            return source.execute(query, (table,))
+    return source.execute(query)
+
+
 def main() -> None:
     if len(sys.argv) != 2:
         raise SystemExit('Usage: export-legacy-local-data.py <snapshot.db>')
-    uri = Path(sys.argv[1]).resolve().as_uri() + '?mode=ro'
+    uri = Path(sys.argv[1]).resolve(strict=True).as_uri() + '?mode=ro'
     with closing(sqlite3.connect(uri, uri=True)) as source:
         source.row_factory = sqlite3.Row
         source.execute('PRAGMA query_only = ON')
         source.execute('PRAGMA trusted_schema = OFF')
+        source.execute('BEGIN')
         tables = {
             row['name']
             for row in source.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
         }
         if 'person' not in tables:
             raise SystemExit('The source is not a SparseTree SQLite database.')
-        snapshot = {
-            table: [dict(row) for row in source.execute(f'SELECT * FROM "{table}"')]
-            if table in tables else []
-            for table in TABLES
-        }
-        print(json.dumps(snapshot, separators=(',', ':')))
+
+        # Emit rows as SQLite yields them so the exporter does not build a second
+        # copy of the snapshot in memory.
+        sys.stdout.write('{')
+        for table_index, table in enumerate(TABLES):
+            if table_index:
+                sys.stdout.write(',')
+            sys.stdout.write(f'"{table}":[')
+            for row_index, row in enumerate(rows_for(source, table, tables)):
+                if row_index:
+                    sys.stdout.write(',')
+                sys.stdout.write(json.dumps(dict(row), separators=(',', ':')))
+            sys.stdout.write(']')
+        sys.stdout.write('}\n')
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except (OSError, sqlite3.Error) as error:
+        raise SystemExit(str(error)) from None
