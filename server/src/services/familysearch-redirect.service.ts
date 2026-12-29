@@ -15,7 +15,8 @@
 
 import type { Page } from 'playwright';
 import { postgresService } from '../db/postgres.service.ts';
-import { idMappingService } from './id-mapping.service.ts';
+import { lockPostgresRebuild } from '../lib/postgres-writer.ts';
+import { idMappingService, type IdentityTransaction } from './id-mapping.service.ts';
 import { logger } from '../lib/logger.ts';
 
 export interface RedirectInfo {
@@ -176,27 +177,45 @@ function detectRedirect(requestedFsId: string, finalUrl: string): {
   return { wasRedirected: false };
 }
 
-/**
- * Handle a detected redirect/merge by updating ID mappings
- */
-async function handleRedirectMapping(
+export class FamilySearchRedirectConflict extends Error {
+  constructor(originalFsId: string, newFsId: string) {
+    super(`FamilySearch merged ${originalFsId} into ${newFsId}, who is already a separate person in SparseTree. Nothing was changed.`);
+  }
+}
+
+export async function assertFamilySearchRedirectAvailable(
   canonicalId: string,
   originalFsId: string,
-  newFsId: string
+  newFsId: string,
+  tx?: IdentityTransaction,
 ): Promise<void> {
-  logger.sync('fs-redirect', `Handling merge: ${originalFsId} -> ${newFsId} (canonical: ${canonicalId})`);
+  const owner = await idMappingService.getCanonicalId('familysearch', newFsId, tx);
+  if (owner && owner !== canonicalId) throw new FamilySearchRedirectConflict(originalFsId, newFsId);
+}
 
-  await postgresService.transaction(async tx => {
-    // Prefer the new ID, retaining the old ID for historical lookups.
-    await idMappingService.registerExternalId(canonicalId, 'familysearch', newFsId, {
-      url: `https://www.familysearch.org/tree/person/details/${newFsId}`,
-      confidence: 1.0,
-    }, tx);
-    await idMappingService.registerExternalId(canonicalId, 'familysearch', originalFsId, {
-      url: `https://www.familysearch.org/tree/person/details/${originalFsId}`,
-      confidence: 0.5,
-    }, tx);
-  });
+/** Register the survivor and its alias while holding the rebuild lock. */
+export async function registerFamilySearchRedirect(
+  canonicalId: string,
+  originalFsId: string,
+  newFsId: string,
+  tx: IdentityTransaction,
+): Promise<void> {
+  await assertFamilySearchRedirectAvailable(canonicalId, originalFsId, newFsId, tx);
+
+  // The conditional upserts also protect against writers outside the rebuild lock.
+  const registered = await idMappingService.registerExternalId(canonicalId, 'familysearch', newFsId, {
+    url: `https://www.familysearch.org/tree/person/details/${newFsId}`,
+    confidence: 1.0,
+    preserveOwner: true,
+  }, tx);
+  if (!registered) throw new FamilySearchRedirectConflict(originalFsId, newFsId);
+
+  const retained = await idMappingService.registerExternalId(canonicalId, 'familysearch', originalFsId, {
+    url: `https://www.familysearch.org/tree/person/details/${originalFsId}`,
+    confidence: 0.5,
+    preserveOwner: true,
+  }, tx);
+  if (!retained) throw new Error(`The local owner of FamilySearch ID ${originalFsId} changed during the merge check.`);
 }
 
 /**
@@ -238,7 +257,11 @@ export async function checkForRedirect(
 
   // If we detected a redirect/merge, update the mappings
   if (actualNewFsId && actualNewFsId.toUpperCase() !== requestedFsId.toUpperCase()) {
-    await handleRedirectMapping(canonicalId, requestedFsId, actualNewFsId);
+    await assertFamilySearchRedirectAvailable(canonicalId, requestedFsId, actualNewFsId);
+    await postgresService.transaction(async tx => {
+      await lockPostgresRebuild(tx);
+      await registerFamilySearchRedirect(canonicalId, requestedFsId, actualNewFsId, tx);
+    });
 
     logger.ok('fs-redirect', `Redirect detected and handled: ${requestedFsId} -> ${actualNewFsId}`);
   }
