@@ -36,7 +36,6 @@ const MOUNTED_ROUTERS = [
   '/api/export',
   '/api/browser',
   '/api/augment',
-  '/api/genealogy-providers',
   '/api/scrape-providers',
   '/api/gedcom',
   '/api/sync',

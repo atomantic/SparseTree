@@ -14,11 +14,9 @@ vi.mock('../../../server/src/services/multi-platform-comparison.service.js', () 
 vi.mock('../../../server/src/services/id-mapping.service.js', () => ({ idMappingService: {} }));
 vi.mock('../../../server/src/lib/logger.js', () => ({ logger: { start: vi.fn(), warn: vi.fn(), data: vi.fn(), done: vi.fn() } }));
 const { ancestryUpdateService: update } = await import('../../../server/src/services/ancestry-update.service.js');
-const { ancestryHintsService: hints } = await import('../../../server/src/services/ancestry-hints.service.js');
 const { bulkDiscoveryService: bulk } = await import('../../../server/src/services/bulk-discovery.service.js');
 const cases = [
   ['update', update, (signal?: AbortSignal) => update.runAncestryUpdate('db', 'person', 4, false, signal)],
-  ['hints', hints, (signal?: AbortSignal) => hints.processPersonHintsWithProgress('person', signal)],
   ['bulk', bulk, (signal?: AbortSignal) => bulk.discoverAllMissingLinks('db', 'familysearch', signal)],
 ] as const;
 beforeEach(() => { vi.clearAllMocks(); });

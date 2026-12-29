@@ -79,11 +79,7 @@ node rebuild --all           # Rebuild all databases
 
 ## Phase 6: Multi-Provider Genealogy System ✅
 
-Supported providers: FamilySearch, MyHeritage, Geni, WikiTree, FindMyPast, Ancestry, Find A Grave
-
-**Routes:** `/providers/genealogy`, `/providers/genealogy/new`, `/providers/genealogy/:id/edit`
-
-**Storage:** `data/genealogy-providers.json`
+The provider screen at `/providers/genealogy` uses the current scrape-provider API. The legacy genealogy provider registry and its `data/genealogy-providers.json` storage are retired; existing files are no longer read.
 
 ---
 

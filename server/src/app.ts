@@ -21,7 +21,6 @@ import { deathsRouter } from './routes/deaths.routes.js';
 import { exportRoutes } from './routes/export.routes.js';
 import { favoritesRouter } from './routes/favorites.routes.js';
 import { gedcomRouter } from './routes/gedcom.routes.js';
-import { genealogyProviderRouter } from './routes/genealogy-provider.routes.js';
 import { indexerRoutes } from './routes/indexer.routes.js';
 import { integrityRouter } from './routes/integrity.routes.js';
 import { mapRouter } from './routes/map.routes.js';
@@ -84,7 +83,6 @@ export const createApp = ({
   app.use('/api/export', exportRoutes);
   app.use('/api/browser', browserRouter);
   app.use('/api/augment', augmentationRouter);
-  app.use('/api/genealogy-providers', genealogyProviderRouter);
   app.use('/api/scrape-providers', providerRouter);
   app.use('/api/gedcom', gedcomRouter);
   app.use('/api/sync', syncRouter);
