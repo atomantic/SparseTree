@@ -391,3 +391,5 @@
 - **[issue-395] Use corrected person details across the tree** — Search, favorites, paths, maps, statistics, anniversaries, verification, and the auditor now use local edits. Reverting a field restores the provider value.
 
 - **Keep verification notes when a subject reloads** — A typed note is no longer erased when you retry after a loading error, or if typing begins the moment a subject appears.
+
+- **Patch development tooling against new upstream advisories** — Updated the copies of `ws`, `js-yaml`, `fast-json-patch`, and `form-data` used by PM2 and the test tools. PM2 pins the first three to vulnerable versions, so `package.json` overrides them.
