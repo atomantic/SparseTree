@@ -83,6 +83,35 @@ it('labels provider refinements and offers Use without counting them as conflict
   expect(within(mobileField as HTMLElement).getByRole('button', { name: 'Use Name from Ancestry' })).toBeTruthy();
 });
 
+it.each(['different', 'more_detail'] as const)('offers Use for a missing parent and hides it for a parent marked %s', async status => {
+  vi.mocked(api.getMultiPlatformComparison).mockResolvedValueOnce({
+    personId: 'person', canonicalId: 'person', displayName: 'John Smith',
+    fields: [
+      {
+        fieldName: 'fatherName', label: 'Father', localValue: 'Local Father',
+        providerValues: { ancestry: { value: 'Provider Father', status } },
+      },
+      {
+        fieldName: 'motherName', label: 'Mother', localValue: null,
+        providerValues: { ancestry: { value: 'Provider Mother', status: 'missing_local' } },
+      },
+    ],
+    providers: [{ provider: 'ancestry', isLinked: true }],
+    summary: { totalFields: 2, matchingFields: 0, differingFields: Number(status === 'different'), missingOnProviders: {} },
+    generatedAt: '2026-01-01',
+  });
+
+  renderProviders();
+
+  const desktopRow = await screen.findByRole('row', { name: /Ancestry.*Provider Father/ });
+  expect(within(desktopRow).queryByRole('button', { name: 'Use Father from Ancestry' })).toBeNull();
+  expect(within(desktopRow).getByRole('button', { name: 'Use Mother from Ancestry' })).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('button', { name: /^Ancestry/ }));
+  expect(screen.getAllByRole('button', { name: 'Use Mother from Ancestry' })).toHaveLength(2);
+  expect(screen.queryByRole('button', { name: 'Use Father from Ancestry' })).toBeNull();
+});
+
 // Happy DOM does not synthesize the native click from a key press.
 function pressButton(button: HTMLElement, key: 'Enter' | ' ') {
   expect(button).toBeInstanceOf(HTMLButtonElement);

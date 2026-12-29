@@ -222,7 +222,7 @@ export function AuditPage() {
         eventSourceRef.current = null;
         loadIssues();
         loadRuns();
-        if (data.type === 'completed') toast.success(`Audit complete: ${data.issuesFound} issues found`);
+        if (data.type === 'completed') toast.success(`Audit complete: ${data.issuesFound} new issues`);
         if (data.type === 'error') toast.error(`Audit error: ${data.message}`);
         if (data.type === 'paused') toast('Audit paused');
       }

@@ -1,5 +1,9 @@
 # Unreleased Changes
 
+- **[issue-399] Remove unused code** — Deleted unused exports, helpers, the ancestry card component, and obsolete fact type constants.
+
+- **[issue-371] Remember tree audit decisions** — Repeat tree and path audits skip open, rejected, and dismissed findings with the same description. Audit runs report how many new issues they added, and the database upgrade removes repeated open copies while keeping review history.
+
 - **[issue-382] Register WikiTree links for parent discovery** — Linking a WikiTree profile now records its external identity, and PostgreSQL backfills previously saved WikiTree links.
 
 - **[issue-397] Show causes of death for imported GEDCOM trees** — Death searches now resolve a tree's root person ID to its stored database ID, so GEDCOM tree membership is applied correctly.
@@ -35,6 +39,8 @@
 ## Privacy
 
 - **[issue-317] Remove AI discovery transcripts after runs finish** — Successful, failed, cancelled, and timed-out AI discovery runs now remove their saved transcripts unless AI debug mode is enabled. Existing transcripts in `data/ai/runs/` can be deleted by hand.
+
+- **[issue-385] Restore dismissed AI suggestions** — The AI Discovery start view lists dismissed people with their reason and date, and lets users restore one or all after confirmation. Restored people can be suggested again in a later run.
 
 - **[issue-316] Personal data stays out of server logs** — Server logs now omit provider sign-in queries, saved usernames, and family details from provider and search diagnostics. Indexer output remains available in the app. Run `pm2 flush sparsetree-server` to clear existing server logs.
 
@@ -85,6 +91,8 @@
 
 ## Added
 
+- **[issue-356] Complete the API reference** — Document all mounted SparseTree and AI Toolkit API routes, including SSE streams and the current behavior of the shadowed AI provider status-list route.
+
 - **[issue-372] Show saved verification decisions and notes** — The Verification Queue lists decisions by outcome, including their notes and dates. Review again clears a decision so the subject can return to the queue.
 
 - Guided verification queue for recording person and parent-link decisions in PostgreSQL, with progress by generation and automatic resume.
@@ -130,6 +138,10 @@
 - Unlinked provider issue detail shows linked providers with checkmarks and missing provider as addition
 
 ## Fixed
+
+- **[issue-383] Hide unsupported 23andMe coverage** — Coverage checks now use FamilySearch, Ancestry, and WikiTree; the 23andMe provider card only appears when saved credentials can be removed.
+
+- **[issue-343] Keep known parents when linking Ancestry profiles** — Matching parents can gain an Ancestry identity without adding another person or relationship. The comparison table offers Use for missing parents only.
 
 - Preserve typed aliases and occupations when saving fails; report failed add and remove requests.
 

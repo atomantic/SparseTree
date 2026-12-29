@@ -37,15 +37,6 @@ export interface RedirectInfo {
   error?: string;
 }
 
-export interface SyncResult {
-  success: boolean;
-  redirectInfo?: RedirectInfo;
-  /** Whether any data was updated */
-  dataUpdated: boolean;
-  /** Error message if sync failed */
-  error?: string;
-}
-
 /**
  * Extract FamilySearch ID from a URL
  * Handles various URL formats:
@@ -288,24 +279,3 @@ export async function checkForRedirect(
 
   return result;
 }
-
-/**
- * Resolve a FamilySearch person - handles redirects and returns the correct current ID
- *
- * This is a higher-level function that:
- * 1. Navigates to the FamilySearch person page
- * 2. Checks for redirects
- * 3. Returns both the redirect info and whether data needs to be refreshed
- *
- * @param page - Playwright page to use for navigation
- * @param fsId - FamilySearch ID to resolve
- * @param canonicalId - Canonical ULID (if known)
- */
-export const familysearchRedirectService = {
-  checkForRedirect,
-  extractFsIdFromUrl,
-  detectRedirect,
-  detectDeletedPersonNotice,
-  handleRedirectMapping,
-  purgeCachedData,
-};

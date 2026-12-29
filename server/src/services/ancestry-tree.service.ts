@@ -167,17 +167,6 @@ export const ancestryTreeService = {
       maxGenerationLoaded: 0
     };
 
-    // Get root person's spouse if available (exclude self-references)
-    if (rootPerson.spouses && rootPerson.spouses.length > 0) {
-      const spouseId = rootPerson.spouses.find(id => id !== personId);
-      if (spouseId) {
-        const spouse = db[spouseId];
-        if (spouse) {
-          result.rootSpouse = buildPersonCard(spouseId, spouse, db);
-        }
-      }
-    }
-
     // Build parent units
     if (rootPerson.parents && rootPerson.parents.length > 0) {
       const [fatherId, motherId] = rootPerson.parents;

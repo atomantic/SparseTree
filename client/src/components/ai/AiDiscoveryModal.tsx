@@ -2,7 +2,7 @@ import { useState, useEffect, useId, useRef } from 'react';
 import { X, Sparkles, Check, Loader2, ChevronDown, ChevronUp, ThumbsDown } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '../../services/api';
-import type { DiscoveryResult, DiscoveryCandidate } from '../../services/api';
+import type { DiscoveryResult, DiscoveryCandidate, DismissedCandidate } from '../../services/api';
 import toast from 'react-hot-toast';
 import { AccessibleDialog } from '../ui/AccessibleDialog';
 
@@ -25,6 +25,15 @@ export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModal
   const [expandedCandidates, setExpandedCandidates] = useState<Set<string>>(new Set());
   const [dismissedThisSession, setDismissedThisSession] = useState<Set<string>>(new Set());
   const [dismissedCount, setDismissedCount] = useState(0);
+  const [dismissedCandidates, setDismissedCandidates] = useState<DismissedCandidate[]>([]);
+  const [dismissedLoading, setDismissedLoading] = useState(false);
+  const [dismissedError, setDismissedError] = useState<string | null>(null);
+  const [showDismissed, setShowDismissed] = useState(false);
+  const [confirmRestoreAll, setConfirmRestoreAll] = useState(false);
+  const [pendingPersonActions, setPendingPersonActions] = useState<Set<string>>(new Set());
+  const [dismissingBatch, setDismissingBatch] = useState(false);
+  const [restoringAll, setRestoringAll] = useState(false);
+  const dismissedRequest = useRef(0);
   const [sampleSize, setSampleSize] = useState(200);
   const [excludeBiblical, setExcludeBiblical] = useState(true);
   const [maxGenerations, setMaxGenerations] = useState<number | undefined>(undefined);
@@ -32,11 +41,28 @@ export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModal
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Load dismissed count on mount
-  useEffect(() => {
-    api.getDismissedCandidates(dbId).then(data => {
+  const loadDismissed = async () => {
+    const request = ++dismissedRequest.current;
+    setDismissedLoading(true);
+    setDismissedError(null);
+    try {
+      const data = await api.getDismissedCandidates(dbId);
+      if (request !== dismissedRequest.current) return;
+      setDismissedCandidates(data.dismissed);
       setDismissedCount(data.count);
-    }).catch(() => {});
+    } catch (err) {
+      if (request === dismissedRequest.current) {
+        setDismissedError(err instanceof Error ? err.message : 'Could not load dismissed suggestions.');
+        setShowDismissed(true);
+      }
+    } finally {
+      if (request === dismissedRequest.current) setDismissedLoading(false);
+    }
+  };
+
+  // Load the list and count together so the displayed count stays consistent.
+  useEffect(() => {
+    void loadDismissed();
   }, [dbId]);
 
   const startDiscovery = async () => {
@@ -108,7 +134,9 @@ export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModal
   };
 
   const dismissCandidate = async (candidate: DiscoveryCandidate) => {
+    if (pendingPersonActions.has(candidate.personId)) return;
     setActionError(null);
+    setPendingPersonActions(prev => new Set([...prev, candidate.personId]));
     api.dismissDiscoveryCandidate(dbId, candidate.personId, candidate.whyInteresting, candidate.suggestedTags)
       .then(() => {
         setDismissedThisSession(prev => new Set([...prev, candidate.personId]));
@@ -119,16 +147,18 @@ export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModal
           next.delete(candidate.personId);
           return next;
         });
-        toast.success(`Dismissed "${candidate.name}"`);
+        toast.success(`Dismissed "${candidate.name}". It will not be suggested again unless restored.`);
+        void loadDismissed();
       })
-      .catch(err => setActionError(`Failed to dismiss: ${err.message}`));
+      .catch(err => setActionError(`Failed to dismiss: ${err.message}`))
+      .finally(() => setPendingPersonActions(prev => { const next = new Set(prev); next.delete(candidate.personId); return next; }));
   };
 
   const dismissUnselected = async () => {
-    if (!result) return;
+    if (!result || dismissingBatch) return;
 
     const candidatesToDismiss = result.candidates.filter(
-      c => !selectedCandidates.has(c.personId) && !dismissedThisSession.has(c.personId)
+      c => !selectedCandidates.has(c.personId) && !dismissedThisSession.has(c.personId) && !pendingPersonActions.has(c.personId)
     );
 
     if (candidatesToDismiss.length === 0) {
@@ -137,6 +167,7 @@ export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModal
     }
 
     setActionError(null);
+    setDismissingBatch(true);
     api.dismissDiscoveryBatch(dbId, candidatesToDismiss.map(c => ({
       personId: c.personId,
       whyInteresting: c.whyInteresting,
@@ -146,9 +177,42 @@ export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModal
         const dismissedIds = candidatesToDismiss.map(c => c.personId);
         setDismissedThisSession(prev => new Set([...prev, ...dismissedIds]));
         setDismissedCount(prev => prev + data.dismissed);
-        toast.success(`Dismissed ${data.dismissed} candidates`);
+        toast.success(`Dismissed ${data.dismissed} candidates. They will not be suggested again unless restored.`);
+        void loadDismissed();
       })
-      .catch(err => setActionError(`Failed to dismiss: ${err.message}`));
+      .catch(err => setActionError(`Failed to dismiss: ${err.message}`))
+      .finally(() => setDismissingBatch(false));
+  };
+
+  const restoreCandidate = async (personId: string) => {
+    setActionError(null);
+    setPendingPersonActions(prev => new Set([...prev, personId]));
+    try {
+      await api.restoreDismissed(dbId, personId);
+      await loadDismissed();
+      setDismissedThisSession(prev => { const next = new Set(prev); next.delete(personId); return next; });
+      toast.success('Suggestion restored. It can appear in your next discovery run.');
+    } catch (err) {
+      setActionError(`Failed to restore suggestion: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setPendingPersonActions(prev => { const next = new Set(prev); next.delete(personId); return next; });
+    }
+  };
+
+  const restoreAll = async () => {
+    setRestoringAll(true);
+    setActionError(null);
+    try {
+      await api.clearDismissed(dbId);
+      await loadDismissed();
+      setDismissedThisSession(new Set());
+      setConfirmRestoreAll(false);
+      toast.success('All dismissed suggestions restored. They can appear in your next discovery run.');
+    } catch (err) {
+      setActionError(`Failed to restore all suggestions: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setRestoringAll(false);
+    }
   };
 
   // Filter out dismissed candidates from display
@@ -195,6 +259,52 @@ export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModal
                 Details of the selected ancestors are sent to your active AI provider.
                 People who may be living are left out.
               </p>
+
+              {(dismissedCount > 0 || dismissedLoading || dismissedError) && (
+                <section className="rounded-lg border border-app-border bg-app-bg p-3 space-y-3" aria-label="Dismissed suggestions">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-app-text-secondary">{dismissedCount} dismissed</p>
+                    <button type="button" className="text-sm text-app-accent hover:underline" onClick={() => setShowDismissed(value => !value)}>
+                      {showDismissed ? 'Hide dismissed' : 'View dismissed'}
+                    </button>
+                  </div>
+                  {showDismissed && (
+                    <div className="space-y-3">
+                      {dismissedLoading && <p className="text-sm text-app-text-muted">Loading dismissed suggestions…</p>}
+                      {dismissedError && (
+                        <div role="alert" className="space-y-2 text-sm text-app-error">
+                          <p>Could not load dismissed suggestions: {dismissedError}</p>
+                          <button type="button" onClick={() => void loadDismissed()} className="underline">Retry</button>
+                        </div>
+                      )}
+                      {!dismissedLoading && dismissedCandidates.map(candidate => (
+                        <div key={candidate.personId} className="flex items-start justify-between gap-3 border-t border-app-border pt-3">
+                          <div className="min-w-0">
+                            <Link to={`/person/${dbId}/${candidate.personId}`} className="font-medium text-app-text hover:text-app-accent">{candidate.name}</Link>
+                            <p className="text-sm text-app-text-secondary mt-1">{candidate.aiReason || 'No reason recorded.'}</p>
+                            <time className="text-xs text-app-text-muted" dateTime={candidate.dismissedAt}>{new Date(candidate.dismissedAt).toLocaleDateString()}</time>
+                          </div>
+                          <button type="button" disabled={pendingPersonActions.has(candidate.personId) || restoringAll} onClick={() => void restoreCandidate(candidate.personId)} className="shrink-0 px-3 py-1.5 text-sm rounded border border-app-border text-app-text hover:bg-app-hover disabled:opacity-50">
+                            {pendingPersonActions.has(candidate.personId) ? 'Working…' : 'Restore'}
+                          </button>
+                        </div>
+                      ))}
+                      {dismissedCandidates.length > 0 && !confirmRestoreAll && (
+                        <button type="button" disabled={restoringAll || pendingPersonActions.size > 0} onClick={() => setConfirmRestoreAll(true)} className="text-sm text-app-accent hover:underline disabled:opacity-50">Restore all</button>
+                      )}
+                      {confirmRestoreAll && (
+                        <div className="rounded border border-app-border p-3 space-y-2" role="group" aria-label="Confirm restore all">
+                          <p className="text-sm text-app-text">Restore all {dismissedCount} dismissed suggestions?</p>
+                          <div className="flex gap-2">
+                            <button type="button" disabled={restoringAll} onClick={() => void restoreAll()} className="px-3 py-1.5 text-sm rounded bg-app-accent text-white disabled:opacity-50">{restoringAll ? 'Restoring…' : 'Confirm restore all'}</button>
+                            <button type="button" disabled={restoringAll} onClick={() => setConfirmRestoreAll(false)} className="px-3 py-1.5 text-sm rounded border border-app-border text-app-text">Cancel</button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </section>
+              )}
 
               <div className="bg-app-bg border border-app-border rounded-lg p-4 space-y-4">
                 <div>
@@ -417,12 +527,14 @@ export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModal
                           <div className="flex items-center gap-1">
                             {/* Dismiss button */}
                             <button
+                              disabled={pendingPersonActions.has(candidate.personId)}
                               onClick={e => {
                                 e.stopPropagation();
                                 dismissCandidate(candidate);
                               }}
-                              className="p-1 text-app-text-muted hover:text-red-400 transition-colors"
+                              className="p-1 text-app-text-muted hover:text-red-400 transition-colors disabled:opacity-50"
                               title="Not interesting - dismiss"
+                              aria-label={`Dismiss ${candidate.name}`}
                             >
                               <ThumbsDown size={16} />
                             </button>
@@ -472,6 +584,7 @@ export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModal
         {status === 'completed' && actionError && (
           <p role="alert" className="px-4 pb-3 text-sm text-app-error">{actionError}</p>
         )}
+        {status === 'idle' && actionError && <p role="alert" className="px-4 pb-3 text-sm text-app-error">{actionError}</p>}
 
         {/* Footer */}
         {status === 'completed' && result && visibleCandidates.length > 0 && (
@@ -488,12 +601,12 @@ export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModal
               </button>
               <button
                 onClick={dismissUnselected}
-                disabled={selectedCandidates.size === visibleCandidates.length}
+                disabled={selectedCandidates.size === visibleCandidates.length || dismissingBatch}
                 className="px-4 py-2 bg-red-500/20 text-red-400 border border-red-500/30 rounded hover:bg-red-500/30 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                 title="Dismiss all unselected candidates"
               >
                 <ThumbsDown size={16} />
-                Dismiss {visibleCandidates.length - selectedCandidates.size} Unselected
+                {dismissingBatch ? 'Dismissing…' : `Dismiss ${visibleCandidates.length - selectedCandidates.size} Unselected`}
               </button>
               <button
                 onClick={applySelected}
