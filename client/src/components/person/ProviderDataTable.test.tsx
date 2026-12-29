@@ -73,7 +73,7 @@ it('labels provider refinements and offers Use without counting them as conflict
   expect(within(desktopRow).getByText('1 diff')).toBeTruthy();
   const desktopCell = within(desktopRow).getByRole('cell', { name: /John Adam Smith/ });
   expect(within(desktopCell).getByText('More detail')).toBeTruthy();
-  expect(within(desktopCell).getByRole('button', { name: 'Use' })).toBeTruthy();
+  expect(within(desktopCell).getByRole('button', { name: 'Use Name from Ancestry' })).toBeTruthy();
 
   const mobileHeader = screen.getByRole('button', { name: /Ancestry.*1 diff/ });
   fireEvent.click(mobileHeader);
