@@ -4,9 +4,10 @@ import { ulid } from 'ulid';
 import type { AuditIssue, AuditIssueType, AuditProgress, AuditRun, AuditRunConfig } from '@fsf/shared';
 import { postgresService } from '../db/postgres.service.js';
 import { logger } from '../lib/logger.js';
+import { DEFAULT_CONFIG } from './audit-config.js';
 import { createAuditChecks } from './audit-checks.js';
 import { createAuditMutations } from './audit-mutations.js';
-import { AuditStartError, DEFAULT_CONFIG, createAuditPersistence, type AuditCheckpoint, type AuditStore } from './audit-persistence.js';
+import { AuditStartError, createAuditPersistence, type AuditCheckpoint, type AuditStore } from './audit-persistence.js';
 
 export { AuditStartError } from './audit-persistence.js';
 

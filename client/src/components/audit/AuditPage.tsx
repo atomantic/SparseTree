@@ -27,6 +27,7 @@ import type {
   AuditChange,
   AuditProgress,
   AuditSummary,
+  AuditRunConfig,
   AuditIssueType,
   AuditIssueSeverity,
   AuditIssueStatus,
