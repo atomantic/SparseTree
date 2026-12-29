@@ -9,6 +9,8 @@
 
 - **[issue-410] Remove unused code** — Deleted unused components, service methods, shared types, and test helpers while keeping the types still used by the person page.
 
+- **[issue-408] Verify API service behavior on PostgreSQL** — Route tests check validation and parameter forwarding with simple stubs. The PostgreSQL suite covers search, favorites, trees, and relationship persistence. Removed the in-memory SQLite test harness.
+
 - **[issue-360] Replace small dependencies with Node built-ins** — CLI parsing, terminal colors, ULID generation, CORS handling, SQLite test storage, and route input checks now use Node APIs or local validation, removing the six direct packages and their type packages.
 - **[issue-391] Show failed searches clearly** — Search errors announce the failure, clear earlier results, and offer a retry with the same filters.
 - **[issue-400] Keep FamilySearch photos on the selected person** — Portrait lookup now checks only the person's portrait control and header. Previously saved photos may be wrong; review identical `*-familysearch.*` files belonging to two people.

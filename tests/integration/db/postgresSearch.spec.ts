@@ -139,6 +139,12 @@ describePostgres('PostgreSQL person search and production routes', () => {
     expect(await search.search('missing', { q: 'Smith' })).toMatchObject({ results: [], total: 0 });
   });
 
+  it('uses each birth-year bound independently and returns only people with biographies', async () => {
+    expect((await search.search(root, { birthAfter: '1880' })).results.map(p => externalId(p.id))).toEqual(['ANNE', 'ROOT']);
+    expect((await search.search(root, { birthBefore: '1880' })).results.map(p => externalId(p.id))).toEqual(['ANNE', 'JOHN']);
+    expect((await search.search(root, { hasBio: true })).results.map(p => externalId(p.id))).toEqual(['BIO', 'JOHN', 'ROOT']);
+  });
+
   it('indexes person and claim inserts, updates, moves, predicate changes and deletions', async () => {
     await store.run(`UPDATE person SET display_name = 'Renamed Person', birth_name = 'Maiden Name', bio = 'New biography'
       WHERE person_id = @id`, { id: root });
@@ -196,6 +202,13 @@ describePostgres('PostgreSQL person search and production routes', () => {
     expect(quick.body.data).toEqual([{ personId: ids.get('ANNE'), displayName: 'Anne-Marie O’Neill', gender: 'female', birthName: null, birthYear: 1880 }]);
     expect((await request(server).get('/api/persons/ROOT/quick-search?q=J').expect(200)).body.data).toEqual([]);
     expect((await request(server).get('/api/persons/missing/quick-search?q=Smith').expect(200)).body.data).toEqual([]);
+
+    await store.run(`INSERT INTO person(person_id, display_name) VALUES ('other-root', 'John Other');
+      INSERT INTO database_info(db_id, root_id) VALUES ('other-db', 'other-root');
+      INSERT INTO database_membership(db_id, person_id) VALUES ('other-db', 'other-root')`);
+    const scoped = await request(server).get('/api/persons/ROOT/quick-search?q=John').expect(200);
+    expect(scoped.body.data.map((person: { personId: string }) => person.personId).sort())
+      .toEqual([ids.get('BIO'), ids.get('JOHN'), ids.get('TWIN')].sort());
   });
 
   it('caps quick results at 20 in stable name and ID order', async () => {
