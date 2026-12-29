@@ -541,5 +541,6 @@ export async function linkWikiTree(personId: string, wikiTreeUrl: string): Promi
     }
 
   });
+  await registerExternalIdentityIfEnabled(personId, 'wikitree', wikiTreeId, wikiTreeUrl);
   return existing;
 }
