@@ -59,13 +59,25 @@ function tags(value: unknown): string | null {
 
 function readSnapshot(filename: string): Snapshot {
   const exporter = path.resolve(import.meta.dirname, '../../../scripts/export-legacy-local-data.py');
+  const maxSnapshotMiB = 128;
   const output = spawnSync('python3', [exporter, filename], {
     encoding: 'utf8',
-    maxBuffer: 128 * 1024 * 1024,
+    maxBuffer: maxSnapshotMiB * 1024 * 1024,
     windowsHide: true,
   });
-  if (output.error || output.status !== 0) {
-    throw new LocalDataImportError('Could not read the legacy SQLite snapshot. Install Python 3 with its standard sqlite3 module and verify the snapshot is readable.');
+  if (output.error) {
+    const { code } = output.error as NodeJS.ErrnoException;
+    if (code === 'ENOENT') {
+      throw new LocalDataImportError('Could not find python3. Install Python 3 with its standard sqlite3 module.');
+    }
+    if (code === 'ENOBUFS') {
+      throw new LocalDataImportError(`The reduced legacy SQLite export exceeded the ${maxSnapshotMiB} MiB import limit.`);
+    }
+    throw new LocalDataImportError(`Could not read the legacy SQLite snapshot: ${output.error.message}`);
+  }
+  if (output.status !== 0) {
+    const cause = output.stderr?.trim() || (output.signal ? `terminated by ${output.signal}` : `exit status ${output.status}`);
+    throw new LocalDataImportError(`Could not read the legacy SQLite snapshot: ${cause}`);
   }
   let parsed: unknown;
   try {

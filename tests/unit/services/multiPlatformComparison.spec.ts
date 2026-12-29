@@ -298,6 +298,43 @@ describe('multiPlatformComparisonService.getProviderData', () => {
     expect(mocks.removeOtherPhotoExtension).toHaveBeenCalledWith('person-1', 'ancestry', 'png');
   });
 
+  it('caches scraped Ancestry data after the photo download times out', async () => {
+    const scrapedData = {
+      externalId: 'ancestry-1',
+      provider: 'ancestry',
+      name: 'Example Person',
+      photoUrl: 'https://example.test/photo.jpg',
+      scrapedAt: '2026-08-30T00:00:00.000Z',
+    };
+    const { signal } = new AbortController();
+    mocks.scraper.scrapePersonById.mockResolvedValue(scrapedData);
+    mocks.downloadImage.mockRejectedValue(new DOMException('Photo download timed out', 'TimeoutError'));
+
+    await expect(multiPlatformComparisonService.refreshFromProvider('db-1', 'person-1', 'ancestry', signal))
+      .resolves.toMatchObject({ scrapedData });
+    expect(mocks.downloadImage).toHaveBeenCalledWith(scrapedData.photoUrl, expect.any(String), signal);
+    expect(mocks.fs.writeFileSync).toHaveBeenCalled();
+  });
+
+  it('propagates cancellation during the Ancestry photo download', async () => {
+    const controller = new AbortController();
+    mocks.scraper.scrapePersonById.mockResolvedValue({
+      externalId: 'ancestry-1',
+      provider: 'ancestry',
+      name: 'Example Person',
+      photoUrl: 'https://example.test/photo.jpg',
+      scrapedAt: '2026-08-30T00:00:00.000Z',
+    });
+    mocks.downloadImage.mockImplementationOnce(async () => {
+      controller.abort();
+      controller.signal.throwIfAborted();
+    });
+
+    await expect(multiPlatformComparisonService.refreshFromProvider('db-1', 'person-1', 'ancestry', controller.signal))
+      .rejects.toMatchObject({ name: 'AbortError' });
+    expect(mocks.fs.writeFileSync).not.toHaveBeenCalled();
+  });
+
   it('keeps the alternate provider-photo extension when a refresh download fails', async () => {
     mocks.scraper.scrapePersonById.mockResolvedValue({
       externalId: 'ancestry-1',

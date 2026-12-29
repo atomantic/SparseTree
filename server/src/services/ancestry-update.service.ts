@@ -419,7 +419,8 @@ async function* runAncestryUpdate(
           if (cachedData.ancestry) {
             downloadMessage = 'Provider data already cached';
           } else {
-            const refreshResult = await multiPlatformComparisonService.refreshFromProvider(dbId, person.personId, 'ancestry');
+            const refreshResult = await multiPlatformComparisonService.refreshFromProvider(dbId, person.personId, 'ancestry', signal);
+            signal?.throwIfAborted();
             if (!refreshResult) throw new Error('Ancestry returned no provider data');
             downloadMessage = 'Downloaded Ancestry data';
           }
