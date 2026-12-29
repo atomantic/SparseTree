@@ -34,7 +34,7 @@ npm run build
 
 ### Development Mode
 
-The app runs via PM2 with auto-restart on file changes:
+Start the app with PM2:
 
 ```bash
 pm2 start ecosystem.config.cjs
@@ -42,6 +42,11 @@ pm2 start ecosystem.config.cjs
 
 - **Frontend**: http://localhost:6373
 - **Backend**: http://localhost:6374
+
+The API and CLI commands run TypeScript directly with Node's built-in type stripping.
+For server-only development with file watching, run `npm run dev -w server`
+after building the shared package. The workspace build checks the server, shared
+package, and CLI scripts for TypeScript syntax that requires transformation.
 
 To restart after config changes:
 
@@ -86,7 +91,7 @@ provider cache:
 ```bash
 npm run migrate:status
 npm run migrate
-npx tsx scripts/rebuild.ts FAMILYSEARCH_ROOT_ID
+node scripts/rebuild.ts FAMILYSEARCH_ROOT_ID
 ```
 
 The server also applies pending migrations before opening its listener when
@@ -109,8 +114,8 @@ read-only using Python's standard `sqlite3` module; the server and supported too
 do not load a SQLite driver.
 
 ```bash
-npx tsx scripts/migrate-local-data-to-postgres.ts --sqlite data/sparsetree.db --dry-run
-npx tsx scripts/migrate-local-data-to-postgres.ts --sqlite data/sparsetree.db
+node scripts/migrate-local-data-to-postgres.ts --sqlite data/sparsetree.db --dry-run
+node scripts/migrate-local-data-to-postgres.ts --sqlite data/sparsetree.db
 ```
 
 Keep the legacy file as a backup until the imported data has been checked. The

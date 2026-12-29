@@ -1,5 +1,5 @@
-import { Router, Request, Response } from 'express';
-import { gedcomService } from '../services/gedcom.service';
+import { Router, type Request, type Response } from 'express';
+import { gedcomService } from '../services/gedcom.service.ts';
 
 const router = Router();
 

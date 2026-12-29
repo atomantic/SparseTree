@@ -6,7 +6,7 @@ import {
   compileNamedQuery,
   createPostgresService,
   resolveDatabaseUrl,
-} from '../../../server/src/db/postgres.service.js';
+} from '../../../server/src/db/postgres.service.ts';
 
 const queryResult = <T extends Record<string, unknown>>(rows: T[] = []) => ({
   command: 'SELECT',

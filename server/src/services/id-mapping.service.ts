@@ -1,5 +1,5 @@
-import { ulid } from '../utils/ulid.js';
-import { postgresService, type createPostgresService } from '../db/postgres.service.js';
+import { ulid } from '../utils/ulid.ts';
+import { postgresService, type createPostgresService } from '../db/postgres.service.ts';
 
 type Store = ReturnType<typeof createPostgresService>;
 export type IdentityTransaction = Parameters<Parameters<Store['transaction']>[0]>[0];

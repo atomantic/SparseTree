@@ -2,8 +2,8 @@
  * FamilySearch API fetcher with retry logic
  */
 
-import { fsc } from './client.js';
-import { logger } from '../logger.js';
+import { fsc } from './client.ts';
+import { logger } from '../logger.ts';
 
 // Transient network error codes that should trigger retry
 const TRANSIENT_ERROR_CODES = [

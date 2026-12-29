@@ -3,7 +3,7 @@
  *
  * Provides zoom controls and generation selector for tree visualizations.
  */
-import { ZoomIn, ZoomOut, Maximize2 } from 'lucide-react';
+import { ZoomIn, ZoomOut, Maximize2 } from '../../../lib/icons';
 
 interface TreeControlsProps {
   // Zoom controls

@@ -1,4 +1,4 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env node
 /**
  * Purge records pertaining to specific IDs
  *
@@ -7,12 +7,12 @@
  * PostgreSQL and every data folder.
  *
  * Usage:
- *   npx tsx scripts/purge.ts ID1,ID2,... [--erase] [--dry-run]
+ *   node scripts/purge.ts ID1,ID2,... [--erase] [--dry-run]
  */
 
-import { blue, yellow } from './utils/colors.js';
-import { postgresService } from '../server/src/db/postgres.service.js';
-import { purge } from '../server/src/lib/purge.js';
+import { blue, yellow } from './utils/colors.ts';
+import { postgresService } from '../server/src/db/postgres.service.ts';
+import { purge } from '../server/src/lib/purge.ts';
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
@@ -20,7 +20,7 @@ async function main(): Promise<void> {
   const values = args.filter((arg) => !arg.startsWith('-'));
   // A mistyped --dry-run must never fall through to a real deletion.
   if (values.length !== 1 || flags.some((flag) => flag !== '--erase' && flag !== '--dry-run')) {
-    throw new Error('Usage: npx tsx scripts/purge.ts ID1,ID2,... [--erase] [--dry-run]');
+    throw new Error('Usage: node scripts/purge.ts ID1,ID2,... [--erase] [--dry-run]');
   }
   const erase = flags.includes('--erase');
   const dryRun = flags.includes('--dry-run');
@@ -42,7 +42,7 @@ async function main(): Promise<void> {
   console.log(`${result.files.length} file(s), ${result.photos} stored photo(s)${dryRun ? ' matched' : ''}`);
 
   if (!dryRun && result.files.some((file) => /^db-.*\.json$|\.tsv$/.test(file))) {
-    console.log(yellow('A tree file was removed. Run: npx tsx scripts/rebuild.ts DB_ID'));
+    console.log(yellow('A tree file was removed. Run: node scripts/rebuild.ts DB_ID'));
   }
 }
 

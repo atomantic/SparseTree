@@ -17,23 +17,23 @@ import {
   type ProviderCache,
   type ScrapedPersonData,
 } from '@fsf/shared';
-import { databaseService } from './database.service.js';
-import { augmentationService } from './augmentation.service.js';
-import { idMappingService } from './id-mapping.service.js';
-import { familySearchRefreshService } from './familysearch-refresh.service.js';
-import { browserService } from './browser.service.js';
-import { getScraper, getProviderInfo } from './scrapers/index.js';
-import { json2person } from '../lib/familysearch/index.js';
-import { logger } from '../lib/logger.js';
-import { namesMatch } from '../utils/normalizeName.js';
-import { localOverrideService } from './local-override.service.js';
-import { applyLocalOverrides } from '../utils/applyOverrides.js';
-import { PHOTOS_DIR, PROVIDER_CACHE_DIR, ensureDir, hasLocalPhoto as hasLocalPhotoForSource, removeOtherPhotoExtension, requireFileId, resolveInside } from '../utils/paths.js';
-import { downloadImage } from '../utils/downloadImage.js';
-import { getPhotoSuffix, getCachedProviderData, resolveProviderCacheFile, saveProviderCache } from '../utils/providerCache.js';
-import { normalizePhotoUrl } from '../utils/normalizePhotoUrl.js';
-import { normalizePlace, placeContains } from '../utils/normalizePlace.js';
-import { providerPersonUrl } from '../utils/providerPersonUrl.js';
+import { databaseService } from './database.service.ts';
+import { augmentationService } from './augmentation.service.ts';
+import { idMappingService } from './id-mapping.service.ts';
+import { familySearchRefreshService } from './familysearch-refresh.service.ts';
+import { browserService } from './browser.service.ts';
+import { getScraper, getProviderInfo } from './scrapers/index.ts';
+import { json2person } from '../lib/familysearch/index.ts';
+import { logger } from '../lib/logger.ts';
+import { namesMatch } from '../utils/normalizeName.ts';
+import { localOverrideService } from './local-override.service.ts';
+import { applyLocalOverrides } from '../utils/applyOverrides.ts';
+import { PHOTOS_DIR, PROVIDER_CACHE_DIR, ensureDir, hasLocalPhoto as hasLocalPhotoForSource, removeOtherPhotoExtension, requireFileId, resolveInside } from '../utils/paths.ts';
+import { downloadImage } from '../utils/downloadImage.ts';
+import { getPhotoSuffix, getCachedProviderData, resolveProviderCacheFile, saveProviderCache } from '../utils/providerCache.ts';
+import { normalizePhotoUrl } from '../utils/normalizePhotoUrl.ts';
+import { normalizePlace, placeContains } from '../utils/normalizePlace.ts';
+import { providerPersonUrl } from '../utils/providerPersonUrl.ts';
 
 /**
  * Check if photo exists locally for a person from a provider

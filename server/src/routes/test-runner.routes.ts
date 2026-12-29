@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import { testRunnerService } from '../services/test-runner.service.js';
-import { logger } from '../lib/logger.js';
+import { testRunnerService } from '../services/test-runner.service.ts';
+import { logger } from '../lib/logger.ts';
 
 export const testRunnerRouter = Router();
 

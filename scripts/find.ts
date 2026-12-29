@@ -1,21 +1,21 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env node
 /**
  * Find a path back from a particular person id to the root
  *
  * Usage:
- *   npx tsx scripts/find.ts ROOT_ID ANCESTOR_ID [options]
+ *   node scripts/find.ts ROOT_ID ANCESTOR_ID [options]
  *
  * Options:
  *   --method=s|l|r   shortest/longest/random path (default: s)
  *   --max=N          Use database with N generations limit
  */
 
-import { blue, inverse } from './utils/colors.js';
+import { blue, inverse } from './utils/colors.ts';
 import fs from 'fs';
-import { parseCliArgs } from './utils/args.js';
+import { parseCliArgs } from './utils/args.ts';
 
-import { pathShortest, pathLongest, pathRandom } from '../server/src/lib/graph/index.js';
-import { logPerson } from './utils/logPerson.js';
+import { pathShortest, pathLongest, pathRandom } from '../server/src/lib/graph/index.ts';
+import { logPerson } from './utils/logPerson.ts';
 import type { Database } from '@fsf/shared';
 
 type PathMethod = 'l' | 's' | 'r';
@@ -34,7 +34,7 @@ const methodName: Record<PathMethod, string> = {
 
 const argv = parseCliArgs(process.argv.slice(2), {
   max: { type: 'string' }, method: { type: 'string' },
-}, 'Usage: npx tsx scripts/find.ts ROOT_ID ANCESTOR_ID [--method=s|l|r] [--max=N]') as {
+}, 'Usage: node scripts/find.ts ROOT_ID ANCESTOR_ID [--method=s|l|r] [--max=N]') as {
   _: (string | number)[];
   max?: string | number;
   method?: string | string[];
@@ -50,7 +50,7 @@ const methodKey = ((argv.method || [])[0] || 's') as PathMethod;
 const method = methods[methodKey];
 
 if (!selfID || !searchID) {
-  console.error('Usage: npx tsx scripts/find.ts ROOT_ID ANCESTOR_ID [--method=s|l|r]');
+  console.error('Usage: node scripts/find.ts ROOT_ID ANCESTOR_ID [--method=s|l|r]');
   process.exit(1);
 }
 

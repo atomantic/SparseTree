@@ -13,9 +13,9 @@
  * providers (claim row is replaced, override on it persists).
  */
 
-import { postgresService, type createPostgresService } from '../db/postgres.service.js';
-import { createLocalOverrideService } from './local-override.service.js';
-import { createPostgresDatabase } from './postgres-database.js';
+import { postgresService, type createPostgresService } from '../db/postgres.service.ts';
+import { createLocalOverrideService } from './local-override.service.ts';
+import { createPostgresDatabase } from './postgres-database.ts';
 
 export interface DeathInfo {
   personId: string;

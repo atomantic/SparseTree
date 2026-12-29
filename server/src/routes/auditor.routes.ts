@@ -5,10 +5,10 @@
  * run management, issue review, and SSE progress streaming.
  */
 
-import { Router, Request, Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import type { AuditRunConfig, AuditIssueType, AuditIssueSeverity, AuditProgress } from '@fsf/shared';
-import { auditorService as defaultAuditorService, AuditStartError } from '../services/auditor-agent.service.js';
-import { initSSEData } from '../utils/sseHelpers.js';
+import { auditorService as defaultAuditorService, AuditStartError } from '../services/auditor-agent.service.ts';
+import { initSSEData } from '../utils/sseHelpers.ts';
 
 export function createAuditorRouter(auditorService = defaultAuditorService) {
   const router = Router();

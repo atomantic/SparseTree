@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 import * as d3 from 'd3';
-import { Network, Star, User, Download, Loader2, ZoomIn, ZoomOut, Maximize2, Skull } from 'lucide-react';
+import { Network, Star, User, Download, Loader2, ZoomIn, ZoomOut, Maximize2, Skull } from '../../lib/icons';
 import type { SparseTreeResult, SparseTreeNode, SparseTreeSource, DatabaseInfo } from '@fsf/shared';
 import { api } from '../../services/api';
 import { useTheme } from '../../context/ThemeContext';

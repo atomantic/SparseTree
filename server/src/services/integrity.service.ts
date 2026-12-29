@@ -1,4 +1,4 @@
-import { databaseService } from './database.service.js';
+import { databaseService } from './database.service.ts';
 /**
  * Data Integrity Service
  *
@@ -15,10 +15,10 @@ import {
   type StaleRecord,
   type BuiltInProvider,
 } from '@fsf/shared';
-import { postgresService } from '../db/postgres.service.js';
-import { logger } from '../lib/logger.js';
-import { resolveProviderCacheFile } from '../utils/providerCache.js';
-import { InvalidPathError } from '../utils/paths.js';
+import { postgresService } from '../db/postgres.service.ts';
+import { logger } from '../lib/logger.ts';
+import { resolveProviderCacheFile } from '../utils/providerCache.ts';
+import { InvalidPathError } from '../utils/paths.ts';
 
 const COVERAGE_PROVIDERS: readonly BuiltInProvider[] = ['familysearch', 'ancestry', 'wikitree'];
 

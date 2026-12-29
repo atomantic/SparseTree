@@ -3,8 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createPostgresService } from '../../../server/src/db/postgres.service.js';
-import { createBlobService } from '../../../server/src/services/blob.service.js';
+import { createPostgresService } from '../../../server/src/db/postgres.service.ts';
+import { createBlobService } from '../../../server/src/services/blob.service.ts';
 
 const connectionString = process.env.SPARSETREE_TEST_DATABASE_URL;
 const describePostgres = connectionString ? describe : describe.skip;

@@ -1,12 +1,12 @@
-import { ulid } from '../utils/ulid.js';
+import { ulid } from '../utils/ulid.ts';
 import type { AuditIssue, AuditIssueType, AuditIssueSeverity } from '@fsf/shared';
-import type { AuditStore } from './audit-persistence.js';
-import { findCrossSourceMismatches, type EventSourceValue } from '../utils/auditMismatches.js';
-import { placeContains, placesMatch } from '../utils/normalizePlace.js';
-import { getCachedProviderAuditData, getLocalVitalValues } from '../utils/auditProviderVitals.js';
-import { getAuditDuplicateCandidates } from '../utils/auditDuplicateCandidates.js';
-import { namesMatch, normalizeNameForComparison } from '../utils/normalizeName.js';
-import config from '../lib/config.js';
+import type { AuditStore } from './audit-persistence.ts';
+import { findCrossSourceMismatches, type EventSourceValue } from '../utils/auditMismatches.ts';
+import { placeContains, placesMatch } from '../utils/normalizePlace.ts';
+import { getCachedProviderAuditData, getLocalVitalValues } from '../utils/auditProviderVitals.ts';
+import { getAuditDuplicateCandidates } from '../utils/auditDuplicateCandidates.ts';
+import { namesMatch, normalizeNameForComparison } from '../utils/normalizeName.ts';
+import config from '../lib/config.ts';
 
 export function createAuditChecks(store: AuditStore) {
   interface PersonVitals {

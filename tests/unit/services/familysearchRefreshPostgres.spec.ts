@@ -6,27 +6,27 @@ const mocks = vi.hoisted(() => ({
   transaction: vi.fn(), tx: { run: vi.fn(), queryOne: vi.fn(), queryAll: vi.fn() },
 }));
 vi.mock('fs', () => ({ default: { writeFileSync: mocks.writeFileSync, unlinkSync: mocks.unlinkSync, existsSync: mocks.existsSync, mkdirSync: vi.fn() } }));
-vi.mock('../../../server/src/lib/familysearch/client.js', () => ({ createFamilySearchClient: mocks.createClient }));
-vi.mock('../../../server/src/services/browser.service.js', () => ({ browserService: {
+vi.mock('../../../server/src/lib/familysearch/client.ts', () => ({ createFamilySearchClient: mocks.createClient }));
+vi.mock('../../../server/src/services/browser.service.ts', () => ({ browserService: {
   verifyAndReconnect: async () => true, getFamilySearchToken: async () => ({ token: 'fixture-token' }),
 } }));
-vi.mock('../../../server/src/services/provider.service.js', () => ({ providerService: { ensureAuthenticated: vi.fn() } }));
-vi.mock('../../../server/src/services/id-mapping.service.js', () => ({ idMappingService: {
+vi.mock('../../../server/src/services/provider.service.ts', () => ({ providerService: { ensureAuthenticated: vi.fn() } }));
+vi.mock('../../../server/src/services/id-mapping.service.ts', () => ({ idMappingService: {
   resolveId: async () => 'canonical-fixture', getExternalId: async () => 'OLD-153',
   registerExternalId: mocks.registerExternalId, removeExternalId: mocks.removeExternalId,
 } }));
-vi.mock('../../../server/src/db/postgres.service.js', () => ({ postgresService: { transaction: mocks.transaction } }));
-vi.mock('../../../server/src/lib/postgres-person-sync.js', () => ({ syncPeople: mocks.syncPeople }));
-vi.mock('../../../server/src/services/database.service.js', () => ({ databaseService: { getPerson: mocks.getPerson } }));
+vi.mock('../../../server/src/db/postgres.service.ts', () => ({ postgresService: { transaction: mocks.transaction } }));
+vi.mock('../../../server/src/lib/postgres-person-sync.ts', () => ({ syncPeople: mocks.syncPeople }));
+vi.mock('../../../server/src/services/database.service.ts', () => ({ databaseService: { getPerson: mocks.getPerson } }));
 vi.mock('../../../server/src/lib/familysearch/transformer.js', () => ({ json2person: () => ({ name: 'Fixture', living: false, parents: [], children: [] }) }));
-vi.mock('../../../server/src/utils/paths.js', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../../../server/src/utils/paths.js')>(),
+vi.mock('../../../server/src/utils/paths.ts', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../server/src/utils/paths.ts')>(),
   PROVIDER_CACHE_DIR: '/fixture/provider-cache',
   PERSON_CACHE_DIR: '/fixture/person',
   ensureDir: vi.fn(),
 }));
-vi.mock('../../../server/src/lib/logger.js', () => ({ logger: Object.fromEntries(['auth', 'api', 'time', 'timeEnd', 'error', 'data', 'cache', 'sync', 'ok'].map(key => [key, vi.fn()])) }));
-import { familySearchRefreshService } from '../../../server/src/services/familysearch-refresh.service.js';
+vi.mock('../../../server/src/lib/logger.ts', () => ({ logger: Object.fromEntries(['auth', 'api', 'time', 'timeEnd', 'error', 'data', 'cache', 'sync', 'ok'].map(key => [key, vi.fn()])) }));
+import { familySearchRefreshService } from '../../../server/src/services/familysearch-refresh.service.ts';
 
 describe('FamilySearch PostgreSQL refresh', () => {
   beforeEach(() => {

@@ -6,15 +6,15 @@ const mocks = vi.hoisted(() => ({
   queryAll: vi.fn(),
 }));
 
-vi.mock('../../../server/src/services/database.service.js', () => ({
+vi.mock('../../../server/src/services/database.service.ts', () => ({
   databaseService: { resolveDbId: mocks.resolveDbId },
 }));
 
-vi.mock('../../../server/src/db/postgres.service.js', () => ({
+vi.mock('../../../server/src/db/postgres.service.ts', () => ({
   postgresService: { queryOne: mocks.queryOne, queryAll: mocks.queryAll },
 }));
 
-const { integrityService } = await import('../../../server/src/services/integrity.service.js');
+const { integrityService } = await import('../../../server/src/services/integrity.service.ts');
 
 const supportedProviders = ['familysearch', 'ancestry', 'wikitree'];
 

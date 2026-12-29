@@ -8,12 +8,12 @@
  */
 
 import type { QueryResultRow } from 'pg';
-import { postgresService } from '../db/postgres.service.js';
+import { postgresService } from '../db/postgres.service.ts';
 import {
   resolvePersonIds,
   syncPeople,
   type ExistingIdentityRow,
-} from './postgres-person-sync.js';
+} from './postgres-person-sync.ts';
 import type {
   PostgresRebuildOptions,
   PostgresRebuildResult,
@@ -21,12 +21,12 @@ import type {
   PostgresWriterService,
   WritableDatabase,
   WritablePerson,
-} from './postgres-writer.types.js';
+} from './postgres-writer.types.ts';
 
 export type {
   PostgresRebuildOptions,
   PostgresRebuildResult,
-} from './postgres-writer.types.js';
+} from './postgres-writer.types.ts';
 
 const FAMILYSEARCH_SOURCE = 'familysearch';
 

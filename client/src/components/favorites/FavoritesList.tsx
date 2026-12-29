@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Filter, Search, Star, User, X } from 'lucide-react';
+import { Filter, Search, Star, User, X } from '../../lib/icons';
 import type { DatabaseInfo, FavoriteWithPerson } from '@fsf/shared';
 
 interface FavoriteCardProps {

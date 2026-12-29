@@ -1,4 +1,4 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env node
 /**
  * Generate Code Coverage Report Dashboard
  * Creates an HTML dashboard linking to coverage reports

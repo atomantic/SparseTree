@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Star, Loader2 } from 'lucide-react';
+import { Star, Loader2 } from '../../lib/icons';
 import toast from 'react-hot-toast';
 import { api } from '../../services/api';
 import type { FavoriteData } from '../../services/api';

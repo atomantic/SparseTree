@@ -5,26 +5,26 @@ const { runner, providers } = vi.hoisted(() => ({
   providers: { getActive: vi.fn() },
 }));
 
-vi.mock('../../../server/src/services/database.service.js', () => ({
+vi.mock('../../../server/src/services/database.service.ts', () => ({
   databaseService: { getDatabase: vi.fn(), isPostgresEnabled: vi.fn() },
 }));
-vi.mock('../../../server/src/services/favorites.service.js', () => ({
+vi.mock('../../../server/src/services/favorites.service.ts', () => ({
   favoritesService: { getFavoritesInDatabase: vi.fn() },
   PRESET_TAGS: ['historical'],
 }));
-vi.mock('../../../server/src/services/id-mapping.service.js', () => ({
+vi.mock('../../../server/src/services/id-mapping.service.ts', () => ({
   idMappingService: { getExternalId: vi.fn() },
 }));
-vi.mock('../../../server/src/db/postgres.service.js', () => ({ postgresService: {} }));
-vi.mock('../../../server/src/services/ai-providers.service.js', () => ({ aiProvidersService: providers }));
-vi.mock('../../../server/src/services/ai-runner.service.js', () => ({ aiRunner: runner }));
-vi.mock('../../../server/src/lib/logger.js', () => ({
+vi.mock('../../../server/src/db/postgres.service.ts', () => ({ postgresService: {} }));
+vi.mock('../../../server/src/services/ai-providers.service.ts', () => ({ aiProvidersService: providers }));
+vi.mock('../../../server/src/services/ai-runner.service.ts', () => ({ aiRunner: runner }));
+vi.mock('../../../server/src/lib/logger.ts', () => ({
   logger: { start: vi.fn(), done: vi.fn(), error: vi.fn(), warn: vi.fn(), data: vi.fn(), ok: vi.fn(), skip: vi.fn() },
 }));
 
-import { databaseService } from '../../../server/src/services/database.service.js';
-import { favoritesService } from '../../../server/src/services/favorites.service.js';
-import { aiDiscoveryService } from '../../../server/src/services/ai-discovery.service.js';
+import { databaseService } from '../../../server/src/services/database.service.ts';
+import { favoritesService } from '../../../server/src/services/favorites.service.ts';
+import { aiDiscoveryService } from '../../../server/src/services/ai-discovery.service.ts';
 
 describe('quick AI discovery', () => {
   beforeEach(() => {

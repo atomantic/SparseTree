@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { ancestryTreeService } from '../services/ancestry-tree.service.js';
+import { ancestryTreeService } from '../services/ancestry-tree.service.ts';
 import type { ExpandAncestryRequest } from '@fsf/shared';
 
 export const ancestryTreeRouter = Router();

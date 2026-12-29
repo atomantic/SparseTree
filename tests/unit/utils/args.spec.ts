@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseCliArgs } from '../../../scripts/utils/args.js';
+import { parseCliArgs } from '../../../scripts/utils/args.ts';
 
 describe('CLI argument parsing', () => {
   const options = { tsv: { type: 'boolean' as const }, max: { type: 'string' as const } };

@@ -1,5 +1,5 @@
 import { useState, useEffect, useId, useRef } from 'react';
-import { X, Loader2, Eye, EyeOff, AlertTriangle } from 'lucide-react';
+import { X, Loader2, Eye, EyeOff, AlertTriangle } from '../../lib/icons';
 import type { BuiltInProvider, CredentialsStatus } from '@fsf/shared';
 import { AccessibleDialog } from '../ui/AccessibleDialog';
 

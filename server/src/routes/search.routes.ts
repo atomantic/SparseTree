@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { searchService as defaultSearchService } from '../services/search.service.js';
+import { searchService as defaultSearchService } from '../services/search.service.ts';
 import type { SearchParams } from '@fsf/shared';
 
 export const createSearchRoutes = (searchService = defaultSearchService) => {

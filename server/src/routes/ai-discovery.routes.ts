@@ -1,11 +1,11 @@
-import { Router, Request, Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import {
   aiDiscoveryService as defaultAiDiscoveryService,
-} from '../services/ai-discovery.service.js';
-import { favoritesService as defaultFavoritesService } from '../services/favorites.service.js';
-import { aiRunner } from '../services/ai-runner.service.js';
-import { logger } from '../lib/logger.js';
-import { asyncHandler } from '../utils/asyncHandler.js';
+} from '../services/ai-discovery.service.ts';
+import { favoritesService as defaultFavoritesService } from '../services/favorites.service.ts';
+import { aiRunner } from '../services/ai-runner.service.ts';
+import { logger } from '../lib/logger.ts';
+import { asyncHandler } from '../utils/asyncHandler.ts';
 
 export interface AiDiscoveryRouterServices {
   aiDiscoveryService?: typeof defaultAiDiscoveryService;

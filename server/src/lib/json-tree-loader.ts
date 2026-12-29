@@ -1,7 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { Database, Person } from '@fsf/shared';
-// @ts-ignore - the legacy transformer is JavaScript and has no declarations
+import type { Database } from '@fsf/shared';
 import { json2person } from './familysearch/transformer.js';
 
 export interface JsonTreeLoadOptions {
@@ -47,7 +46,7 @@ export async function loadFamilySearchTreeFromJson({
       continue;
     }
 
-    const person = json2person(JSON.parse(source)) as Person | undefined;
+    const person = json2person(JSON.parse(source));
     if (!person) continue;
     database[externalId] = person;
 

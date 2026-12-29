@@ -1,5 +1,5 @@
 import type { Database, SearchParams, SearchResult, PersonWithId } from '@fsf/shared';
-import { parseYear } from '../utils/parseYear.js';
+import { parseYear } from '../utils/parseYear.ts';
 
 const getBirthYear = (person: PersonWithId): number | null => {
   // First try the new birth.date field

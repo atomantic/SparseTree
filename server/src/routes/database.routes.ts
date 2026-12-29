@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { databaseService as defaultDatabaseService } from '../services/database.service.js';
+import { databaseService as defaultDatabaseService } from '../services/database.service.ts';
 
 export const createDatabaseRoutes = (databaseService = defaultDatabaseService) => {
   const databaseRoutes = Router();

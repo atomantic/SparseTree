@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { Star, Network, Loader2, Database, Sparkles } from 'lucide-react';
+import { Star, Network, Loader2, Database, Sparkles } from '../../lib/icons';
 import { api } from '../../services/api';
 import type { FavoriteWithPerson, DatabaseInfo } from '@fsf/shared';
 import { AiDiscoveryModal } from '../ai/AiDiscoveryModal';

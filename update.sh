@@ -122,9 +122,9 @@ echo ""
 echo -e "${BLUE}Step 5:${NC} Checking PostgreSQL migrations..."
 if [ -n "${DATABASE_URL:-}" ]; then
   if [ "$DRY_RUN" = true ]; then
-    run_cmd npx tsx scripts/migrate.ts --dry-run
+    run_cmd node scripts/migrate.ts --dry-run
   else
-    run_cmd npx tsx scripts/migrate.ts
+    run_cmd node scripts/migrate.ts
   fi
   echo -e "${GREEN}✓${NC} Migrations complete"
 else

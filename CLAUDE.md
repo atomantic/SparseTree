@@ -33,7 +33,7 @@ npm run migrate:status               # Check migration status
 ./update.sh                          # Pull, build, migrate, restart
 
 # Download ancestry
-FS_ACCESS_TOKEN=TOKEN npx tsx scripts/index.ts PERSON_ID --max=10
+FS_ACCESS_TOKEN=TOKEN node scripts/index.ts PERSON_ID --max=10
 ```
 
 ## Project Structure

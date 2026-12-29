@@ -4,19 +4,19 @@ import { describe, expect, it, vi } from 'vitest';
 const batchGeocode = vi.fn();
 const sendEvent = vi.fn();
 
-vi.mock('../../../server/src/services/geocode.service.js', () => ({
+vi.mock('../../../server/src/services/geocode.service.ts', () => ({
   geocodeService: { batchGeocode, getGeocodeStats: vi.fn(), resetNotFound: vi.fn() },
 }));
-vi.mock('../../../server/src/services/map.service.js', () => ({
+vi.mock('../../../server/src/services/map.service.ts', () => ({
   mapService: { getUngeocodedPlaces: vi.fn(() => ['First place', 'Second place']) },
 }));
-vi.mock('../../../server/src/services/database.service.js', () => ({
+vi.mock('../../../server/src/services/database.service.ts', () => ({
   databaseService: { resolveDbId: vi.fn(async () => 'db-1') },
 }));
-vi.mock('../../../server/src/lib/logger.js', () => ({ logger: { api: vi.fn() } }));
-vi.mock('../../../server/src/utils/sseHelpers.js', () => ({ initSSEData: vi.fn(() => sendEvent) }));
+vi.mock('../../../server/src/lib/logger.ts', () => ({ logger: { api: vi.fn() } }));
+vi.mock('../../../server/src/utils/sseHelpers.ts', () => ({ initSSEData: vi.fn(() => sendEvent) }));
 
-const { mapRouter } = await import('../../../server/src/routes/map.routes.js');
+const { mapRouter } = await import('../../../server/src/routes/map.routes.ts');
 
 describe('map geocode stream cancellation', () => {
   it('aborts the batch when the SSE client disconnects', async () => {

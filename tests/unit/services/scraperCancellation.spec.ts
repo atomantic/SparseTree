@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ createPage: vi.fn(), navigateTo: vi.fn(), close: vi.fn(async () => undefined), download: vi.fn() }));
-vi.mock('../../../server/src/services/browser.service', () => ({
+vi.mock('../../../server/src/services/browser.service.ts', () => ({
   browserService: { isConnected: () => true, createPage: mocks.createPage, navigateTo: mocks.navigateTo },
   isFamilySearchAuthUrl: () => false,
 }));
-vi.mock('../../../server/src/services/id-mapping.service', () => ({ idMappingService: { resolveId: () => 'canonical', getExternalId: () => 'KWCJ-QVS' } }));
-vi.mock('../../../server/src/services/familysearch-redirect.service.js', () => ({ checkForRedirect: vi.fn() }));
-vi.mock('../../../server/src/utils/downloadImage.js', () => ({ downloadImage: mocks.download }));
-vi.mock('../../../server/src/lib/logger.js', () => ({ logger: { browser: vi.fn(), data: vi.fn(), warn: vi.fn() } }));
-const { scraperService } = await import('../../../server/src/services/scraper.service');
+vi.mock('../../../server/src/services/id-mapping.service.ts', () => ({ idMappingService: { resolveId: () => 'canonical', getExternalId: () => 'KWCJ-QVS' } }));
+vi.mock('../../../server/src/services/familysearch-redirect.service.ts', () => ({ checkForRedirect: vi.fn() }));
+vi.mock('../../../server/src/utils/downloadImage.ts', () => ({ downloadImage: mocks.download }));
+vi.mock('../../../server/src/lib/logger.ts', () => ({ logger: { browser: vi.fn(), data: vi.fn(), warn: vi.fn() } }));
+const { scraperService } = await import('../../../server/src/services/scraper.service.ts');
 
 describe('browser scraper cancellation', () => {
   it('interrupts owned page navigation and closes it once without using a shared page', async () => {

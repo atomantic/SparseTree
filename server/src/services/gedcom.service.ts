@@ -6,10 +6,10 @@ import type {
   GedcomFamily,
   GedcomFile
 } from '@fsf/shared';
-import { postgresWriter } from '../lib/postgres-writer.js';
-import { isPossiblyLiving } from '../utils/isPossiblyLiving.js';
-import { DATA_DIR, resolveInside } from '../utils/paths.js';
-import { databaseService } from './database.service.js';
+import { postgresWriter } from '../lib/postgres-writer.ts';
+import { isPossiblyLiving } from '../utils/isPossiblyLiving.ts';
+import { DATA_DIR, resolveInside } from '../utils/paths.ts';
+import { databaseService } from './database.service.ts';
 
 function existingTreeError(dbId: string): Error {
   return Object.assign(new Error(`A tree named "${dbId}" already exists.`), { status: 409 });

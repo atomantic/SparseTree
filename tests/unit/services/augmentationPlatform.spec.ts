@@ -2,8 +2,8 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createPostgresService } from '../../../server/src/db/postgres.service.js';
-import { createAugmentationService } from '../../../server/src/services/augmentation.service.js';
+import { createPostgresService } from '../../../server/src/db/postgres.service.ts';
+import { createAugmentationService } from '../../../server/src/services/augmentation.service.ts';
 
 describe('augmentation platform links', () => {
   let directory: string;

@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useId } from 'react';
-import { Pencil, Check, X, RotateCcw, Loader2 } from 'lucide-react';
+import { Pencil, Check, X, RotateCcw, Loader2 } from '../../lib/icons';
 import toast from 'react-hot-toast';
 
 interface EditableDateProps {

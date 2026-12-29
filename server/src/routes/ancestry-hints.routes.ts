@@ -4,10 +4,10 @@
  * API endpoints for processing free hints on Ancestry.com
  */
 
-import { Router, Request, Response } from 'express';
-import { ancestryHintsService } from '../services/ancestry-hints.service.js';
-import { logger } from '../lib/logger.js';
-import { asyncHandler } from '../utils/asyncHandler.js';
+import { Router, type Request, type Response } from 'express';
+import { ancestryHintsService } from '../services/ancestry-hints.service.ts';
+import { logger } from '../lib/logger.ts';
+import { asyncHandler } from '../utils/asyncHandler.ts';
 
 const router = Router();
 

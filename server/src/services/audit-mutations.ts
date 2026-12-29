@@ -1,5 +1,5 @@
-import { ulid } from '../utils/ulid.js';
-import type { AuditQuery, AuditStore, IssueRow } from './audit-persistence.js';
+import { ulid } from '../utils/ulid.ts';
+import type { AuditQuery, AuditStore, IssueRow } from './audit-persistence.ts';
 
 const ALLOWED_UNDO_TARGETS: Record<string, Set<string>> = {
   person: new Set(['gender', 'display_name', 'birth_name']),

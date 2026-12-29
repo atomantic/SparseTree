@@ -1,10 +1,10 @@
 import express from 'express';
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { browserRouter } from '../../../server/src/routes/browser.routes.js';
-import { testRunnerRouter } from '../../../server/src/routes/test-runner.routes.js';
-import { browserService } from '../../../server/src/services/browser.service.js';
-import { testRunnerService } from '../../../server/src/services/test-runner.service.js';
+import { browserRouter } from '../../../server/src/routes/browser.routes.ts';
+import { testRunnerRouter } from '../../../server/src/routes/test-runner.routes.ts';
+import { browserService } from '../../../server/src/services/browser.service.ts';
+import { testRunnerService } from '../../../server/src/services/test-runner.service.ts';
 
 const app = express();
 app.use('/api/browser', browserRouter);

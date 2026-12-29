@@ -1,10 +1,10 @@
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
-import { createApp } from '../../../server/src/app.js';
-import { resolveAccessConfig } from '../../../server/src/middleware/accessBoundary.js';
-import { createAiProvidersRouter } from '../../../server/src/routes/ai-providers.routes.js';
-import { aiProvidersService } from '../../../server/src/services/ai-providers.service.js';
-import { browserService } from '../../../server/src/services/browser.service.js';
+import { createApp } from '../../../server/src/app.ts';
+import { resolveAccessConfig } from '../../../server/src/middleware/accessBoundary.ts';
+import { createAiProvidersRouter } from '../../../server/src/routes/ai-providers.routes.ts';
+import { aiProvidersService } from '../../../server/src/services/ai-providers.service.ts';
+import { browserService } from '../../../server/src/services/browser.service.ts';
 
 const token = 'test-api-token';
 const externalEnv = { HOST: '0.0.0.0', SPARSETREE_API_TOKEN: token };

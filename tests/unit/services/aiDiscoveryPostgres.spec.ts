@@ -9,29 +9,29 @@ const mocks = vi.hoisted(() => ({
   getFavoritesInDatabase: vi.fn(), getActive: vi.fn(), runAi: vi.fn(),
 }));
 
-vi.mock('../../../server/src/db/postgres.service.js', () => ({ postgresService: {
+vi.mock('../../../server/src/db/postgres.service.ts', () => ({ postgresService: {
   queryOne: mocks.queryOne, queryAll: mocks.queryAll, run: mocks.run, transaction: mocks.transaction,
 } }));
-vi.mock('../../../server/src/services/database.service.js', () => ({ databaseService: {
+vi.mock('../../../server/src/services/database.service.ts', () => ({ databaseService: {
   resolveDbId: mocks.resolveDbId, isPostgresEnabled: mocks.isPostgresEnabled, getDatabase: mocks.getDatabase,
 } }));
-vi.mock('../../../server/src/services/favorites.service.js', () => ({
+vi.mock('../../../server/src/services/favorites.service.ts', () => ({
   favoritesService: { getFavoritesInDatabase: mocks.getFavoritesInDatabase }, PRESET_TAGS: ['historical'],
 }));
-vi.mock('../../../server/src/services/id-mapping.service.js', () => ({ idMappingService: {
+vi.mock('../../../server/src/services/id-mapping.service.ts', () => ({ idMappingService: {
   getExternalId: vi.fn(),
 } }));
-vi.mock('../../../server/src/services/ai-providers.service.js', () => ({ aiProvidersService: {
+vi.mock('../../../server/src/services/ai-providers.service.ts', () => ({ aiProvidersService: {
   getActive: mocks.getActive,
 } }));
-vi.mock('../../../server/src/services/ai-runner.service.js', () => ({ aiRunner: { run: mocks.runAi } }));
-vi.mock('../../../server/src/lib/logger.js', () => ({ logger: {
+vi.mock('../../../server/src/services/ai-runner.service.ts', () => ({ aiRunner: { run: mocks.runAi } }));
+vi.mock('../../../server/src/lib/logger.ts', () => ({ logger: {
   start: vi.fn(), done: vi.fn(), error: vi.fn(), warn: vi.fn(), data: vi.fn(),
   skip: vi.fn(), api: vi.fn(), ok: vi.fn(),
 } }));
 
-import { aiDiscoveryService } from '../../../server/src/services/ai-discovery.service.js';
-import { createAiDiscoveryRouter } from '../../../server/src/routes/ai-discovery.routes.js';
+import { aiDiscoveryService } from '../../../server/src/services/ai-discovery.service.ts';
+import { createAiDiscoveryRouter } from '../../../server/src/routes/ai-discovery.routes.ts';
 
 function mockSuccessfulProviderRun() {
   mocks.getActive.mockResolvedValue({ id: 'test-provider', name: 'Test provider', enabled: true, type: 'api' });

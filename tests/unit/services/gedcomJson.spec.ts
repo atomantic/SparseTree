@@ -2,19 +2,19 @@ import { mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp } from '../../../server/src/app.js';
-import { postgresWriter } from '../../../server/src/lib/postgres-writer.js';
-import { databaseService } from '../../../server/src/services/database.service.js';
-import { gedcomService } from '../../../server/src/services/gedcom.service.js';
+import { createApp } from '../../../server/src/app.ts';
+import { postgresWriter } from '../../../server/src/lib/postgres-writer.ts';
+import { databaseService } from '../../../server/src/services/database.service.ts';
+import { gedcomService } from '../../../server/src/services/gedcom.service.ts';
 
 const fixture = vi.hoisted(() => ({ directory: '' }));
 
-vi.mock('../../../server/src/utils/paths.js', async () => {
+vi.mock('../../../server/src/utils/paths.ts', async () => {
   const path = await import('node:path');
   const os = await import('node:os');
   const { randomUUID } = await import('node:crypto');
   fixture.directory = path.join(os.tmpdir(), `sparsetree-gedcom-json-${randomUUID()}`);
-  const actual = await vi.importActual<typeof import('../../../server/src/utils/paths.js')>('../../../server/src/utils/paths.js');
+  const actual = await vi.importActual<typeof import('../../../server/src/utils/paths.ts')>('../../../server/src/utils/paths.ts');
   return { ...actual, DATA_DIR: fixture.directory };
 });
 

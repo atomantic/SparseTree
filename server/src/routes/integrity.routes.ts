@@ -4,12 +4,12 @@
  * Endpoints for database integrity checks and bulk parent ID discovery.
  */
 
-import { Router, Request, Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import type { BuiltInProvider } from '@fsf/shared';
-import { integrityService } from '../services/integrity.service.js';
-import { bulkDiscoveryService } from '../services/bulk-discovery.service.js';
-import { logger } from '../lib/logger.js';
-import { initSSEData, createSSEOperation } from '../utils/sseHelpers.js';
+import { integrityService } from '../services/integrity.service.ts';
+import { bulkDiscoveryService } from '../services/bulk-discovery.service.ts';
+import { logger } from '../lib/logger.ts';
+import { initSSEData, createSSEOperation } from '../utils/sseHelpers.ts';
 
 const router = Router();
 

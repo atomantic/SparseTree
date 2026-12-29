@@ -3,11 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const queryOne = vi.fn();
 const run = vi.fn(() => ({ rowCount: 1 }));
 
-vi.mock('../../../server/src/db/postgres.service.js', () => ({
+vi.mock('../../../server/src/db/postgres.service.ts', () => ({
   postgresService: { queryOne, queryAll: vi.fn(() => []), run },
 }));
 
-vi.mock('../../../server/src/lib/logger.js', () => ({
+vi.mock('../../../server/src/lib/logger.ts', () => ({
   logger: {
     ok: vi.fn(),
     warn: vi.fn(),
@@ -15,7 +15,7 @@ vi.mock('../../../server/src/lib/logger.js', () => ({
   },
 }));
 
-const { fetchNominatim, geocodeService } = await import('../../../server/src/services/geocode.service.js');
+const { fetchNominatim, geocodeService } = await import('../../../server/src/services/geocode.service.ts');
 
 const response = (status: number, body: unknown): Response => new Response(JSON.stringify(body), { status });
 

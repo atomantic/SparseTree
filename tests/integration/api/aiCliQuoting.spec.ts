@@ -3,15 +3,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp } from '../../../server/src/app.js';
-import { createAiRunsRouter } from '../../../server/src/routes/ai-runs.routes.js';
-import { aiDiscoveryService } from '../../../server/src/services/ai-discovery.service.js';
-import { aiProvidersService, createAiProvidersService } from '../../../server/src/services/ai-providers.service.js';
-import { aiRunner, createAiRunner } from '../../../server/src/services/ai-runner.service.js';
-import type { AiProvider } from '../../../server/src/services/ai-provider-transport.js';
-import { databaseService } from '../../../server/src/services/database.service.js';
-import { favoritesService } from '../../../server/src/services/favorites.service.js';
-import { idMappingService } from '../../../server/src/services/id-mapping.service.js';
+import { createApp } from '../../../server/src/app.ts';
+import { createAiRunsRouter } from '../../../server/src/routes/ai-runs.routes.ts';
+import { aiDiscoveryService } from '../../../server/src/services/ai-discovery.service.ts';
+import { aiProvidersService, createAiProvidersService } from '../../../server/src/services/ai-providers.service.ts';
+import { aiRunner, createAiRunner } from '../../../server/src/services/ai-runner.service.ts';
+import type { AiProvider } from '../../../server/src/services/ai-provider-transport.ts';
+import { databaseService } from '../../../server/src/services/database.service.ts';
+import { favoritesService } from '../../../server/src/services/favorites.service.ts';
+import { idMappingService } from '../../../server/src/services/id-mapping.service.ts';
 
 const STUB = `
 const fs = require('node:fs');

@@ -13,7 +13,7 @@ import {
   Check,
   Loader2,
   Scan,
-} from 'lucide-react';
+} from '../../lib/icons';
 import toast from 'react-hot-toast';
 import { api } from '../../services/api';
 import type { AuditIssue, AuditIssueSeverity } from '@fsf/shared';

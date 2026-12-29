@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { fetchHtml } from '../../../server/src/utils/fetchHtml.js';
+import { fetchHtml } from '../../../server/src/utils/fetchHtml.ts';
 
 afterEach(() => {
   vi.unstubAllGlobals();

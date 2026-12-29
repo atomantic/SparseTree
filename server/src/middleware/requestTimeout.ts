@@ -7,7 +7,7 @@
  */
 
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
-import { logger } from '../lib/logger.js';
+import { logger } from '../lib/logger.ts';
 
 export const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 export const LONG_REQUEST_TIMEOUT_MS = 5 * 60 * 1000;

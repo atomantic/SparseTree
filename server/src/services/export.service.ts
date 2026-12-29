@@ -1,5 +1,5 @@
-import { databaseService } from './database.service.js';
-import { config } from '../lib/config.js';
+import { databaseService } from './database.service.ts';
+import { config } from '../lib/config.ts';
 
 export const exportService = {
   async exportTsv(dbId: string): Promise<string> {

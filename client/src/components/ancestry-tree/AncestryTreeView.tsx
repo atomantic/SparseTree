@@ -17,7 +17,7 @@
  */
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, Link, useNavigate, Navigate } from 'react-router-dom';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown } from '../../lib/icons';
 import type { AncestryFamilyUnit, AncestryTreeResult, ExpandAncestryRequest, MapData } from '@fsf/shared';
 import { api } from '../../services/api';
 

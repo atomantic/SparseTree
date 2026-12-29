@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { exportService } from '../services/export.service.js';
+import { exportService } from '../services/export.service.ts';
 
 export const exportRoutes = Router();
 
