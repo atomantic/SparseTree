@@ -75,7 +75,7 @@ function getOrdinal(n: number): string {
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
 
-function InlineAddInput({ onAdd, onCancel, placeholder }: { onAdd: (value: string) => void; onCancel: () => void; placeholder: string }) {
+function InlineAddInput({ onAdd, onCancel, placeholder, label }: { onAdd: (value: string) => void; onCancel: () => void; placeholder: string; label: string }) {
   const [value, setValue] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -99,12 +99,13 @@ function InlineAddInput({ onAdd, onCancel, placeholder }: { onAdd: (value: strin
           if (e.key === 'Escape') onCancel();
         }}
         placeholder={placeholder}
+        aria-label={label}
         className="flex-1 px-2 py-0.5 bg-app-bg border border-app-accent rounded text-app-text text-xs focus:outline-none focus:ring-1 focus:ring-app-accent"
       />
-      <button onClick={handleSubmit} className="p-0.5 text-app-success hover:bg-app-success/10 rounded" title="Add">
+      <button onClick={handleSubmit} className="p-0.5 text-app-success hover:bg-app-success/10 rounded" title={`Save ${label.toLowerCase()}`} aria-label={`Save ${label.toLowerCase()}`}>
         <Check size={14} />
       </button>
-      <button onClick={onCancel} className="p-0.5 text-app-error hover:bg-app-error/10 rounded" title="Cancel">
+      <button onClick={onCancel} className="p-0.5 text-app-error hover:bg-app-error/10 rounded" title={`Cancel adding ${label.toLowerCase()}`} aria-label={`Cancel adding ${label.toLowerCase()}`}>
         <X size={14} />
       </button>
     </div>
@@ -623,6 +624,8 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
             {/* Name row */}
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mb-1">
               <EditableField
+                label="Name"
+                heading
                 value={getPersonOverride('display_name')?.overrideValue ?? person.name}
                 originalValue={person.name}
                 isOverridden={!!getPersonOverride('display_name')}
@@ -757,6 +760,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
               <Calendar size={14} className="text-app-success shrink-0" />
               <span className="text-app-text-muted">Birth:</span>
               <EditableDate
+                label="Birth date"
                 value={buildVitalEventOverrides('birth').date?.value ?? person.birth?.date}
                 originalValue={person.birth?.date}
                 isOverridden={buildVitalEventOverrides('birth').date?.isOverridden ?? false}
@@ -777,6 +781,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
               <Calendar size={14} className="text-app-error shrink-0" />
               <span className="text-app-text-muted">Death:</span>
               <EditableDate
+                label="Death date"
                 value={buildVitalEventOverrides('death').date?.value ?? person.death?.date}
                 originalValue={person.death?.date}
                 isOverridden={buildVitalEventOverrides('death').date?.isOverridden ?? false}
@@ -822,13 +827,14 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
               <div className="flex items-center justify-between gap-2 text-xs text-app-text-muted w-24 shrink-0 pt-2 md:w-full md:pt-0 md:pb-1 md:border-b md:border-app-border/40">
                 <div className="flex items-center gap-1">
                 <Users size={12} />
-                Parents
+                <h2 className="font-normal">Parents</h2>
                 </div>
                 {person.parents.filter(id => id != null).length < 2 && (
                   <button
                     type="button"
                     className="text-[10px] text-app-accent hover:underline"
                     title="Add or link a parent"
+                    aria-label="Add parent"
                     onClick={() => {
                       const knownGenders = parents
                         .map(id => relatives[id].gender)
@@ -863,12 +869,13 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
               <div className="flex items-center justify-between gap-2 text-xs text-app-text-muted w-24 shrink-0 pt-2 md:w-full md:pt-0 md:pb-1 md:border-b md:border-app-border/40">
                 <div className="flex items-center gap-1">
                 <Heart size={12} />
-                Spouse{spouses.length > 1 ? 's' : ''}
+                <h2 className="font-normal">Spouse{spouses.length > 1 ? 's' : ''}</h2>
                 </div>
                 <button
                   type="button"
                   className="text-[10px] text-app-accent hover:underline"
                   title="Add or link a spouse"
+                  aria-label="Add spouse"
                   onClick={() => setRelationshipModalType('spouse')}
                 >
                   + Add
@@ -894,12 +901,13 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
               <div className="flex items-center justify-between gap-2 text-xs text-app-text-muted w-24 shrink-0 pt-2 md:w-full md:pt-0 md:pb-1 md:border-b md:border-app-border/40">
                 <div className="flex items-center gap-1">
                 <Users size={12} />
-                Children
+                <h2 className="font-normal">Children</h2>
                 </div>
                 <button
                   type="button"
                   className="text-[10px] text-app-accent hover:underline"
                   title="Add or link a child"
+                  aria-label="Add child"
                   onClick={() => setRelationshipModalType('child')}
                 >
                   + Add
@@ -927,13 +935,14 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
           {/* Aliases as inline tags */}
           <div className="bg-app-card rounded-lg border border-app-border p-3">
             <div className="flex items-center justify-between mb-2">
-              <h3 className="flex items-center gap-1.5 text-xs font-semibold text-app-text-secondary">
+              <h2 className="flex items-center gap-1.5 text-xs font-semibold text-app-text-secondary">
                 <User size={14} className="text-app-accent" />
                 Also Known As
-              </h3>
+              </h2>
               <button
                 onClick={() => setAddingAlias(true)}
                 className="text-xs text-app-accent hover:underline"
+                aria-label="Add alias"
               >
                 + Add
               </button>
@@ -951,6 +960,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
             </div>
             {addingAlias && (
               <InlineAddInput
+                label="Alias"
                 placeholder="Enter new alias..."
                 onAdd={(value) => { handleAddClaim('alias', value); setAddingAlias(false); }}
                 onCancel={() => setAddingAlias(false)}
@@ -961,13 +971,14 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
           {/* Occupations as inline tags */}
           <div className="bg-app-card rounded-lg border border-app-border p-3">
             <div className="flex items-center justify-between mb-2">
-              <h3 className="flex items-center gap-1.5 text-xs font-semibold text-app-text-secondary">
+              <h2 className="flex items-center gap-1.5 text-xs font-semibold text-app-text-secondary">
                 <Briefcase size={14} className="text-app-warning" />
                 Occupations
-              </h3>
+              </h2>
               <button
                 onClick={() => setAddingOccupation(true)}
                 className="text-xs text-app-accent hover:underline"
+                aria-label="Add occupation"
               >
                 + Add
               </button>
@@ -983,6 +994,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
             </div>
             {addingOccupation && (
               <InlineAddInput
+                label="Occupation"
                 placeholder="Enter new occupation..."
                 onAdd={(value) => { handleAddClaim('occupation', value); setAddingOccupation(false); }}
                 onCancel={() => setAddingOccupation(false)}
@@ -994,10 +1006,10 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
           {/* Compact Biography Section */}
           <div className="bg-app-card rounded-lg border border-app-border p-3">
             <div className="flex items-center justify-between mb-2">
-              <h3 className="flex items-center gap-1.5 text-xs font-semibold text-app-text-secondary">
+              <h2 className="flex items-center gap-1.5 text-xs font-semibold text-app-text-secondary">
                 <BookOpen size={14} className="text-app-accent" />
                 Biography
-              </h3>
+              </h2>
             </div>
             {wikiDescription ? (
               <div className="space-y-2">
@@ -1016,6 +1028,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
               </div>
             ) : (
               <EditableField
+                label="Biography"
                 value={getPersonOverride('bio')?.overrideValue ?? person.bio}
                 originalValue={person.bio}
                 isOverridden={!!getPersonOverride('bio')}
@@ -1076,10 +1089,10 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
           {/* Lineage path - compact */}
           {lineage && lineage.path.length > 1 && (
             <div className="bg-app-card rounded-lg border border-app-border p-3">
-              <h3 className="flex items-center gap-1.5 text-xs font-semibold text-app-text-secondary mb-2">
+              <h2 className="flex items-center gap-1.5 text-xs font-semibold text-app-text-secondary mb-2">
                 <GitBranch size={14} className="text-app-warning" />
                 Lineage Path ({lineage.path.length} generations)
-              </h3>
+              </h2>
               <div className="flex flex-wrap gap-1">
                 {lineage.path.map((ancestor, idx) => (
                   <Link

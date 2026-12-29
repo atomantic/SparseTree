@@ -1,24 +1,27 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { X, Loader2 } from 'lucide-react';
 import { api } from '../../services/api';
+import { AccessibleDialog } from '../ui/AccessibleDialog';
 
 interface WhyInterestingModalProps {
-  isOpen: boolean;
   onClose: () => void;
   onSave: (whyInteresting: string, tags: string[]) => void;
+  onRemove?: () => void;
   initialWhyInteresting?: string;
   initialTags?: string[];
-  isLoading?: boolean;
+  pendingAction: 'save' | 'remove' | null;
+  error: string | null;
   personName?: string;
 }
 
 export function WhyInterestingModal({
-  isOpen,
   onClose,
   onSave,
+  onRemove,
   initialWhyInteresting = '',
   initialTags = [],
-  isLoading = false,
+  pendingAction,
+  error,
   personName,
 }: WhyInterestingModalProps) {
   const [whyInteresting, setWhyInteresting] = useState(initialWhyInteresting);
@@ -27,22 +30,24 @@ export function WhyInterestingModal({
   const [presetTags, setPresetTags] = useState<string[]>([]);
   const [allTags, setAllTags] = useState<string[]>([]);
 
-  useEffect(() => {
-    if (isOpen) {
-      setWhyInteresting(initialWhyInteresting);
-      setTags(initialTags);
-      setTagInput('');
+  const id = useId();
+  const whyInterestingRef = useRef<HTMLTextAreaElement>(null);
+  const isBusy = pendingAction !== null;
 
-      // Load available tags
-      api.getFavoriteTags().then(data => {
+  useEffect(() => {
+    let active = true;
+    api.getFavoriteTags().then(data => {
+      if (active) {
         setPresetTags(data.presetTags);
         setAllTags(data.allTags);
-      }).catch(() => {
-        // Fallback preset tags
+      }
+    }).catch(() => {
+      if (active) {
         setPresetTags(['royalty', 'immigrant', 'revolutionary', 'founder', 'notable', 'military', 'religious']);
-      });
-    }
-  }, [isOpen, initialWhyInteresting, initialTags]);
+      }
+    });
+    return () => { active = false; };
+  }, []);
 
   const handleTagAdd = (tag: string) => {
     const normalizedTag = tag.toLowerCase().trim();
@@ -57,7 +62,7 @@ export function WhyInterestingModal({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && tagInput.trim()) {
+    if (!isBusy && e.key === 'Enter' && tagInput.trim()) {
       e.preventDefault();
       handleTagAdd(tagInput);
     }
@@ -65,12 +70,10 @@ export function WhyInterestingModal({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (whyInteresting.trim()) {
+    if (!isBusy && whyInteresting.trim()) {
       onSave(whyInteresting.trim(), tags);
     }
   };
-
-  if (!isOpen) return null;
 
   // Filter suggestions based on input
   const suggestions = tagInput.trim()
@@ -83,22 +86,24 @@ export function WhyInterestingModal({
   const availablePresets = presetTags.filter(t => !tags.includes(t));
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      {/* Backdrop */}
-      <div
-        className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-        onClick={onClose}
-      />
-
-      {/* Modal */}
-      <div className="relative w-full max-w-md bg-app-card border border-app-border rounded-lg shadow-xl">
+    <AccessibleDialog
+      open
+      labelledBy={`${id}-title`}
+      initialFocusRef={whyInterestingRef}
+      canClose={!isBusy}
+      onClose={onClose}
+    >
+      <div className="w-full max-w-md max-h-full overflow-y-auto bg-app-card border border-app-border rounded-lg shadow-xl">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-app-border">
-          <h2 className="text-lg font-semibold text-app-text">
-            {initialWhyInteresting ? 'Edit Favorite' : 'Add to Favorites'}
+          <h2 id={`${id}-title`} className="text-lg font-semibold text-app-text">
+            {onRemove ? 'Edit Favorite' : 'Add to Favorites'}
           </h2>
           <button
+            type="button"
+            aria-label="Close"
             onClick={onClose}
+            disabled={isBusy}
             className="p-1 text-app-text-muted hover:text-app-text transition-colors"
           >
             <X size={20} />
@@ -116,22 +121,24 @@ export function WhyInterestingModal({
 
             {/* Why Interesting */}
             <div>
-              <label className="block text-sm font-medium text-app-text-secondary mb-2">
+              <label htmlFor={`${id}-reason`} className="block text-sm font-medium text-app-text-secondary mb-2">
                 Why is this person interesting?
               </label>
               <textarea
+                id={`${id}-reason`}
+                ref={whyInterestingRef}
+                readOnly={isBusy}
                 value={whyInteresting}
                 onChange={e => setWhyInteresting(e.target.value)}
                 placeholder="e.g., Direct ancestor who immigrated from Ireland..."
                 rows={4}
                 className="w-full px-3 py-2 bg-app-bg border border-app-border rounded text-app-text placeholder-app-placeholder focus:border-app-accent focus:outline-none resize-none"
-                autoFocus
               />
             </div>
 
             {/* Tags */}
             <div>
-              <label className="block text-sm font-medium text-app-text-secondary mb-2">
+              <label htmlFor={`${id}-tags`} className="block text-sm font-medium text-app-text-secondary mb-2">
                 Tags (optional)
               </label>
 
@@ -146,7 +153,9 @@ export function WhyInterestingModal({
                       {tag}
                       <button
                         type="button"
+                        aria-label={`Remove tag ${tag}`}
                         onClick={() => handleTagRemove(tag)}
+                        disabled={isBusy}
                         className="hover:text-app-text"
                       >
                         <X size={14} />
@@ -159,7 +168,9 @@ export function WhyInterestingModal({
               {/* Tag input */}
               <div className="relative">
                 <input
+                  id={`${id}-tags`}
                   type="text"
+                  readOnly={isBusy}
                   value={tagInput}
                   onChange={e => setTagInput(e.target.value)}
                   onKeyDown={handleKeyDown}
@@ -175,6 +186,7 @@ export function WhyInterestingModal({
                         key={suggestion}
                         type="button"
                         onClick={() => handleTagAdd(suggestion)}
+                        disabled={isBusy}
                         className="w-full px-3 py-2 text-left text-sm text-app-text-secondary hover:bg-app-border hover:text-app-text"
                       >
                         {suggestion}
@@ -194,6 +206,7 @@ export function WhyInterestingModal({
                         key={preset}
                         type="button"
                         onClick={() => handleTagAdd(preset)}
+                        disabled={isBusy}
                         className="px-2 py-0.5 bg-app-border text-app-text-muted rounded text-xs hover:bg-app-hover hover:text-app-text transition-colors"
                       >
                         + {preset}
@@ -205,21 +218,36 @@ export function WhyInterestingModal({
             </div>
           </div>
 
+          {error && (
+            <p role="alert" className="px-6 pb-4 text-sm text-app-error">{error}</p>
+          )}
+
           {/* Footer */}
-          <div className="flex justify-end gap-3 px-6 py-4 border-t border-app-border">
+          <div className="flex flex-wrap justify-end gap-3 px-6 py-4 border-t border-app-border">
+            {onRemove && (
+              <button
+                type="button"
+                onClick={onRemove}
+                disabled={isBusy}
+                className="mr-auto px-3 py-2 bg-app-error-subtle text-app-error border border-app-error/30 rounded hover:bg-app-error/20 transition-colors disabled:opacity-50 text-sm"
+              >
+                {pendingAction === 'remove' ? 'Removing...' : 'Remove from Favorites'}
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}
+              disabled={isBusy}
               className="px-4 py-2 text-app-text-secondary hover:text-app-text transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={isLoading || !whyInteresting.trim()}
+              disabled={isBusy || !whyInteresting.trim()}
               className="px-4 py-2 bg-app-accent text-white rounded hover:bg-app-accent-hover transition-colors disabled:opacity-50 flex items-center gap-2"
             >
-              {isLoading ? (
+              {pendingAction === 'save' ? (
                 <>
                   <Loader2 size={16} className="animate-spin" />
                   Saving...
@@ -231,6 +259,6 @@ export function WhyInterestingModal({
           </div>
         </form>
       </div>
-    </div>
+    </AccessibleDialog>
   );
 }

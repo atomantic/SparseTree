@@ -1,5 +1,13 @@
 # Unreleased Changes
 
+- **[issue-387] Show and retry places the map could not find** — Migration maps list failed place names and let users reset them for another geocoding attempt.
+
+- **[issue-378] Remove inaccurate UI promises** — Path Audit now asks for a person ID, and Ancestry Update no longer suggests it will create records.
+
+- **[issue-348] Provider photo replacements show the new image** — Choosing or refreshing a provider photo removes the stale primary or provider cache file with the other extension only after the replacement succeeds.
+
+- **[issue-336] Person page controls have clear accessible names** — Edit, save, cancel, revert, provider-use, add, and audit actions identify their field or finding; the person name and family sections are headings, and invalid dates are announced.
+
 - **[issue-417] Show newly loaded ancestors in Columns view** — Expanding a branch reveals new generations and updates the loaded depth. The visible-generation controls can hide and restore columns.
 
 - **[issue-427] Search pagination keeps submitted filters** — Next and Previous keep browsing the same results while you edit the fields. Search and Enter apply the edits from page 1.
@@ -35,6 +43,8 @@
 - Starting the app (via `pm2 start` or `./update.sh`) now automatically opens the SparseTree UI in a browser tab once the dev server is ready, so you no longer have to remember and type the local URL.
 
 ## Data storage resilience
+
+- **[issue-353] Confirm before replacing a tree with a GEDCOM import** — Importing under a name that resolves to an existing tree now asks before replacing it. Change the name to import a separate tree, or confirm replacement when importing a newer export of the same file.
 
 - **[issue-455] Preserve original photos during FamilySearch downloads** — A completed download replaces the FamilySearch cache entry without overwriting the uploaded source photo. Failed downloads preserve existing photos, and uploads replace broken cache links.
 - **[issue-438] Resume interrupted tree audits after a server restart** — Interrupted audits return to their last saved checkpoint, and pending cancellations are finalized when the server starts.
@@ -104,6 +114,8 @@
 - Unlinked provider issue detail shows linked providers with checkmarks and missing provider as addition
 
 ## Fixed
+
+- **[issue-327] Keyboard navigation in Favorites, Remove Root, and AI Discovery** — The dialogs keep keyboard focus inside, close with Escape, and return focus to their launch buttons. Favorites actions and save errors stay inside the dialog.
 
 - **[issue-407] Parent discovery explains missing Ancestry tree numbers** — SparseTree reports the missing tree number before opening a provider page.
 

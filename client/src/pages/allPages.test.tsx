@@ -37,7 +37,7 @@ const sparseRoot = {
 
 const favorites = { favorites: [favorite], total: 1, page: 1, limit: 50, totalPages: 1, allTags: [] };
 const mapData = {
-  persons: [], ungeocoded: [],
+  persons: [], ungeocoded: [], notFoundPlaces: [],
   geocodeStats: { resolved: 0, pending: 0, notFound: 0, error: 0, total: 0 },
 };
 const browserConfig = { cdpPort: 9920, sharedCdpPorts: [], preferSharedBrowser: false, autoConnect: false };

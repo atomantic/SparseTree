@@ -414,10 +414,10 @@ export const api = {
   getGedcomExportUrl: (dbId: string, includeLiving = false) =>
     `${BASE_URL}/gedcom/export/${dbId}${includeLiving ? '?includeLiving=true' : ''}`,
 
-  importGedcom: (content: string, dbName: string) =>
+  importGedcom: (content: string, dbName: string, replace?: true) =>
     fetchJson<{ dbId: string; personCount: number }>('/gedcom/import', {
       method: 'POST',
-      body: JSON.stringify({ content, dbName })
+      body: JSON.stringify({ content, dbName, replace })
     }),
 
   validateGedcom: (content: string) =>

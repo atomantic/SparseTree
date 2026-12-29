@@ -28,7 +28,7 @@ import { logger } from '../lib/logger.js';
 import { namesMatch } from '../utils/normalizeName.js';
 import { localOverrideService } from './local-override.service.js';
 import { applyLocalOverrides } from '../utils/applyOverrides.js';
-import { PHOTOS_DIR, PROVIDER_CACHE_DIR, ensureDir, hasLocalPhoto as hasLocalPhotoForSource, requireFileId, resolveInside } from '../utils/paths.js';
+import { PHOTOS_DIR, PROVIDER_CACHE_DIR, ensureDir, hasLocalPhoto as hasLocalPhotoForSource, removeOtherPhotoExtension, requireFileId, resolveInside } from '../utils/paths.js';
 import { downloadImage } from '../utils/downloadImage.js';
 import { getPhotoSuffix, getCachedProviderData, resolveProviderCacheFile } from '../utils/providerCache.js';
 import { normalizePhotoUrl } from '../utils/normalizePhotoUrl.js';
@@ -63,11 +63,15 @@ async function downloadProviderPhoto(
   const ext = normalizedUrl.toLowerCase().includes('.png') ? 'png' : 'jpg';
   const photoPath = resolveInside(PHOTOS_DIR, `${requireFileId(personId)}${suffix}.${ext}`);
 
-  await downloadImage(normalizedUrl, photoPath).catch(err => {
+  let downloaded = false;
+  await downloadImage(normalizedUrl, photoPath).then(() => {
+    downloaded = true;
+  }).catch(err => {
     logger.error('compare', `Failed to download ${provider} photo: ${err.message}`);
   });
 
   if (fs.existsSync(photoPath)) {
+    if (downloaded) removeOtherPhotoExtension(personId, provider, ext);
     return photoPath;
   }
 

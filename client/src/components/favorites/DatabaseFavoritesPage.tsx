@@ -112,7 +112,11 @@ export function DatabaseFavoritesPage() {
         </div>
         <div className="flex gap-2 flex-wrap">
           <button
-            onClick={() => setShowDiscoveryModal(true)}
+            onClick={event => {
+              event.currentTarget.focus();
+              setShowDiscoveryModal(true);
+            }}
+            aria-haspopup="dialog"
             className="px-3 py-2 min-h-[40px] bg-purple-600 text-white rounded hover:bg-purple-700 text-sm flex items-center gap-1"
           >
             <Sparkles size={14} />

@@ -55,6 +55,7 @@ export interface PostgresWriterService {
   isConfigured(): boolean;
   initDb(): Promise<{ applied: string[]; skipped: string[] }>;
   closeDb(): Promise<void>;
+  queryOne<Row extends QueryResultRow>(sql: string, params?: QueryParams): Promise<Row | undefined>;
   transaction<T>(work: (tx: PostgresTransaction) => Promise<T>): Promise<T>;
 }
 
