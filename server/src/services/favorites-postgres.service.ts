@@ -1,29 +1,26 @@
 import fs from 'fs';
 import path from 'path';
 import type { FavoriteData, FavoriteWithPerson, FavoritesList, PersonAugmentation } from '@fsf/shared';
-import { postgresService } from '../db/postgres.service.js';
-import { augmentationService } from './augmentation.service.js';
-import { databaseService } from './database.service.js';
-import { PRESET_TAGS } from './favorites.constants.js';
-import { readLegacyFavoriteFiles } from './legacy-favorites.js';
-import { DATA_DIR } from '../utils/paths.js';
-import { buildLifespan } from '../utils/lifespan.js';
-import { parseYear } from '../utils/parseYear.js';
+import { postgresService } from '../db/postgres.service.ts';
+import { augmentationService } from './augmentation.service.ts';
+import { databaseService } from './database.service.ts';
+import { PRESET_TAGS } from './favorites.constants.ts';
+import { readLegacyFavoriteFiles } from './legacy-favorites.ts';
+import { DATA_DIR } from '../utils/paths.ts';
+import { buildLifespan } from '../utils/lifespan.ts';
 
 const FAVORITES_DIR = path.join(DATA_DIR, 'favorites');
 // Each relation contributes one display value so provider duplicates cannot
 // multiply favorites or consume slots in a page.
 const FAVORITE_PERSON_JOINS = `
-  LEFT JOIN person p ON f.person_id = p.person_id
+  LEFT JOIN person_effective p ON f.person_id = p.person_id
   LEFT JOIN LATERAL (
-    SELECT date_original FROM vital_event
+    SELECT date_year FROM vital_event_effective
     WHERE person_id = f.person_id AND event_type = 'birth'
-    ORDER BY confidence DESC NULLS LAST, id DESC LIMIT 1
   ) birth ON TRUE
   LEFT JOIN LATERAL (
-    SELECT date_original FROM vital_event
+    SELECT date_year FROM vital_event_effective
     WHERE person_id = f.person_id AND event_type = 'death'
-    ORDER BY confidence DESC NULLS LAST, id DESC LIMIT 1
   ) death ON TRUE
   LEFT JOIN LATERAL (
     SELECT external_id FROM external_identity
@@ -42,22 +39,15 @@ type PostgresFavoriteRow = {
 type PostgresFavoritePersonRow = PostgresFavoriteRow & {
   person_id: string;
   display_name: string;
-  birth_date: string | null;
-  death_date: string | null;
+  birth_year: number | null;
+  death_year: number | null;
   external_id: string | null;
   db_ids?: string[];
 };
 
-type FavoriteSeed = {
-  dbId: string;
-  personId: string;
-  whyInteresting: string;
-  tags: string[];
-  addedAt: string;
-};
-
-let postgresFavoriteSeed: Promise<void> | undefined;
 const POSTGRES_FAVORITES_BACKFILL = 'postgres_003_favorites_backfill';
+const finishedFavoriteFolders = new Set<string>();
+let postgresFavoriteScan: Promise<void> | undefined;
 
 function favoriteTags(value: unknown): string[] {
   if (Array.isArray(value)) return value.filter((tag): tag is string => typeof tag === 'string');
@@ -84,80 +74,91 @@ function mapPostgresFavorite(row: PostgresFavoriteRow): FavoriteData {
   };
 }
 
-async function ensurePostgresFavoritesSeeded(): Promise<void> {
-  if (!postgresFavoriteSeed) {
-    postgresFavoriteSeed = (async () => {
-      const migration = await postgresService.queryOne<{ applied: boolean }>(
-        'SELECT EXISTS (SELECT 1 FROM migration WHERE name = @name) AS applied',
-        { name: POSTGRES_FAVORITES_BACKFILL }
-      );
-      if (migration?.applied) return;
+async function seedPostgresFavoritesForTree(dbId: string, folders: string[]): Promise<boolean> {
+  return postgresService.transaction(async tx => {
+    // Serialize imports for this tree and keep it from being deleted mid-import.
+    const tree = await tx.queryOne<{ legacy_covered: boolean }>(
+      `SELECT EXISTS (
+         SELECT 1 FROM migration WHERE name = @legacyName AND applied_at >= database_info.created_at
+       ) AS legacy_covered
+       FROM database_info WHERE db_id = @dbId FOR UPDATE`,
+      { dbId, legacyName: POSTGRES_FAVORITES_BACKFILL }
+    );
+    if (!tree) return false;
+    if (tree.legacy_covered) return true;
 
-      const seeds: FavoriteSeed[] = [];
+    const marker = await tx.queryOne(
+      `INSERT INTO migration (name) VALUES (@name)
+       ON CONFLICT (name) DO NOTHING RETURNING name`,
+      { name: `${POSTGRES_FAVORITES_BACKFILL}:${dbId}` }
+    );
+    if (!marker) return true;
 
-      // JSON backups remain the import source when the query store is rebuilt.
-      if (fs.existsSync(FAVORITES_DIR)) {
-        const dbDirs = fs.readdirSync(FAVORITES_DIR).filter(entry =>
-          fs.statSync(path.join(FAVORITES_DIR, entry)).isDirectory()
-        );
-        for (const dbDir of dbDirs) {
-          const dbId = await databaseService.resolveDbId(dbDir);
-          if (!dbId) continue;
-          const files = fs.readdirSync(path.join(FAVORITES_DIR, dbDir)).filter(file => file.endsWith('.json'));
-          for (const file of files) {
-            let favorite: FavoriteData;
-            try {
-              favorite = JSON.parse(fs.readFileSync(path.join(FAVORITES_DIR, dbDir, file), 'utf-8'));
-            } catch {
-              continue;
-            }
-            if (!favorite?.isFavorite) continue;
-            const personId = await resolvePostgresPersonId(file.slice(0, -'.json'.length));
-            if (!personId) continue;
-            seeds.push({
-              dbId,
-              personId,
-              whyInteresting: typeof favorite.whyInteresting === 'string' ? favorite.whyInteresting : '',
-              tags: favoriteTags(favorite.tags),
-              addedAt: favoriteAddedAt(favorite.addedAt),
-            });
-          }
+    for (const folder of folders) {
+      const directory = path.join(FAVORITES_DIR, folder);
+      const files = fs.readdirSync(directory).filter(file => file.endsWith('.json'));
+      for (const file of files) {
+        let favorite: FavoriteData;
+        try {
+          favorite = JSON.parse(fs.readFileSync(path.join(directory, file), 'utf-8'));
+        } catch {
+          continue;
         }
-      }
-
-      await postgresService.transaction(async tx => {
-        for (const seed of seeds) {
-          await tx.run(
-            `INSERT INTO favorite (db_id, person_id, why_interesting, tags, added_at)
-             SELECT @dbId, @personId, @why, @tags::jsonb, @addedAt
-             WHERE EXISTS (SELECT 1 FROM person WHERE person_id = @personId)
-             ON CONFLICT (db_id, person_id) DO NOTHING`,
-            {
-              dbId: seed.dbId,
-              personId: seed.personId,
-              why: seed.whyInteresting,
-              tags: JSON.stringify(seed.tags),
-              addedAt: seed.addedAt,
-            }
-          );
-        }
+        if (!favorite?.isFavorite) continue;
+        const personId = await resolvePostgresPersonId(file.slice(0, -'.json'.length), tx.queryOne);
+        if (!personId) continue;
         await tx.run(
-          `INSERT INTO migration (name) VALUES (@name)
-           ON CONFLICT (name) DO NOTHING`,
-          { name: POSTGRES_FAVORITES_BACKFILL }
+          `INSERT INTO favorite (db_id, person_id, why_interesting, tags, added_at)
+           SELECT @dbId, @personId, @why, @tags::jsonb, @addedAt
+           WHERE EXISTS (SELECT 1 FROM person WHERE person_id = @personId)
+           ON CONFLICT (db_id, person_id) DO NOTHING`,
+          {
+            dbId,
+            personId,
+            why: typeof favorite.whyInteresting === 'string' ? favorite.whyInteresting : '',
+            tags: JSON.stringify(favoriteTags(favorite.tags)),
+            addedAt: favoriteAddedAt(favorite.addedAt),
+          }
         );
-      });
-    })().catch(error => {
-      postgresFavoriteSeed = undefined;
-      throw error;
-    });
-  }
-
-  await postgresFavoriteSeed;
+      }
+    }
+    return true;
+  });
 }
 
-async function resolvePostgresPersonId(personId: string): Promise<string | null> {
-  const row = await postgresService.queryOne<{ person_id: string }>(
+async function scanPostgresFavoriteFolders(): Promise<void> {
+  if (!fs.existsSync(FAVORITES_DIR)) return;
+
+  const foldersByTree = new Map<string, string[]>();
+  for (const folder of fs.readdirSync(FAVORITES_DIR)) {
+    if (finishedFavoriteFolders.has(folder) || !fs.statSync(path.join(FAVORITES_DIR, folder)).isDirectory()) continue;
+    const dbId = await databaseService.resolveDbId(folder);
+    // The tree may still be waiting for its first PostgreSQL rebuild.
+    if (!dbId) continue;
+    const folders = foldersByTree.get(dbId);
+    if (folders) folders.push(folder);
+    else foldersByTree.set(dbId, [folder]);
+  }
+
+  for (const [dbId, folders] of foldersByTree) {
+    if (await seedPostgresFavoritesForTree(dbId, folders)) {
+      for (const folder of folders) finishedFavoriteFolders.add(folder);
+    }
+  }
+}
+
+function ensurePostgresFavoritesSeeded(): Promise<void> {
+  postgresFavoriteScan ??= scanPostgresFavoriteFolders().finally(() => {
+    postgresFavoriteScan = undefined;
+  });
+  return postgresFavoriteScan;
+}
+
+async function resolvePostgresPersonId(
+  personId: string,
+  queryOne = postgresService.queryOne,
+): Promise<string | null> {
+  const row = await queryOne<{ person_id: string }>(
     `SELECT person_id FROM person WHERE person_id = @personId
      UNION ALL
      SELECT person_id FROM external_identity WHERE source = 'familysearch' AND external_id = @personId
@@ -256,7 +257,7 @@ export async function listDbFavoritesPostgres(dbId: string, page: number, limit:
 
   const rows = await postgresService.queryAll<PostgresFavoritePersonRow>(
     `SELECT f.person_id, f.why_interesting, f.tags, f.added_at, p.display_name,
-            birth.date_original AS birth_date, death.date_original AS death_date,
+            birth.date_year AS birth_year, death.date_year AS death_year,
             ei.external_id
      FROM favorite f
      ${FAVORITE_PERSON_JOINS}
@@ -273,7 +274,7 @@ export async function listDbFavoritesPostgres(dbId: string, page: number, limit:
       personId: row.person_id,
       externalId: row.external_id ?? undefined,
       name: row.display_name,
-      lifespan: buildLifespan(parseYear(row.birth_date), parseYear(row.death_date)),
+      lifespan: buildLifespan(row.birth_year, row.death_year),
       photoUrl: photoResolver(row.person_id, augmentation || undefined),
       favorite: mapPostgresFavorite(row),
       databases: [internalDbId],
@@ -381,7 +382,7 @@ export async function listFavoritesPostgres(page: number, limit: number, photoRe
        ORDER BY added_at DESC NULLS LAST, person_id LIMIT @limit OFFSET @offset
      )
      SELECT f.person_id, f.why_interesting, f.tags, f.added_at, COALESCE(p.display_name, f.person_id) AS display_name,
-            birth.date_original AS birth_date, death.date_original AS death_date,
+            birth.date_year AS birth_year, death.date_year AS death_year,
             ei.external_id, scopes.db_ids
      FROM favorite_page f
      ${FAVORITE_PERSON_JOINS}
@@ -400,7 +401,7 @@ export async function listFavoritesPostgres(page: number, limit: number, photoRe
       personId: row.person_id,
       externalId: row.external_id ?? undefined,
       name: row.display_name,
-      lifespan: buildLifespan(parseYear(row.birth_date), parseYear(row.death_date)),
+      lifespan: buildLifespan(row.birth_year, row.death_year),
       photoUrl: photoResolver(row.person_id, augmentation || undefined),
       favorite: mapPostgresFavorite(row),
       databases: row.db_ids ?? [],
@@ -420,7 +421,7 @@ export async function getFavoritesInDatabasePostgres(dbId: string): Promise<Favo
 
   const rows = await postgresService.queryAll<PostgresFavoritePersonRow>(
     `SELECT f.person_id, f.why_interesting, f.tags, f.added_at, p.display_name,
-            birth.date_original AS birth_date, death.date_original AS death_date,
+            birth.date_year AS birth_year, death.date_year AS death_year,
             ei.external_id
      FROM favorite f
      ${FAVORITE_PERSON_JOINS}
@@ -432,7 +433,7 @@ export async function getFavoritesInDatabasePostgres(dbId: string): Promise<Favo
     personId: row.person_id,
     externalId: row.external_id ?? undefined,
     name: row.display_name,
-    lifespan: buildLifespan(parseYear(row.birth_date), parseYear(row.death_date)),
+    lifespan: buildLifespan(row.birth_year, row.death_year),
     photoUrl: undefined,
     favorite: mapPostgresFavorite(row),
     databases: [internalDbId],

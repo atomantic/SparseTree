@@ -1,5 +1,5 @@
-import type { Request, Response } from 'express';
-import { logger } from '../lib/logger.js';
+import type { Request, Response } from '../lib/http.ts';
+import { logger } from '../lib/logger.ts';
 
 /**
  * Set standard SSE headers on a response.

@@ -1,15 +1,15 @@
-import { spawn, ChildProcess } from 'child_process';
-import { Response } from 'express';
+import { spawn, type ChildProcess } from 'child_process';
+import type { Response } from '../lib/http.ts';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { createSseManager } from '../utils/createSseManager.js';
+import { createSseManager } from '../utils/createSseManager.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PROJECT_ROOT = path.resolve(__dirname, '../../..');
 
-type TestType = 'unit' | 'e2e' | 'feature-coverage' | 'code-coverage';
+type TestType = 'unit' | 'code-coverage';
 
 interface TestRun {
   id: string;
@@ -34,10 +34,6 @@ function getTestCommand(type: TestType): { command: string; args: string[] } {
   switch (type) {
     case 'unit':
       return { command: 'npm', args: ['run', 'test:ci'] };
-    case 'e2e':
-      return { command: 'npx', args: ['playwright', 'test', 'tests/e2e'] };
-    case 'feature-coverage':
-      return { command: 'npx', args: ['tsx', 'scripts/generate-feature-coverage-report.ts'] };
     case 'code-coverage':
       return { command: 'npm', args: ['run', 'test:coverage'] };
     default:
@@ -154,10 +150,8 @@ export const testRunnerService = {
     return fs.existsSync(fullPath);
   },
 
-  getReportStatus(): { e2e: boolean; featureCoverage: boolean; codeCoverage: boolean } {
+  getReportStatus(): { codeCoverage: boolean } {
     return {
-      e2e: this.checkReportExists('playwright-report'),
-      featureCoverage: this.checkReportExists('coverage-report'),
       codeCoverage: this.checkReportExists('code-coverage'),
     };
   },

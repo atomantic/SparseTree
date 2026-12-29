@@ -5,7 +5,7 @@
 ```
 SparseTree/
 ├── client/          # React + Vite + Tailwind frontend
-├── server/          # Express API backend
+├── server/          # Node.js API backend
 ├── shared/          # TypeScript types shared between client/server
 ├── lib/             # Core library (API client, path finding, etc.)
 ├── scripts/         # Migration and utility scripts
@@ -19,7 +19,7 @@ SparseTree/
 
 ### Prerequisites
 
-- Node.js 18+
+- Node.js 22.18+
 - npm 9+
 - PostgreSQL 15+ for normalized queries and local writes; read-only JSON browsing remains available without it
 
@@ -34,7 +34,7 @@ npm run build
 
 ### Development Mode
 
-The app runs via PM2 with auto-restart on file changes:
+Start the app with PM2:
 
 ```bash
 pm2 start ecosystem.config.cjs
@@ -42,6 +42,11 @@ pm2 start ecosystem.config.cjs
 
 - **Frontend**: http://localhost:6373
 - **Backend**: http://localhost:6374
+
+The API and CLI commands run TypeScript directly with Node's built-in type stripping.
+For server-only development with file watching, run `npm run dev -w server`
+after building the shared package. The workspace build checks the server, shared
+package, and CLI scripts for TypeScript syntax that requires transformation.
 
 To restart after config changes:
 
@@ -53,15 +58,17 @@ pm2 restart ecosystem.config.cjs
 
 ### PostgreSQL database
 
-Raw provider JSON in `data/person/` remains the source of truth and the read-only
-fallback. PostgreSQL stores normalized query data, search indexes, local edits,
-favorites, relationships, enrichment, and audit state. There is no SQLite runtime
-or native SQLite addon. Existing `data/sparsetree.db` files are left untouched;
+Raw FamilySearch responses live in `data/provider-cache/familysearch/`. Saved
+`data/db-*.json` trees provide the read-only fallback. PostgreSQL stores
+normalized query data, search indexes, local edits, favorites, relationships,
+enrichment, and audit state. There is no SQLite runtime or native SQLite addon. Existing `data/sparsetree.db` files are left untouched;
 they can be read only by the explicit legacy metadata importer below.
 
 PostgreSQL is optional for read-only browsing. Without `DATABASE_URL`, or when a
 configured server is unavailable, the API starts with JSON-backed read-only views.
-Writes that need PostgreSQL return an error rather than being replayed against JSON.
+Writes that need PostgreSQL return an error. Favorites and saved person details
+can be edited in JSON when `DATABASE_URL` is unset. When PostgreSQL is configured
+and unavailable, these edits return HTTP 503 and leave the JSON records intact.
 The application listener keeps its localhost/private-network default; configuring a
 database does not change the listener or expose host controls.
 
@@ -79,12 +86,13 @@ export DATABASE_URL='postgresql://sparsetree:<password>@localhost:5432/sparsetre
 
 Do not put database credentials in `ecosystem.config.cjs` or commit them. Apply the
 baseline and pending forward-only migrations, then rebuild normalized rows from the
-provider cache:
+provider cache. If your installation still has raw files in `data/person`, run
+`node scripts/migrate-legacy-cache.ts` before rebuilding.
 
 ```bash
 npm run migrate:status
 npm run migrate
-npx tsx scripts/rebuild.ts FAMILYSEARCH_ROOT_ID
+node scripts/rebuild.ts FAMILYSEARCH_ROOT_ID
 ```
 
 The server also applies pending migrations before opening its listener when
@@ -94,22 +102,38 @@ applied migration whose source changes is rejected. Rebuilds are transactional a
 preserve canonical IDs and local rows. To rebuild a clean store, first create an
 empty PostgreSQL database, then run the migration and rebuild commands above.
 
+If you saved photos before enabling PostgreSQL, run the
+[photo filename migration](./cli.md#migrate-saved-photo-filenames) after the rebuild
+so those photos appear on person pages. If you also import a legacy database, run
+the photo migration after the import to recover any photos held in blob storage.
+
 #### Transfer local data from an older installation
 
-Stop application writes, rebuild provider identities in PostgreSQL, and then run
-the explicit one-time importer against the old database file. It opens the source
-read-only using Python's standard `sqlite3` module; the server and supported tools
-do not load a SQLite driver.
+Stop application writes and put the old SQLite database at `data/sparsetree.db`
+before the first PostgreSQL rebuild. Both `scripts/rebuild.ts` and
+`scripts/index.ts` read its FamilySearch ID mappings using Python 3's standard
+`sqlite3` module. Reusing the original person IDs keeps bookmarked person URLs
+and saved photos and augmentation files linked to the same people.
+
+Apply the PostgreSQL migrations, rebuild FamilySearch data, then run the one-time
+importer. Both the rebuild and the importer open the SQLite database read-only.
 
 ```bash
-npx tsx scripts/migrate-local-data-to-postgres.ts --sqlite data/sparsetree.db --dry-run
-npx tsx scripts/migrate-local-data-to-postgres.ts --sqlite data/sparsetree.db
+node scripts/migrate-local-data-to-postgres.ts --sqlite data/sparsetree.db --dry-run
+node scripts/migrate-local-data-to-postgres.ts --sqlite data/sparsetree.db
 ```
 
-Keep the legacy file as a backup until the imported data has been checked. The
-import is transactional, maps old identities to rebuilt PostgreSQL identities,
-and leaves the source file and blob files in place. There is no automatic import,
-conversion, or deletion of legacy database files.
+The importer maps people to their rebuilt FamilySearch identities and restores
+other provider IDs, people without a FamilySearch ID, their tree memberships,
+and non-FamilySearch relationships. The dry run reports what the import would
+copy and what PostgreSQL already has. Keep the legacy file and blob files as backups.
+
+If PostgreSQL already assigned different IDs, rebuild against a separate empty
+PostgreSQL database using the original SQLite snapshot and the new database URL.
+The same recovery applies if an earlier import left some local data behind.
+Save any edits made in PostgreSQL since the original rebuild before switching
+databases. Reapply those edits manually after the rebuild and import, then verify
+the recovered data before retiring the previous database.
 
 #### Backups and recovery
 
@@ -120,8 +144,25 @@ pg_dump --format=custom --file=/path/to/sparsetree.dump "$DATABASE_URL"
 pg_restore --list /path/to/sparsetree.dump
 ```
 
-To restore, create or select the intended database first, then run
-`pg_restore --clean --if-exists --dbname="$DATABASE_URL" /path/to/sparsetree.dump`.
+To restore, stop the app and create a new, empty database on the same PostgreSQL
+host and port as your existing `DATABASE_URL`. Replace the placeholders below
+with your connection details. Use an administrative role that can create the
+database and restore its contents, and set the database owner to the app role.
+Supply credentials as appropriate for your PostgreSQL environment.
+
+```bash
+createdb --host=HOST --port=5432 --username=ADMIN --owner=APP_USER sparsetree_restored
+pg_restore --host=HOST --port=5432 --username=ADMIN --exit-on-error --dbname=sparsetree_restored /path/to/sparsetree.dump
+export DATABASE_URL="postgresql://APP_USER:PASSWORD@HOST:5432/sparsetree_restored"
+npm run migrate
+```
+
+After the restore succeeds, the new `DATABASE_URL` points the app at the restored
+database and migrations bring it up to date.
+
+Start the app and check the restored data before removing the old database. If the
+restore fails, keep the old database and backup; create another empty database
+before retrying.
 Raw provider JSON is separate and remains the rebuild source, so back up both the
 PostgreSQL database and `data/` when preserving a complete installation. A lost or
 empty query store can be recreated by applying migrations and rebuilding from the
@@ -292,6 +333,24 @@ Missing/malformed credentials return 401; incorrect credentials return 403.
 The token is neither logged nor returned. The current web UI has no token entry
 flow: keep its normal development use on loopback, and use authenticated API
 clients for external access. Do not inject a token into a proxy for all callers.
+
+Without a token the API still refuses requests that come from other websites,
+returning 403 before any handler runs:
+
+- every route (API and built UI) requires a `Host` of `localhost`, `127.0.0.1`
+  or `[::1]`, which blocks DNS rebinding;
+- an `/api` request with an `Origin` header must match a `CORS_ORIGIN` entry
+  (loopback entries also match under the other loopback names) or the request's
+  own `Host`; a loopback origin that the browser marks
+  `Sec-Fetch-Site: same-origin` (`vite preview`, or a dev server on another port
+  behind its proxy) is also accepted. `Origin: null` is rejected;
+- an `/api` request with no `Origin` but `Sec-Fetch-Site: cross-site` (an image
+  or link on another site) is rejected.
+
+Clients that send neither header, such as `curl`, scripts and local agents, are
+unaffected. A token-free proxy or `tailscale serve` setup under a non-loopback
+name must forward a loopback `Host` to the API and list its exact public origin
+in `CORS_ORIGIN`. These checks do not apply when a token is configured.
 
 `CORS_ORIGIN` is a comma-separated list of exact HTTP(S) origins (default:
 `http://localhost:6373`); wildcards, paths and embedded credentials are rejected.

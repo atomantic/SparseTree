@@ -1,6 +1,6 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env node
 /** Apply the versioned PostgreSQL baseline and forward migrations. */
-import { postgresService } from '../server/src/db/postgres.service.js';
+import { postgresService } from '../server/src/db/postgres.service.ts';
 
 const args = new Set(process.argv.slice(2));
 const help = args.has('--help') || args.has('-h');
@@ -12,7 +12,7 @@ function usage(): void {
   console.log(`
 PostgreSQL Schema Migrations
 
-Usage: DATABASE_URL=... npx tsx scripts/migrate.ts [options]
+Usage: DATABASE_URL=... node scripts/migrate.ts [options]
 
 Options:
   --status      Show applied and pending PostgreSQL migrations

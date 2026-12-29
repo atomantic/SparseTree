@@ -20,8 +20,8 @@ interface QueryExecutor {
   ): Promise<QueryResult<T>>;
 }
 
-interface PoolClientLike extends QueryExecutor {
-  release(): void;
+export interface PoolClientLike extends QueryExecutor {
+  release(error?: Error | boolean): void;
 }
 
 interface PoolLike extends QueryExecutor {
@@ -227,6 +227,8 @@ export function createPostgresService(options: PostgresServiceOptions = {}) {
     // Idle sockets can fail between requests. pg discards them; the next read
     // reaches the availability guard instead of an unhandled error exiting Node.
     created.on('error', () => {});
+    // Checked-out clients also emit errors when their connection is lost.
+    created.on('connect', client => { client.on('error', () => {}); });
     return created;
   });
   let pool: PoolLike | null = options.pool ?? null;
@@ -276,8 +278,8 @@ export function createPostgresService(options: PostgresServiceOptions = {}) {
     queryAll<Row extends QueryResultRow>(sql: string, params?: QueryParams): Promise<Row[]>;
     queryOne<Row extends QueryResultRow>(sql: string, params?: QueryParams): Promise<Row | undefined>;
     run<Row extends QueryResultRow = QueryResultRow>(sql: string, params?: QueryParams): Promise<QueryResult<Row>>;
-  }) => Promise<T>): Promise<T> => {
-    const client = await getPool().connect();
+  }) => Promise<T>, existingClient?: PoolClientLike): Promise<T> => {
+    const client = existingClient ?? await getPool().connect();
     let started = false;
     try {
       await client.query('BEGIN');
@@ -293,10 +295,10 @@ export function createPostgresService(options: PostgresServiceOptions = {}) {
       await client.query('COMMIT');
       return result;
     } catch (error) {
-      if (started) await client.query('ROLLBACK');
+      if (started) await client.query('ROLLBACK').catch(() => {});
       throw error;
     } finally {
-      client.release();
+      if (!existingClient) client.release();
     }
   };
 

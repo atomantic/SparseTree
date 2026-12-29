@@ -6,7 +6,7 @@
  * Scrollable horizontally for deeper ancestry.
  * Users can expand individual nodes to load more ancestors.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { AncestryTreeResult, AncestryPersonCard, AncestryFamilyUnit, ExpandAncestryRequest } from '@fsf/shared';
 import { AncestorNode, RootPersonNode } from '../shared/AncestorNode';
 import { TreeToolbar } from '../shared/TreeToolbar';
@@ -18,15 +18,9 @@ interface GenerationalColumnsViewProps {
   expandingNodes?: Set<string>;
 }
 
-interface GenerationPerson {
-  person: AncestryPersonCard;
-  parentIndex?: number;
-  slot: 'father' | 'mother';
-}
-
 interface Generation {
   level: number;
-  people: (GenerationPerson | null)[];
+  people: AncestryPersonCard[];
 }
 
 // Build generations array from tree data
@@ -36,35 +30,29 @@ function buildGenerations(data: AncestryTreeResult, maxGen: number): Generation[
   // Gen 0: Root person
   generations.push({
     level: 0,
-    people: [{ person: data.rootPerson, slot: 'father' }]
+    people: [data.rootPerson]
   });
 
   // Build subsequent generations
   const processLevel = (level: number, units: (AncestryFamilyUnit | undefined)[]) => {
     if (level > maxGen) return;
 
-    const people: (GenerationPerson | null)[] = [];
+    const people: AncestryPersonCard[] = [];
     const nextUnits: (AncestryFamilyUnit | undefined)[] = [];
 
-    units.forEach((unit, parentIndex) => {
+    units.forEach(unit => {
       if (unit?.father) {
-        people.push({ person: unit.father, parentIndex, slot: 'father' });
+        people.push(unit.father);
         nextUnits.push(unit.fatherParentUnits?.[0]);
-      } else {
-        people.push(null);
-        nextUnits.push(undefined);
       }
 
       if (unit?.mother) {
-        people.push({ person: unit.mother, parentIndex, slot: 'mother' });
+        people.push(unit.mother);
         nextUnits.push(unit.motherParentUnits?.[0]);
-      } else {
-        people.push(null);
-        nextUnits.push(undefined);
       }
     });
 
-    if (people.some(p => p !== null)) {
+    if (people.length > 0) {
       generations.push({ level, people });
       processLevel(level + 1, nextUnits);
     }
@@ -97,27 +85,19 @@ function getOrdinalSuffix(n: number): string {
 }
 
 export function GenerationalColumnsView({ data, dbId, onExpand, expandingNodes = new Set() }: GenerationalColumnsViewProps) {
-  const [generations, setGenerations] = useState<Generation[]>([]);
   const [maxGen, setMaxGen] = useState(data.maxGenerationLoaded);
 
-  useEffect(() => {
-    setGenerations(buildGenerations(data, maxGen));
-  }, [data, maxGen]);
+  const generations = useMemo(() => buildGenerations(data, maxGen), [data, maxGen]);
 
   // Update maxGen when data changes (after expanding nodes)
   useEffect(() => {
-    if (data.maxGenerationLoaded > maxGen) {
-      setMaxGen(data.maxGenerationLoaded);
-    }
-  }, [data.maxGenerationLoaded, maxGen]);
-
-  // Count known ancestors per generation
-  const getKnownCount = (gen: Generation) => gen.people.filter(p => p !== null).length;
+    setMaxGen(data.maxGenerationLoaded);
+  }, [data.maxGenerationLoaded]);
 
   // Count how many nodes have more ancestors to load
   const getExpandableCount = (): number => {
     return generations.reduce((sum, gen) => {
-      return sum + gen.people.filter(p => p?.person.hasMoreAncestors).length;
+      return sum + gen.people.filter(p => p.hasMoreAncestors).length;
     }, 0);
   };
 
@@ -133,7 +113,7 @@ export function GenerationalColumnsView({ data, dbId, onExpand, expandingNodes =
   return (
     <div className="h-full flex flex-col bg-app-bg">
       {/* Controls */}
-      <TreeToolbar title={`Showing ${generations.length} generations (${generations.reduce((sum, g) => sum + getKnownCount(g), 0)} ancestors)${getExpandableCount() > 0 ? ` • ${getExpandableCount()} expandable` : ''}`} className="py-3">
+      <TreeToolbar title={`Showing ${generations.length} generations (${generations.reduce((sum, g) => sum + g.people.length, 0)} ancestors)${getExpandableCount() > 0 ? ` • ${getExpandableCount()} expandable` : ''}`} className="py-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="text-xs text-app-text-subtle">Visible:</span>
           <div className="flex items-center gap-1">
@@ -164,7 +144,7 @@ export function GenerationalColumnsView({ data, dbId, onExpand, expandingNodes =
         <div className="flex min-h-full">
           {generations.map((gen) => {
             const label = getGenerationLabel(gen.level);
-            const knownPeople = gen.people.filter(p => p !== null) as GenerationPerson[];
+            const knownPeople = gen.people;
 
             return (
               <div key={gen.level} className="flex flex-col border-r border-app-border min-w-fit">
@@ -193,23 +173,18 @@ export function GenerationalColumnsView({ data, dbId, onExpand, expandingNodes =
                         dbId={dbId}
                       />
                     ) : (
-                      knownPeople.map((item, idx) => (
+                      knownPeople.map((person, idx) => (
                         <AncestorNode
-                          key={`${gen.level}-${idx}-${item.person.id}`}
-                          person={item.person}
+                          key={`${gen.level}-${idx}-${person.id}`}
+                          person={person}
                           dbId={dbId}
                           size={gen.level > 3 ? 'xs' : gen.level > 2 ? 'sm' : 'md'}
                           variant="card"
                           expandDirection="right"
-                          onExpand={item.person.hasMoreAncestors && onExpand ? () => handleNodeExpand(item.person) : undefined}
-                          isExpanding={expandingNodes.has(item.person.id)}
+                          onExpand={person.hasMoreAncestors && onExpand ? () => handleNodeExpand(person) : undefined}
+                          isExpanding={expandingNodes.has(person.id)}
                         />
                       ))
-                    )}
-                    {gen.level > 0 && knownPeople.length === 0 && (
-                      <div className="text-xs text-app-text-muted p-2 text-center">
-                        No known ancestors
-                      </div>
                     )}
                   </div>
                 </div>

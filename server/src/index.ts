@@ -1,10 +1,11 @@
 import { createServer } from 'http';
-import { browserService } from './services/browser.service.js';
-import { postgresService } from './db/postgres.service.js';
-import { logger } from './lib/logger.js';
-import { createApp } from './app.js';
-import { isQueryStoreUnavailable } from './services/database.service.js';
-import { startServer } from './startup.js';
+import { browserService } from './services/browser.service.ts';
+import { postgresService } from './db/postgres.service.ts';
+import { logger } from './lib/logger.ts';
+import { createApp } from './app.ts';
+import { isQueryStoreUnavailable } from './services/database.service.ts';
+import { createAuditPersistence } from './services/audit-persistence.ts';
+import { startServer } from './startup.ts';
 
 const app = createApp();
 const httpServer = createServer(app);
@@ -39,6 +40,7 @@ void startServer({
       return { applied: [], skipped: [], unavailable: true };
     }
   },
+  recoverAudits: createAuditPersistence(postgresService).recoverAtStartup,
   closeDatabase: postgresService.closeDb,
   autoConnectToBrowser: () => browserService.autoConnectIfEnabled(),
   logger,

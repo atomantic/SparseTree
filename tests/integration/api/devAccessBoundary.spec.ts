@@ -30,7 +30,7 @@ describe('development listener access boundary', () => {
       root: path.resolve('client'),
       server: { middlewareMode: true }
     });
-    const app = (await import('express')).default();
+    const app = (await import('../../../server/src/lib/http.ts')).createServerApp();
     app.use(server.middlewares);
     const intercepted = vi.fn((_req, res) => res.json({ success: true }));
     // A synthetic route after Vite middleware proves valid bearer handling

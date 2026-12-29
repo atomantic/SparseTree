@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { ChevronRight } from '../../lib/icons';
+import { useNavigate } from '../../lib/router';
 import type { AncestryPersonCard } from '@fsf/shared';
 import { AvatarPlaceholder } from '../avatars/AvatarPlaceholder';
 

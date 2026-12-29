@@ -1,5 +1,5 @@
-import { ulid } from 'ulid';
-import type { AuditQuery, AuditStore, IssueRow } from './audit-persistence.js';
+import { ulid } from '../utils/ulid.ts';
+import type { AuditQuery, AuditStore, IssueRow } from './audit-persistence.ts';
 
 const ALLOWED_UNDO_TARGETS: Record<string, Set<string>> = {
   person: new Set(['gender', 'display_name', 'birth_name']),
@@ -97,14 +97,33 @@ export function createAuditMutations(store: AuditStore, dbKey: (id: string) => P
     return { success: true };
   });
 
+  const getCounts = async (dbId: string) => {
+    const row = await store.queryOne<{ open_issues: number; accepted_issues: number; changes: number }>(
+      `SELECT
+         COUNT(*) FILTER (WHERE ai.status = 'open')::integer AS open_issues,
+         COUNT(*) FILTER (WHERE ai.status = 'accepted')::integer AS accepted_issues,
+         (SELECT COUNT(*)::integer FROM audit_change ac
+          JOIN audit_issue changed_issue ON changed_issue.issue_id = ac.issue_id
+          JOIN audit_run changed_run ON changed_run.run_id = changed_issue.run_id
+          WHERE changed_run.db_id = @dbId) AS changes
+       FROM audit_issue ai JOIN audit_run ar ON ai.run_id = ar.run_id
+       WHERE ar.db_id = @dbId`, { dbId: await dbKey(dbId) },
+    );
+    return {
+      openIssues: row?.open_issues ?? 0,
+      acceptedIssues: row?.accepted_issues ?? 0,
+      changes: row?.changes ?? 0,
+    };
+  };
+
   const getChanges = async (dbId: string) => (await store.queryAll<ChangeRow>(
     `SELECT ac.*, p.display_name FROM audit_change ac JOIN audit_issue ai ON ac.issue_id = ai.issue_id
-     JOIN audit_run ar ON ai.run_id = ar.run_id LEFT JOIN person p ON ac.person_id = p.person_id
+     JOIN audit_run ar ON ai.run_id = ar.run_id LEFT JOIN person_effective p ON ac.person_id = p.person_id
      WHERE ar.db_id = @dbId ORDER BY ac.applied_at DESC LIMIT 500`, { dbId: await dbKey(dbId) },
   )).map(r => ({
     changeId: r.change_id, issueId: r.issue_id, personId: r.person_id, personName: r.display_name ?? null,
     tableName: r.table_name, field: r.field, oldValue: r.old_value, newValue: r.new_value, appliedAt: r.applied_at.toISOString(),
   }));
 
-  return { acceptIssue, rejectIssue, bulkAcceptIssues, bulkRejectIssues, undoChange, getChanges };
+  return { acceptIssue, rejectIssue, bulkAcceptIssues, bulkRejectIssues, undoChange, getChanges, getCounts };
 }
