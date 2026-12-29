@@ -42,6 +42,7 @@ const mocks = vi.hoisted(() => ({
   getCachedProviderData: vi.fn<(...args: unknown[]) => { scrapedData: Record<string, unknown> } | null>(() => null),
   downloadImage: vi.fn(),
   hasLocalPhoto: vi.fn(() => false),
+  removeOtherPhotoExtension: vi.fn(),
   ensureDir: vi.fn(),
 }));
 
@@ -93,6 +94,7 @@ vi.mock('../../../server/src/utils/paths.js', async (importOriginal) => ({
   PHOTOS_DIR: '/tmp/sparsetree-test-photos',
   PROVIDER_CACHE_DIR: '/tmp/sparsetree-test-provider-cache',
   hasLocalPhoto: mocks.hasLocalPhoto,
+  removeOtherPhotoExtension: mocks.removeOtherPhotoExtension,
   ensureDir: mocks.ensureDir,
 }));
 
@@ -202,6 +204,38 @@ describe('multiPlatformComparisonService.getProviderData', () => {
 
     expect(mocks.hasLocalPhoto).toHaveBeenCalledWith('person-1', 'ancestry');
     expect(mocks.downloadImage).not.toHaveBeenCalled();
+  });
+
+  it('removes the alternate provider-photo extension after a successful refresh', async () => {
+    mocks.scraper.scrapePersonById.mockResolvedValue({
+      externalId: 'ancestry-1',
+      provider: 'ancestry',
+      name: 'Example Person',
+      photoUrl: 'https://example.test/photo.png',
+      scrapedAt: '2026-08-30T00:00:00.000Z',
+    });
+    mocks.downloadImage.mockResolvedValue(undefined);
+    mocks.fs.existsSync.mockReturnValue(true);
+
+    await getProviderData();
+
+    expect(mocks.removeOtherPhotoExtension).toHaveBeenCalledWith('person-1', 'ancestry', 'png');
+  });
+
+  it('keeps the alternate provider-photo extension when a refresh download fails', async () => {
+    mocks.scraper.scrapePersonById.mockResolvedValue({
+      externalId: 'ancestry-1',
+      provider: 'ancestry',
+      name: 'Example Person',
+      photoUrl: 'https://example.test/photo.png',
+      scrapedAt: '2026-08-30T00:00:00.000Z',
+    });
+    mocks.downloadImage.mockRejectedValue(new Error('network failed'));
+    mocks.fs.existsSync.mockReturnValue(true);
+
+    await getProviderData();
+
+    expect(mocks.removeOtherPhotoExtension).not.toHaveBeenCalled();
   });
 });
 

@@ -11,7 +11,7 @@ import { augmentationService as defaultAugmentationService } from '../services/a
 import { postgresService as defaultPostgresService } from '../db/postgres.service.js';
 import { logger } from '../lib/logger.js';
 import { BUILT_IN_PROVIDERS, type BuiltInProvider, type PersonFamily } from '@fsf/shared';
-import { findLocalPhoto, hasLocalPhoto, InvalidPathError, PHOTOS_DIR, requireFileId, resolveInside, type PhotoSource } from '../utils/paths.js';
+import { findLocalPhoto, hasLocalPhoto, InvalidPathError, PHOTOS_DIR, removeOtherPhotoExtension, requireFileId, resolveInside, type PhotoSource } from '../utils/paths.js';
 import { resolveCanonicalOrFail as resolveCanonicalWithService } from '../utils/resolveCanonical.js';
 import { isCanonicalId } from '../utils/validation.js';
 import { getPhotoSuffix, getCachedProviderData } from '../utils/providerCache.js';
@@ -502,6 +502,7 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
     }
 
     fs.copyFileSync(sourcePath, destPath);
+    removeOtherPhotoExtension(canonical, 'generic', ext);
     logger.done('use-photo', `Set ${provider} photo as primary for ${canonical}`);
 
     res.json({

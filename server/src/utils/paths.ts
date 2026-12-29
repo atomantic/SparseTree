@@ -131,6 +131,21 @@ function resolvePhotoFile(
   return null;
 }
 
+/** Remove the stale alternate extension after a replacement photo is written. */
+export function removeOtherPhotoExtension(
+  personId: string,
+  source: PhotoLookupSource,
+  extension: 'jpg' | 'png',
+  photosDir = PHOTOS_DIR,
+): void {
+  const id = requireFileId(personId);
+  const suffix = getLocalPhotoSuffix(source);
+  const base = suffix ? `${id}-${requireFileId(suffix)}` : id;
+  const otherExtension = extension === 'jpg' ? 'png' : 'jpg';
+  const otherPath = resolveInside(photosDir, `${base}.${otherExtension}`);
+  if (fs.existsSync(otherPath)) fs.unlinkSync(otherPath);
+}
+
 /**
  * Build the API route that serves a local photo. Pass an empty apiPrefix for
  * client-relative routes used by the upload comparison services.
