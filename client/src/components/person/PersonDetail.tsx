@@ -371,15 +371,13 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
       if (result.hintsProcessed > 0) {
         toast.success(`Processed ${result.hintsProcessed} free hints on Ancestry`);
         // Refresh data from Ancestry after processing hints
-        await handleRefreshProvider('ancestry');
+        await api.refreshFromProvider(dbId, personId, 'ancestry').catch(err => {
+          toast.error(`Failed to refresh from Ancestry: ${err.message}`);
+        });
       }
     }
 
     setHintsProcessing(false);
-  };
-
-  const handleRefreshProvider = async (provider: 'ancestry' | 'wikitree' | 'familysearch') => {
-    await api.refreshFromProvider(dbId, personId, provider).catch(() => null);
   };
 
   // =============================================================================

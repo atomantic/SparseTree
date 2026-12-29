@@ -392,12 +392,14 @@ async function* runAncestryUpdate(
           signal?.throwIfAborted();
           const refreshResult = await multiPlatformComparisonService
             .refreshFromProvider(dbId, person.personId, 'ancestry')
-            .catch(() => {
-              logger.error('ancestry-update', `Error downloading data for ${person.personId}`);
-              return null;
+            .catch((err: Error) => {
+              logger.error('ancestry-update', `Error downloading data for ${person.personId}: ${err.message}`);
+              return { error: err.message };
             });
 
-          if (refreshResult) {
+          if (refreshResult && 'error' in refreshResult) {
+            downloadMessage = `Failed to download data: ${refreshResult.error}`;
+          } else if (refreshResult) {
             dataDownloaded = true;
             downloadMessage = 'Downloaded Ancestry data';
           } else {

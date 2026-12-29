@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   getPersonClaims: vi.fn(),
   getPersonOverrides: vi.fn(),
   revertPersonOverride: vi.fn(),
+  processAncestryHints: vi.fn(),
+  refreshFromProvider: vi.fn(),
   toastError: vi.fn(),
   reload: vi.fn().mockResolvedValue(undefined),
   personName: 'Test Person',
@@ -25,13 +27,22 @@ vi.mock('../../services/api', () => ({
     addPersonClaim: mocks.addPersonClaim,
     deletePersonClaim: mocks.deletePersonClaim,
     revertPersonOverride: mocks.revertPersonOverride,
+    processAncestryHints: mocks.processAncestryHints,
+    refreshFromProvider: mocks.refreshFromProvider,
   },
 }));
 vi.mock('react-hot-toast', () => ({ default: { error: mocks.toastError, success: vi.fn() } }));
 vi.mock('../../context/SidebarContext', () => ({ useSidebar: () => ({ refreshDatabases: vi.fn(), expandDatabase: vi.fn() }) }));
 vi.mock('../../hooks/usePageTitle', () => ({ usePageTitle: vi.fn() }));
 vi.mock('../favorites/FavoriteButton', () => ({ FavoriteButton: () => null }));
-vi.mock('./ProviderDataTable', () => ({ ProviderDataTable: () => null }));
+vi.mock('./ProviderDataTable', () => ({
+  ProviderDataTable: ({ onProcessAncestryHints, hintsProcessing }: {
+    onProcessAncestryHints: () => Promise<void>;
+    hintsProcessing: boolean;
+  }) => (
+    <button type="button" disabled={hintsProcessing} onClick={onProcessAncestryHints}>Process free hints</button>
+  ),
+}));
 vi.mock('./PersonAuditIssues', () => ({ PersonAuditIssues: () => null }));
 vi.mock('./CauseOfDeathSection', () => ({ CauseOfDeathSection: () => null }));
 vi.mock('./UploadToFamilySearchDialog', () => ({ UploadToFamilySearchDialog: () => null }));
@@ -202,4 +213,25 @@ it.each(['birth', 'death'] as const)('offers a revert action for an applied %s p
     expect(reload).toHaveBeenCalledOnce();
     expect(screen.queryByRole('button', { name: buttonName })).toBeNull();
   });
+});
+
+it('reports the provider error when the refresh after processing hints fails', async () => {
+  getPersonOverrides.mockResolvedValue({ personOverrides: [], eventOverrides: [] });
+  getPersonClaims.mockResolvedValue([]);
+  mocks.processAncestryHints.mockResolvedValue({ errors: [], hintsFound: 1, hintsProcessed: 1 });
+  mocks.refreshFromProvider.mockRejectedValue(new Error('Not authenticated - please log in to Ancestry'));
+
+  render(
+    <MemoryRouter initialEntries={['/person/tree-1/person-1']}>
+      <Routes><Route path="/person/:dbId/:personId" element={<PersonDetail />} /></Routes>
+    </MemoryRouter>,
+  );
+  const processHints = await screen.findByRole('button', { name: 'Process free hints' });
+  fireEvent.click(processHints);
+
+  await waitFor(() => expect(toastError).toHaveBeenCalledWith(
+    'Failed to refresh from Ancestry: Not authenticated - please log in to Ancestry',
+  ));
+  expect(mocks.refreshFromProvider).toHaveBeenCalledWith('tree-1', 'person-1', 'ancestry');
+  expect((processHints as HTMLButtonElement).disabled).toBe(false);
 });

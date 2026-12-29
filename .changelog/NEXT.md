@@ -180,6 +180,8 @@
 
 ## Fixed
 
+- **[issue-434] Keep saved profiles when provider downloads fail** — Failed Ancestry and WikiTree downloads show the reason and preserve saved facts and photos.
+
 - **[issue-377] Show accurate Tree Auditor summary counts** — Summary cards use database-wide SQL counts on page load and refresh after audits and issue or change updates.
 
 - **[issue-386] Remove unusable background AI discovery** — Removed the unconsumed background discovery routes and service path; AI Discovery continues through the quick flow, which returns candidates for review and dismissal.
