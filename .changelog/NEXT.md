@@ -5,6 +5,7 @@
 - **[issue-397] Show causes of death for imported GEDCOM trees** — Death searches now resolve a tree's root person ID to its stored database ID, so GEDCOM tree membership is applied correctly.
 
 - **[issue-330] Improve status text contrast in light theme** — Audit, integrity, ancestry update, provider comparison, edit, and favorite labels use theme-aware or paired light/dark text colors.
+
 - **[issue-335] Give app fields accessible names** — Form controls have accessible names that describe their purpose, and visible labels focus their fields.
 
 - **[issue-387] Show and retry places the map could not find** — Migration maps list failed place names and let users reset them for another geocoding attempt.
@@ -126,6 +127,10 @@
 
 ## Fixed
 
+- **[issue-374] Keep Tree Auditor gender fixes through re-indexing** — A rebuild preserves a gender correction while provider data still reports an unknown value. A later concrete provider value can replace it.
+
+- **[issue-396] Show saved favorite notes and tags in the sparse tree** — Favorite details come from the tree’s saved favorites.
+
 - **[issue-327] Keyboard navigation in Favorites, Remove Root, and AI Discovery** — The dialogs keep keyboard focus inside, close with Escape, and return focus to their launch buttons. Favorites actions and save errors stay inside the dialog.
 
 - **[issue-407] Parent discovery explains missing Ancestry tree numbers** — SparseTree reports the missing tree number before opening a provider page.
@@ -233,9 +238,3 @@
 - Removed unused person relationship endpoints and their unused client dialog. Adding relatives continues through the checked `link-relationship` route; `unlink-relationship` remains available.
 - Removed unused ancestry hint progress, status, and cancel endpoints. Single-person hint processing remains available.
 - Removed the legacy genealogy provider registry API and service. Existing `data/genealogy-providers.json` files are no longer read or modified; the provider screen continues to use `/api/scrape-providers`.
-# Keep Tree Auditor gender fixes through re-indexing
-
-Re-indexing now preserves an existing gender when provider data still reports it as unknown, so Tree Auditor fixes remain available for undo. A later concrete provider gender continues to replace the stored value.
-# Fix sparse tree favorite details
-
-Sparse tree nodes now read favorite notes and tags from the database-scoped favorites already loaded for the tree, so favorites saved in the app display their details without reading legacy augmentation files.
