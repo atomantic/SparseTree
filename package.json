@@ -42,9 +42,6 @@
   },
   "overrides": {
     "vite": "^8.4.4",
-    "engine.io-client": {
-      "ws": "^8.23.0"
-    },
     "pm2": {
       "semver": "^7.8.6"
     },

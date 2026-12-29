@@ -7,6 +7,7 @@ import { createPostgresWriter } from '../../../server/src/lib/postgres-writer.js
 import type { WritablePerson } from '../../../server/src/lib/postgres-writer.types.js';
 import { createPersonRoutes } from '../../../server/src/routes/person.routes.js';
 import { createIdMappingService } from '../../../server/src/services/id-mapping.service.js';
+import { createDatabaseService } from '../../../server/src/services/database.service.js';
 import { createLocalOverrideService } from '../../../server/src/services/local-override.service.js';
 import { createPostgresDatabase } from '../../../server/src/services/postgres-database.js';
 
@@ -138,6 +139,41 @@ describePostgres('PostgreSQL rules that protect user data', () => {
       rootExternalId: 'root', database: { root: person('Invented Root') }, databaseId: 'shallow-tree',
     });
     expect(await count("parent_edge WHERE child_id = @root AND parent_id = @parent AND source = 'familysearch'", { root, parent })).toBe(1);
+  });
+
+  it('keeps manually linked relatives searchable after rebuilding tree membership', async () => {
+    const databaseService = createDatabaseService(store);
+    const app = express().use(express.json()).use('/persons', createPersonRoutes({
+      databaseService,
+      searchService: databaseService,
+      idMappingService: createIdMappingService(store),
+      postgresService: store,
+    }));
+    const url = `/persons/${treeId}`;
+    const grandfather = await request(app).post(`${url}/${ids.get('parent')}/link-relationship`)
+      .send({ relationshipType: 'father', newPerson: { name: 'Invented Grandfather' } }).expect(200);
+    const spouse = await request(app).post(`${url}/${grandfather.body.data.targetId}/link-relationship`)
+      .send({ relationshipType: 'spouse', newPerson: { name: 'Invented Grandmother' } }).expect(200);
+    const quickSearchIds = async (q: string) => {
+      const response = await request(app).get(`${url}/quick-search`).query({ q }).expect(200);
+      return response.body.data.map(({ personId }: { personId: string }) => personId);
+    };
+    const manualIds = [grandfather.body.data.targetId, spouse.body.data.targetId];
+    expect(await quickSearchIds('Invented Grand')).toEqual(manualIds);
+
+    await rebuild();
+    expect(await quickSearchIds('Invented Grand')).toEqual(manualIds);
+    expect((await db.getDatabaseInfo(treeId))?.personCount).toBe(7);
+
+    const nextGraph: Record<string, WritablePerson> = tree();
+    nextGraph.root.parents = ['parent'];
+    delete nextGraph.sharedParent;
+    await writer.rebuildDatabase({ rootExternalId: 'root', databaseId: treeId, database: nextGraph });
+
+    expect(await quickSearchIds('Invented Grand')).toEqual(manualIds);
+    expect(await quickSearchIds('Invented Shared Parent')).toEqual([]);
+    expect(await count('database_membership WHERE db_id = @dbId', { dbId: treeId })).toBe(6);
+    expect((await db.getDatabaseInfo(treeId))?.personCount).toBe(6);
   });
 
   it('reverts only the requested override', async () => {

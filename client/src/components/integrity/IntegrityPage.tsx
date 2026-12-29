@@ -249,7 +249,7 @@ export function IntegrityPage() {
           label="Coverage Gaps"
           count={summary?.coverageGaps ?? -1}
           icon={<Link2 size={20} />}
-          color="text-blue-500"
+          color="text-app-accent dark:text-blue-500"
           onClick={() => setActiveTab('coverage')}
           active={activeTab === 'coverage'}
         />
@@ -257,7 +257,7 @@ export function IntegrityPage() {
           label="Parent Linkage"
           count={summary?.parentLinkageGaps ?? -1}
           icon={<Unlink size={20} />}
-          color="text-orange-500"
+          color="text-app-warning dark:text-orange-500"
           onClick={() => setActiveTab('parents')}
           active={activeTab === 'parents'}
         />
@@ -265,7 +265,7 @@ export function IntegrityPage() {
           label="Orphaned Edges"
           count={summary?.orphanedEdges ?? -1}
           icon={<AlertTriangle size={20} />}
-          color="text-red-500"
+          color="text-app-error dark:text-red-500"
           onClick={() => setActiveTab('orphans')}
           active={activeTab === 'orphans'}
         />
@@ -273,7 +273,7 @@ export function IntegrityPage() {
           label="Stale Data"
           count={summary?.staleRecords ?? -1}
           icon={<Clock size={20} />}
-          color="text-yellow-500"
+          color="text-app-warning dark:text-yellow-500"
           onClick={() => setActiveTab('stale')}
           active={activeTab === 'stale'}
         />
@@ -365,7 +365,7 @@ function SummaryCard({
     >
       <div className="flex items-center justify-between mb-2">
         <span className={color}>{icon}</span>
-        <span className={`text-2xl font-bold ${count === 0 ? 'text-green-500' : count < 0 ? 'text-app-text-muted' : 'text-app-text'}`}>
+        <span className={`text-2xl font-bold ${count === 0 ? 'text-app-success dark:text-green-500' : count < 0 ? 'text-app-text-muted' : 'text-app-text'}`}>
           {count < 0 ? '—' : count}
         </span>
       </div>
@@ -464,10 +464,10 @@ function ParentsTab({
 
           {/* Stats */}
           <div className="flex gap-4 text-xs text-app-text-muted">
-            <span className="text-green-500">Discovered: {discoveryProgress.discovered}</span>
+            <span className="text-app-success dark:text-green-500">Discovered: {discoveryProgress.discovered}</span>
             <span>Skipped: {discoveryProgress.skipped}</span>
             {discoveryProgress.errors > 0 && (
-              <span className="text-red-500">Errors: {discoveryProgress.errors}</span>
+              <span className="text-app-error dark:text-red-500">Errors: {discoveryProgress.errors}</span>
             )}
           </div>
         </div>
@@ -603,8 +603,8 @@ function OrphansTab({
               <td className="py-2 px-3 capitalize text-app-text-muted">{edge.parentRole}</td>
               <td className="py-2 px-3">
                 <span className={`text-xs px-2 py-0.5 rounded ${
-                  edge.missingPerson === 'both' ? 'bg-red-500/20 text-red-500' :
-                  'bg-orange-500/20 text-orange-500'
+                  edge.missingPerson === 'both' ? 'bg-red-500/20 text-app-error dark:text-red-500' :
+                  'bg-orange-500/20 text-app-warning dark:text-orange-500'
                 }`}>
                   {edge.missingPerson}
                 </span>
@@ -677,7 +677,7 @@ function StaleTab({
                     {new Date(record.scrapedAt).toLocaleDateString()}
                   </td>
                   <td className="py-2 px-3">
-                    <span className={`${record.ageDays > 90 ? 'text-red-500' : record.ageDays > 60 ? 'text-orange-500' : 'text-yellow-500'}`}>
+                    <span className={record.ageDays > 90 ? 'text-app-error dark:text-red-500' : record.ageDays > 60 ? 'text-app-warning dark:text-orange-500' : 'text-app-warning dark:text-yellow-500'}>
                       {record.ageDays}d
                     </span>
                   </td>

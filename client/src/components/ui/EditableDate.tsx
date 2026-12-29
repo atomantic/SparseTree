@@ -171,7 +171,7 @@ export function EditableDate({
             {value || emptyText}
           </span>
           {isOverridden && (
-            <span className={`${compact ? 'px-1 text-[10px]' : 'px-1.5 py-0.5 text-xs'} bg-amber-500/20 text-amber-500 rounded flex-shrink-0`} title="Edited">
+            <span className={`${compact ? 'px-1 text-[10px]' : 'px-1.5 py-0.5 text-xs'} bg-amber-500/20 text-app-warning rounded flex-shrink-0`} title="Edited">
               {compact ? '*' : 'edited'}
             </span>
           )}

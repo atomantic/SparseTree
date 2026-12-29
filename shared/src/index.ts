@@ -137,40 +137,6 @@ export type BuiltInProvider = 'familysearch' | 'ancestry' | '23andme' | 'wikitre
 // Runtime constant of all built-in providers (keeps type and value in sync)
 export const BUILT_IN_PROVIDERS: readonly BuiltInProvider[] = ['familysearch', 'ancestry', 'wikitree', '23andme'] as const;
 
-// Legacy: Genealogy provider authentication types (kept for backward compatibility)
-export type GenealogyAuthType = 'oauth2' | 'api_key' | 'session_token' | 'none';
-
-// Legacy: Configuration for a genealogy data provider (kept for backward compatibility)
-export interface GenealogyProviderConfig {
-  id: string;
-  name: string;
-  platform: PlatformType;
-  enabled: boolean;
-  authType: GenealogyAuthType;
-  credentials?: {
-    accessToken?: string;
-    apiKey?: string;
-    clientId?: string;
-    clientSecret?: string;
-  };
-  rateLimit: {
-    requestsPerWindow: number;
-    windowSeconds: number;
-    minDelayMs: number;
-    maxDelayMs: number;
-  };
-  baseUrl: string;
-  timeout: number;
-  lastConnected?: string;
-  connectionStatus?: 'connected' | 'disconnected' | 'error';
-}
-
-// Legacy: Registry of all configured genealogy providers (kept for backward compatibility)
-export interface GenealogyProviderRegistry {
-  activeProvider: string | null;
-  providers: Record<string, GenealogyProviderConfig>;
-}
-
 // Provider session status (checked via browser)
 export interface ProviderSessionStatus {
   provider: BuiltInProvider;
@@ -804,22 +770,6 @@ export interface BulkDiscoveryProgress {
 // ============================================================================
 // Ancestry Hints Automation Types
 // ============================================================================
-
-// SSE progress events for Ancestry hints processing
-export interface AncestryHintProgress {
-  type: 'started' | 'progress' | 'hint_found' | 'hint_processed' | 'completed' | 'error' | 'cancelled';
-  operationId: string;
-  personId?: string;
-  personName?: string;
-  treeId: string;
-  current: number;
-  total: number;
-  hintsProcessed: number;
-  hintsSkipped: number;
-  errors: number;
-  currentHint?: string;
-  message: string;
-}
 
 // Result of processing hints for a single person
 export interface AncestryHintResult {

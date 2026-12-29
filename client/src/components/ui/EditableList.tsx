@@ -201,7 +201,7 @@ export function EditableList({
                 <>
                   <span className="flex-1 text-app-text-secondary text-sm">{item.value}</span>
                   {item.isOverridden && (
-                    <span className="px-1.5 py-0.5 text-xs bg-amber-500/20 text-amber-500 rounded" title={`Original: ${item.originalValue}`}>
+                      <span className="px-1.5 py-0.5 text-xs bg-amber-500/20 text-app-warning rounded" title={`Original: ${item.originalValue}`}>
                       edited
                     </span>
                   )}

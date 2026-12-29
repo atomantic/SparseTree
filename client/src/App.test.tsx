@@ -3,11 +3,6 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Outlet, useParams } from 'react-router-dom';
 import { describe, it, expect, vi } from 'vitest';
 import App from './App';
-import { AIProvidersPage } from './pages/AIProviders';
-const socket = vi.hoisted(() => ({ disconnect: vi.fn(), on: vi.fn(), off: vi.fn() }));
-const io = vi.hoisted(() => vi.fn());
-vi.mock('socket.io-client', () => ({ io }));
-
 vi.mock('./components/layout/Layout', () => ({ Layout: () => <Outlet /> }));
 vi.mock('./components/Dashboard', () => ({ Dashboard: () => <div>Dashboard</div> }));
 vi.mock('./components/person/PersonDetail', () => ({ PersonDetail: () => {
@@ -39,25 +34,4 @@ describe('production browser routes', () => {
       container.remove();
     }
   });
-  it('exercises the AI Toolkit Socket.IO consumer and disconnects on unmount', async () => {
-    io.mockReturnValue(socket);
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ providers: [], runs: [] }), {
-      headers: { 'Content-Type': 'application/json' },
-    })));
-    window.history.replaceState({}, '', '/providers');
-    const container = document.createElement('div');
-    document.body.append(container);
-    const root = createRoot(container);
-    try {
-      await act(async () => { root.render(<AIProvidersPage />); });
-      expect(container.textContent).toContain('AI Providers');
-      expect(io).toHaveBeenCalledWith({ path: '/socket.io' });
-    } finally {
-      await act(async () => root.unmount());
-      container.remove();
-      vi.unstubAllGlobals();
-    }
-    expect(socket.disconnect).toHaveBeenCalledOnce();
-  });
-
 });

@@ -1,6 +1,7 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { Layout } from './components/layout/Layout';
+import { usePageTitle } from './hooks/usePageTitle';
 
 const Dashboard = lazy(() => import('./components/Dashboard').then(m => ({ default: m.Dashboard })));
 const AncestryTreeView = lazy(() => import('./components/ancestry-tree/AncestryTreeView').then(m => ({ default: m.AncestryTreeView })));
@@ -28,40 +29,54 @@ function PageLoader() {
   return <div className="flex items-center justify-center py-12 text-app-text-muted">Loading...</div>;
 }
 
+function PageTitle({ title }: { title: string }) {
+  usePageTitle(title);
+  return null;
+}
+
+function RoutedPage({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <>
+      <PageTitle title={title} />
+      <Suspense fallback={<PageLoader />}>{children}</Suspense>
+    </>
+  );
+}
+
 function App() {
   return (
     <Routes>
       <Route path="/" element={<Layout />}>
-        <Route index element={<Suspense fallback={<PageLoader />}><Dashboard /></Suspense>} />
+        <Route index element={<RoutedPage title="Dashboard"><Dashboard /></RoutedPage>} />
         {/* Tree routes with view mode support */}
-        <Route path="tree/:dbId" element={<Suspense fallback={<PageLoader />}><AncestryTreeView /></Suspense>} />
-        <Route path="tree/:dbId/:personId" element={<Suspense fallback={<PageLoader />}><AncestryTreeView /></Suspense>} />
-        <Route path="tree/:dbId/:personId/:viewMode" element={<Suspense fallback={<PageLoader />}><AncestryTreeView /></Suspense>} />
-        <Route path="person/:dbId/:personId" element={<Suspense fallback={<PageLoader />}><PersonDetail /></Suspense>} />
-        <Route path="search/:dbId" element={<Suspense fallback={<PageLoader />}><SearchPage /></Suspense>} />
-        <Route path="path/:dbId" element={<Suspense fallback={<PageLoader />}><PathFinder /></Suspense>} />
-        <Route path="indexer" element={<Suspense fallback={<PageLoader />}><IndexerPage /></Suspense>} />
-        <Route path="providers" element={<Suspense fallback={<PageLoader />}><AIProvidersPage /></Suspense>} />
-        <Route path="providers/genealogy" element={<Suspense fallback={<PageLoader />}><GenealogyProvidersPage /></Suspense>} />
+        <Route path="tree/:dbId" element={<RoutedPage title="Family Tree"><AncestryTreeView /></RoutedPage>} />
+        <Route path="tree/:dbId/:personId" element={<RoutedPage title="Family Tree"><AncestryTreeView /></RoutedPage>} />
+        <Route path="tree/:dbId/:personId/:viewMode" element={<RoutedPage title="Family Tree"><AncestryTreeView /></RoutedPage>} />
+        <Route path="person/:dbId/:personId" element={<RoutedPage title="Person"><PersonDetail /></RoutedPage>} />
+        <Route path="search/:dbId" element={<RoutedPage title="Search"><SearchPage /></RoutedPage>} />
+        <Route path="path/:dbId" element={<RoutedPage title="Path Finder"><PathFinder /></RoutedPage>} />
+        <Route path="indexer" element={<RoutedPage title="Indexer"><IndexerPage /></RoutedPage>} />
+        <Route path="providers" element={<RoutedPage title="AI Providers"><AIProvidersPage /></RoutedPage>} />
+        <Route path="providers/genealogy" element={<RoutedPage title="Genealogy Providers"><GenealogyProvidersPage /></RoutedPage>} />
         {/* Redirects for removed routes */}
         <Route path="providers/genealogy/new" element={<Navigate to="/providers/genealogy" replace />} />
         <Route path="providers/genealogy/:id/edit" element={<Navigate to="/providers/genealogy" replace />} />
         <Route path="providers/scraper" element={<Navigate to="/providers/genealogy" replace />} />
-        <Route path="settings/browser" element={<Suspense fallback={<PageLoader />}><BrowserSettingsPage /></Suspense>} />
-        <Route path="settings/reports" element={<Suspense fallback={<PageLoader />}><ReportsPage /></Suspense>} />
-        <Route path="tools/gedcom" element={<Suspense fallback={<PageLoader />}><GedcomPage /></Suspense>} />
-        <Route path="deaths" element={<Suspense fallback={<PageLoader />}><DeathsPage /></Suspense>} />
-        <Route path="favorites" element={<Suspense fallback={<PageLoader />}><FavoritesPage /></Suspense>} />
-        <Route path="favorites/sparse-tree/:dbId" element={<Suspense fallback={<PageLoader />}><SparseTreePage /></Suspense>} />
-        <Route path="favorites/sparse-tree/:dbId/map" element={<Suspense fallback={<PageLoader />}><SparseTreeMapPage /></Suspense>} />
-        <Route path="db/:dbId/favorites" element={<Suspense fallback={<PageLoader />}><DatabaseFavoritesPage /></Suspense>} />
-        <Route path="db/:dbId/stats" element={<Suspense fallback={<PageLoader />}><TreeStatsPage /></Suspense>} />
-        <Route path="db/:dbId/integrity" element={<Suspense fallback={<PageLoader />}><IntegrityPage /></Suspense>} />
-        <Route path="db/:dbId/integrity/:tab" element={<Suspense fallback={<PageLoader />}><IntegrityPage /></Suspense>} />
-        <Route path="verify/:dbId" element={<Suspense fallback={<PageLoader />}><VerificationPage /></Suspense>} />
-        <Route path="db/:dbId/audit" element={<Suspense fallback={<PageLoader />}><AuditPage /></Suspense>} />
-        <Route path="db/:dbId/audit/:tab" element={<Suspense fallback={<PageLoader />}><AuditPage /></Suspense>} />
-        <Route path="db/:dbId/ancestry-update" element={<Suspense fallback={<PageLoader />}><AncestryUpdatePage /></Suspense>} />
+        <Route path="settings/browser" element={<RoutedPage title="Browser Settings"><BrowserSettingsPage /></RoutedPage>} />
+        <Route path="settings/reports" element={<RoutedPage title="Test Reports"><ReportsPage /></RoutedPage>} />
+        <Route path="tools/gedcom" element={<RoutedPage title="GEDCOM"><GedcomPage /></RoutedPage>} />
+        <Route path="deaths" element={<RoutedPage title="Deaths"><DeathsPage /></RoutedPage>} />
+        <Route path="favorites" element={<RoutedPage title="Favorites"><FavoritesPage /></RoutedPage>} />
+        <Route path="favorites/sparse-tree/:dbId" element={<RoutedPage title="Sparse Tree"><SparseTreePage /></RoutedPage>} />
+        <Route path="favorites/sparse-tree/:dbId/map" element={<RoutedPage title="Sparse Tree Map"><SparseTreeMapPage /></RoutedPage>} />
+        <Route path="db/:dbId/favorites" element={<RoutedPage title="Database Favorites"><DatabaseFavoritesPage /></RoutedPage>} />
+        <Route path="db/:dbId/stats" element={<RoutedPage title="Tree Statistics"><TreeStatsPage /></RoutedPage>} />
+        <Route path="db/:dbId/integrity" element={<RoutedPage title="Data Integrity"><IntegrityPage /></RoutedPage>} />
+        <Route path="db/:dbId/integrity/:tab" element={<RoutedPage title="Data Integrity"><IntegrityPage /></RoutedPage>} />
+        <Route path="verify/:dbId" element={<RoutedPage title="Verification Queue"><VerificationPage /></RoutedPage>} />
+        <Route path="db/:dbId/audit" element={<RoutedPage title="Tree Auditor"><AuditPage /></RoutedPage>} />
+        <Route path="db/:dbId/audit/:tab" element={<RoutedPage title="Tree Auditor"><AuditPage /></RoutedPage>} />
+        <Route path="db/:dbId/ancestry-update" element={<RoutedPage title="Ancestry Update"><AncestryUpdatePage /></RoutedPage>} />
       </Route>
     </Routes>
   );

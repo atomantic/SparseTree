@@ -187,24 +187,6 @@ export const api = {
       method: 'DELETE'
     }),
 
-  // Relationships - Add parent/spouse/child edge
-  addRelationship: (dbId: string, personId: string, data: {
-    type: 'parent' | 'spouse' | 'child';
-    role?: 'father' | 'mother';
-    targetId?: string;
-    create?: { name: string; gender?: string };
-  }) =>
-    fetchJson<{
-      personId: string;
-      targetId: string;
-      type: string;
-      role?: string;
-      created?: { id: string; name: string };
-    }>(`/persons/${dbId}/${personId}/relationship`, {
-      method: 'POST',
-      body: JSON.stringify(data)
-    }),
-
   // Search
   search: (dbId: string, params: SearchParams) => {
     const searchParams = new URLSearchParams();
@@ -929,10 +911,7 @@ export type {
   PersonPhoto,
   PersonDescription,
   PlatformType,
-  GenealogyProviderConfig,
-  GenealogyProviderRegistry,
   ProviderPersonMapping,
-  GenealogyAuthType,
   FavoriteData,
   FavoritesList,
   FavoriteWithPerson,
@@ -961,7 +940,6 @@ export type {
   StaleRecord,
   BulkDiscoveryProgress,
   AncestryHintResult,
-  AncestryHintProgress,
   AncestryUpdateProgress,
   AncestryUpdateStatus,
   MapData,

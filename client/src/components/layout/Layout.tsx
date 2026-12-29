@@ -1,5 +1,5 @@
-import { Suspense } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Suspense, useEffect, useRef } from 'react';
+import { Outlet, useLocation, useNavigationType } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { Sidebar } from './Sidebar';
 
@@ -12,10 +12,33 @@ function PageLoader() {
 }
 
 export function Layout() {
+  const { pathname } = useLocation();
+  const navigationType = useNavigationType();
+  const previousPathname = useRef(pathname);
+  const mainRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const pathnameChanged = previousPathname.current !== pathname;
+    previousPathname.current = pathname;
+    if (pathnameChanged && navigationType !== 'REPLACE') {
+      mainRef.current?.focus();
+    }
+  }, [pathname, navigationType]);
+
   return (
     <div className="dynamic-viewport-height flex bg-app-bg overflow-hidden">
+      <a
+        href="#main"
+        className="fixed top-3 left-16 z-60 rounded-md bg-app-card px-4 py-2 text-app-text opacity-0 pointer-events-none focus:opacity-100 focus:pointer-events-auto md:left-3"
+        onClick={(event) => {
+          event.preventDefault();
+          mainRef.current?.focus();
+        }}
+      >
+        Skip to content
+      </a>
       <Sidebar />
-      <main className="flex-1 min-h-0 overflow-y-auto safe-area-bottom">
+      <main ref={mainRef} id="main" tabIndex={-1} className="flex-1 min-h-0 overflow-y-auto safe-area-bottom">
         <div className="md:hidden h-14" /> {/* Spacer for mobile hamburger */}
         <Suspense fallback={<PageLoader />}>
           <Outlet />

@@ -242,7 +242,7 @@ export function UploadToFamilySearchDialog({ dbId, personId, onClose, onPhotoSyn
                         <Camera size={16} className="text-app-accent" />
                         <span className="font-medium text-app-text">Profile Photo</span>
                         {photo.photoDiffers && (
-                          <span className="text-xs px-1.5 py-0.5 bg-amber-500/20 text-amber-600 dark:text-amber-400 rounded">
+                          <span className="text-xs px-1.5 py-0.5 bg-amber-500/20 text-app-warning dark:text-amber-400 rounded">
                             Different from FS
                           </span>
                         )}

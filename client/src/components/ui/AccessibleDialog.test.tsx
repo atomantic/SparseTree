@@ -3,14 +3,12 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CredentialsModal } from '../providers/CredentialsModal';
 import { LinkPlatformDialog } from '../person/LinkPlatformDialog';
-import { LinkRelationshipDialog } from '../person/LinkRelationshipDialog';
 import { RelationshipModal } from '../person/RelationshipModal';
 import { AccessibleDialog } from './AccessibleDialog';
 import { api } from '../../services/api';
 
 vi.mock('../../services/api', () => ({
   api: {
-    addRelationship: vi.fn(),
     linkRelationship: vi.fn(),
     quickSearchPersons: vi.fn(),
     search: vi.fn(),
@@ -151,24 +149,6 @@ describe('accessible application dialogs', () => {
 
     expect((await screen.findByRole('alert')).textContent).toContain('Failed to link relationship');
     expect(screen.getByRole('dialog', { name: 'Add Relationship' })).toBeTruthy();
-  });
-
-  it('makes relationship creation modal and keyboard accessible', async () => {
-    render(
-      <DialogFixture triggerName="Open relationship linker">
-        {(open, onClose) => (
-          <LinkRelationshipDialog
-            open={open}
-            dbId="db-id"
-            personId="person-id"
-            onClose={onClose}
-            onLinked={vi.fn()}
-          />
-        )}
-      </DialogFixture>,
-    );
-
-    await verifyModalKeyboardFlow('Open relationship linker', 'Add Relationship', 'Search people');
   });
 
   it('makes quick relationship editing modal and keyboard accessible', async () => {
