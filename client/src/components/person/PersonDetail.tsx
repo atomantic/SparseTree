@@ -495,17 +495,27 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
   }, [dbId, personId, refreshOverrides]);
 
   const handleAddClaim = useCallback(async (predicate: string, value: string) => {
-    await api.addPersonClaim(dbId, personId, predicate, value);
-    await refreshOverrides();
-    await reload();
-    toast.success('Added');
+    try {
+      await api.addPersonClaim(dbId, personId, predicate, value);
+      await refreshOverrides();
+      await reload();
+      toast.success('Added');
+      return true;
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to add');
+      return false;
+    }
   }, [dbId, personId, refreshOverrides, reload]);
 
   const handleDeleteClaim = useCallback(async (claimId: string) => {
-    await api.deletePersonClaim(dbId, personId, claimId);
-    await refreshOverrides();
-    await reload();
-    toast.success('Deleted');
+    try {
+      await api.deletePersonClaim(dbId, personId, claimId);
+      await refreshOverrides();
+      await reload();
+      toast.success('Deleted');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to delete');
+    }
   }, [dbId, personId, refreshOverrides, reload]);
 
   // Called when a field value is applied from provider data (e.g., "Use" button)
@@ -968,7 +978,9 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
               <InlineAddInput
                 label="Alias"
                 placeholder="Enter new alias..."
-                onAdd={(value) => { handleAddClaim('alias', value); setAddingAlias(false); }}
+                onAdd={async (value) => {
+                  if (await handleAddClaim('alias', value)) setAddingAlias(false);
+                }}
                 onCancel={() => setAddingAlias(false)}
               />
             )}
@@ -1002,7 +1014,9 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
               <InlineAddInput
                 label="Occupation"
                 placeholder="Enter new occupation..."
-                onAdd={(value) => { handleAddClaim('occupation', value); setAddingOccupation(false); }}
+                onAdd={async (value) => {
+                  if (await handleAddClaim('occupation', value)) setAddingOccupation(false);
+                }}
                 onCancel={() => setAddingOccupation(false)}
               />
             )}
