@@ -4,6 +4,7 @@
 - **[issue-424] Open the current tree in the sidebar** — Tree-scoped pages expand their matching sidebar section for current tree IDs.
 - **[issue-436] Survive PostgreSQL connection loss** — A dropped connection during a save or tree audit no longer exits the server.
 - **[issue-445] Recover backups into a fresh database** — Restore instructions now avoid mixing schemas and apply pending migrations before checking recovered data.
+- **[issue-422] Keep people from repeating in Find Path** — Shortest, Longest, and Random skip shared ancestors whose two lines would visit the same person twice.
 
 - **[issue-388] Report ignored search filters** — JSON-only searches now say when Has photo or Generations Away was not applied.
 
