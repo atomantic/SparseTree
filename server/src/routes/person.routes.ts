@@ -592,59 +592,6 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
     });
   });
 
-  // =============================================================================
-  // RELATIONSHIP ENDPOINTS (add/remove parent, spouse, child edges)
-  // =============================================================================
-
-  // DELETE /api/persons/:dbId/:personId/relationship
-  // Body: { type: 'parent'|'spouse'|'child', targetId: string }
-  personRoutes.delete('/:dbId/:personId/relationship', async (req, res, next) => {
-    const { personId } = req.params;
-    const { type, targetId } = req.body;
-
-    if (!type || !['parent', 'spouse', 'child'].includes(type)) {
-      return res.status(400).json({ success: false, error: 'Invalid type. Must be parent, spouse, or child' });
-    }
-
-    if (!targetId) {
-      return res.status(400).json({ success: false, error: 'targetId is required' });
-    }
-
-    const canonical = await resolveCanonicalOrFail(personId, res);
-    if (!canonical) return;
-
-    if (!(await databaseService.isPostgresEnabled())) {
-      return res.status(400).json({ success: false, error: 'PostgreSQL not enabled' });
-    }
-
-    let result;
-    if (type === 'parent') {
-      result = await postgresService.run(
-        'DELETE FROM parent_edge WHERE child_id = @childId AND parent_id = @parentId',
-        { childId: canonical, parentId: targetId }
-      );
-    } else if (type === 'spouse') {
-      result = await postgresService.run(
-        `DELETE FROM spouse_edge WHERE
-         (person1_id = @p1 AND person2_id = @p2) OR (person1_id = @p2 AND person2_id = @p1)`,
-        { p1: canonical, p2: targetId }
-      );
-    } else {
-      // child: current person is parent, target is child
-      result = await postgresService.run(
-        'DELETE FROM parent_edge WHERE child_id = @childId AND parent_id = @parentId',
-        { childId: targetId, parentId: canonical }
-      );
-    }
-
-    logger.done('relationship', `Removed ${type} edge: ${canonical} ↔ ${targetId} (${result.rowCount} rows)`);
-
-    res.json({
-      success: true,
-      data: { removed: (result.rowCount ?? 0) > 0 }
-    });
-  });
-
   // PUT /api/persons/:dbId/:personId/use-field
   // Apply a specific field value from provider as a local override
   // Body: { fieldName: string, provider: string, value: string }
