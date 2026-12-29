@@ -26,9 +26,9 @@ const SEVERITY_ICONS: Record<AuditIssueSeverity, typeof AlertCircle> = {
 };
 
 const SEVERITY_COLORS: Record<AuditIssueSeverity, string> = {
-  error: 'text-red-500',
-  warning: 'text-yellow-500',
-  info: 'text-blue-400',
+  error: 'text-app-error',
+  warning: 'text-app-warning',
+  info: 'text-app-accent',
   hint: 'text-gray-400',
 };
 
@@ -40,10 +40,10 @@ const SEVERITY_BG: Record<AuditIssueSeverity, string> = {
 };
 
 const STATUS_BADGE: Record<string, string> = {
-  open: 'bg-yellow-500/20 text-yellow-400',
-  accepted: 'bg-green-500/20 text-green-400',
-  rejected: 'bg-red-500/20 text-red-400',
-  auto_applied: 'bg-blue-500/20 text-blue-400',
+  open: 'bg-yellow-500/20 text-app-warning',
+  accepted: 'bg-green-500/20 text-app-success',
+  rejected: 'bg-red-500/20 text-app-error',
+  auto_applied: 'bg-blue-500/20 text-app-accent',
 };
 
 const ISSUE_TYPE_LABELS: Record<string, string> = {
@@ -128,7 +128,7 @@ export function PersonAuditIssues({ dbId, personId }: PersonAuditIssuesProps) {
         <Scan size={14} className="text-app-accent" />
         Audit Issues
         {openIssues.length > 0 && (
-          <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-red-500/20 text-red-400">
+          <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-red-500/20 text-app-error">
             {openIssues.length} open
           </span>
         )}
@@ -157,19 +157,19 @@ export function PersonAuditIssues({ dbId, personId }: PersonAuditIssuesProps) {
                   {issue.suggestedValue && issue.issueType === 'unlinked_provider' ? (
                     <div className="mt-1.5 flex items-center gap-2 text-xs flex-wrap">
                       {issue.currentValue?.split(',').map(p => (
-                        <span key={p} className="flex items-center gap-0.5 text-green-400">
+                        <span key={p} className="flex items-center gap-0.5 text-app-success">
                           <Check size={10} /> {p}
                         </span>
                       ))}
                       <span className="text-app-text-muted">|</span>
-                      <span className="text-yellow-400">+ {issue.suggestedValue}</span>
+                      <span className="text-app-warning">+ {issue.suggestedValue}</span>
                     </div>
                   ) : issue.suggestedValue ? (
                     <div className="mt-1.5 flex items-center gap-2 text-xs">
                       <span className="text-app-text-muted">Current:</span>
-                      <span className="text-red-400 line-through">{issue.currentValue}</span>
+                      <span className="text-app-error line-through">{issue.currentValue}</span>
                       <span className="text-app-text-muted">→</span>
-                      <span className="text-green-400 font-medium">{issue.suggestedValue}</span>
+                      <span className="text-app-success font-medium">{issue.suggestedValue}</span>
                       {issue.suggestedSource && (
                         <span className="text-app-text-subtle">({issue.suggestedSource})</span>
                       )}
@@ -180,7 +180,7 @@ export function PersonAuditIssues({ dbId, personId }: PersonAuditIssuesProps) {
                       <button
                         onClick={() => handleAccept(issue.issueId)}
                         disabled={isActioning}
-                        className="px-2.5 py-1 rounded text-[11px] font-medium bg-green-600/20 text-green-400 hover:bg-green-600/30 transition-colors flex items-center gap-1 disabled:opacity-50"
+                        className="px-2.5 py-1 rounded text-[11px] font-medium bg-green-600/20 text-app-success hover:bg-green-600/30 transition-colors flex items-center gap-1 disabled:opacity-50"
                       >
                         {isActioning ? <Loader2 size={10} className="animate-spin" /> : <Check size={10} />}
                         Apply Fix
@@ -198,7 +198,7 @@ export function PersonAuditIssues({ dbId, personId }: PersonAuditIssuesProps) {
                     <button
                       onClick={() => handleReject(issue.issueId)}
                       disabled={isActioning}
-                      className="px-2.5 py-1 rounded text-[11px] font-medium bg-red-600/20 text-red-400 hover:bg-red-600/30 transition-colors disabled:opacity-50"
+                      className="px-2.5 py-1 rounded text-[11px] font-medium bg-red-600/20 text-app-error hover:bg-red-600/30 transition-colors disabled:opacity-50"
                     >
                       Not an issue
                     </button>

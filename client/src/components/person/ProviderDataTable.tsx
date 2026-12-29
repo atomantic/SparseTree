@@ -46,8 +46,8 @@ interface ProviderDataTableProps {
 }
 
 function providerValueColor(status: ComparisonStatus): string {
-  if (status === 'different') return 'text-amber-600 dark:text-amber-400';
-  if (status === 'more_detail') return 'text-blue-600 dark:text-blue-400';
+  if (status === 'different') return 'text-app-warning';
+  if (status === 'more_detail') return 'text-app-accent';
   return 'text-app-text';
 }
 
@@ -232,11 +232,11 @@ function ProviderCard({
                 <span className="text-[10px] text-app-accent font-medium">Primary</span>
               ) : isLinked ? (
                 differenceCount > 0 ? (
-                  <span className="text-[10px] text-amber-600 dark:text-amber-400 flex items-center gap-0.5">
+                  <span className="text-[10px] text-app-warning flex items-center gap-0.5">
                     <AlertCircle size={8} /> {differenceCount} diff
                   </span>
                 ) : (
-                  <span className="text-[10px] text-green-600 dark:text-green-400 flex items-center gap-0.5">
+                  <span className="text-[10px] text-app-success flex items-center gap-0.5">
                     <Check size={8} /> Linked
                   </span>
                 )
@@ -912,7 +912,7 @@ export function ProviderDataTable({
               <td className="px-2 py-1.5 text-xs">{renderProviderValue('familysearch', 'fatherName')}</td>
               <td className="px-2 py-1.5 text-xs">{renderProviderValue('familysearch', 'motherName')}</td>
               <td className="px-2 py-1.5">
-                <span className="text-xs text-green-600 dark:text-green-400 flex items-center gap-1">
+                <span className="text-xs text-app-success flex items-center gap-1">
                   <Check size={10} /> Linked
                 </span>
               </td>
@@ -975,11 +975,11 @@ export function ProviderDataTable({
               <td className="px-2 py-1.5">
                 {ancestryPlatform ? (
                   getDifferenceCount('ancestry') > 0 ? (
-                    <span className="text-xs text-amber-600 dark:text-amber-400 flex items-center gap-1">
+                    <span className="text-xs text-app-warning flex items-center gap-1">
                       <AlertCircle size={10} /> {getDifferenceCount('ancestry')} diff
                     </span>
                   ) : (
-                    <span className="text-xs text-green-600 dark:text-green-400 flex items-center gap-1">
+                    <span className="text-xs text-app-success flex items-center gap-1">
                       <Check size={10} /> Linked
                     </span>
                   )
@@ -1068,7 +1068,7 @@ export function ProviderDataTable({
               <td className="px-2 py-1.5 text-xs">{wikiTreePlatform && renderProviderValue('wikitree', 'motherName')}</td>
               <td className="px-2 py-1.5">
                 {wikiTreePlatform ? (
-                  <span className="text-xs text-green-600 dark:text-green-400 flex items-center gap-1">
+                  <span className="text-xs text-app-success flex items-center gap-1">
                     <Check size={10} /> Linked
                   </span>
                 ) : (
@@ -1137,7 +1137,7 @@ export function ProviderDataTable({
               <td className="px-2 py-1.5 text-xs"></td>
               <td className="px-2 py-1.5">
                 {wikiPlatform ? (
-                  <span className="text-xs text-green-600 dark:text-green-400 flex items-center gap-1">
+                  <span className="text-xs text-app-success flex items-center gap-1">
                     <Check size={10} /> Linked
                   </span>
                 ) : (
@@ -1195,7 +1195,7 @@ export function ProviderDataTable({
               <td className="px-2 py-1.5 text-xs"></td>
               <td className="px-2 py-1.5">
                 {linkedInPlatform ? (
-                  <span className="text-xs text-green-600 dark:text-green-400 flex items-center gap-1">
+                  <span className="text-xs text-app-success flex items-center gap-1">
                     <Check size={10} /> Linked
                   </span>
                 ) : (
@@ -1226,7 +1226,7 @@ export function ProviderDataTable({
           <span>
             {linkedProviders.length} provider{linkedProviders.length !== 1 ? 's' : ''} linked
             {comparison.summary.differingFields > 0 && (
-              <span className="text-amber-600 dark:text-amber-400 ml-2">
+              <span className="text-app-warning ml-2">
                 ({comparison.summary.differingFields} field{comparison.summary.differingFields !== 1 ? 's' : ''} differ)
               </span>
             )}

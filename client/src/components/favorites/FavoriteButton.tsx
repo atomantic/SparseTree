@@ -118,7 +118,7 @@ export function FavoriteButton({
           />
         )}
         {showLabel && (
-          <span className="text-sm">
+          <span className={`text-sm ${isFavorite ? 'text-yellow-800 dark:text-yellow-400' : 'text-app-text-muted'}`}>
             {isFavorite ? 'Favorite' : 'Add to Favorites'}
           </span>
         )}
