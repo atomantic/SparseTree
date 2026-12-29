@@ -11,9 +11,9 @@ export async function batchFetchPersons(personIds: string[]): Promise<Map<string
     death_year: number | null;
   }>(
     `SELECT p.person_id, p.display_name,
-      (SELECT date_year FROM vital_event WHERE person_id = p.person_id AND event_type = 'birth' ORDER BY id LIMIT 1) AS birth_year,
-      (SELECT date_year FROM vital_event WHERE person_id = p.person_id AND event_type = 'death' ORDER BY id LIMIT 1) AS death_year
-     FROM person p WHERE p.person_id = ANY(@personIds::text[])`, { personIds },
+      (SELECT date_year FROM vital_event_effective WHERE person_id = p.person_id AND event_type = 'birth') AS birth_year,
+      (SELECT date_year FROM vital_event_effective WHERE person_id = p.person_id AND event_type = 'death') AS death_year
+     FROM person_effective p WHERE p.person_id = ANY(@personIds::text[])`, { personIds },
   );
   return new Map(rows.map(row => [row.person_id, {
     name: row.display_name, lifespan: buildLifespan(row.birth_year, row.death_year),

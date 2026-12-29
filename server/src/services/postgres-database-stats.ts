@@ -13,7 +13,7 @@ export async function getPostgresTreeStats(store: PostgresStore, dbId: string): 
   const genderRows = await store.queryAll<{ gender: string | null; count: number }>(
     `SELECT p.gender, COUNT(*)::int as count
      FROM database_membership dm
-     JOIN person p ON dm.person_id = p.person_id
+     JOIN person_effective p ON dm.person_id = p.person_id
      WHERE dm.db_id = @dbId
      GROUP BY p.gender`,
     { dbId }
@@ -27,7 +27,7 @@ export async function getPostgresTreeStats(store: PostgresStore, dbId: string): 
   // Completeness: birth date
   const birthDateResult = await store.queryOne<{ count: number }>(
     `SELECT COUNT(DISTINCT ve.person_id)::int as count
-     FROM vital_event ve
+     FROM vital_event_effective ve
      JOIN database_membership dm ON ve.person_id = dm.person_id AND dm.db_id = @dbId
      WHERE ve.event_type = 'birth' AND ve.date_original IS NOT NULL`,
     { dbId }
@@ -36,7 +36,7 @@ export async function getPostgresTreeStats(store: PostgresStore, dbId: string): 
   // Completeness: birth place
   const birthPlaceResult = await store.queryOne<{ count: number }>(
     `SELECT COUNT(DISTINCT ve.person_id)::int as count
-     FROM vital_event ve
+     FROM vital_event_effective ve
      JOIN database_membership dm ON ve.person_id = dm.person_id AND dm.db_id = @dbId
      WHERE ve.event_type = 'birth' AND ve.place IS NOT NULL`,
     { dbId }
@@ -45,9 +45,9 @@ export async function getPostgresTreeStats(store: PostgresStore, dbId: string): 
   // Completeness: death date (only for non-living)
   const deathDateResult = await store.queryOne<{ count: number }>(
     `SELECT COUNT(DISTINCT ve.person_id)::int as count
-     FROM vital_event ve
+     FROM vital_event_effective ve
      JOIN database_membership dm ON ve.person_id = dm.person_id AND dm.db_id = @dbId
-     JOIN person p ON ve.person_id = p.person_id AND p.living = FALSE
+     JOIN person_effective p ON ve.person_id = p.person_id AND p.living = FALSE
      WHERE ve.event_type = 'death' AND ve.date_original IS NOT NULL`,
     { dbId }
   );
@@ -55,9 +55,9 @@ export async function getPostgresTreeStats(store: PostgresStore, dbId: string): 
   // Completeness: death place (only for non-living)
   const deathPlaceResult = await store.queryOne<{ count: number }>(
     `SELECT COUNT(DISTINCT ve.person_id)::int as count
-     FROM vital_event ve
+     FROM vital_event_effective ve
      JOIN database_membership dm ON ve.person_id = dm.person_id AND dm.db_id = @dbId
-     JOIN person p ON ve.person_id = p.person_id AND p.living = FALSE
+     JOIN person_effective p ON ve.person_id = p.person_id AND p.living = FALSE
      WHERE ve.event_type = 'death' AND ve.place IS NOT NULL`,
     { dbId }
   );
@@ -103,7 +103,7 @@ export async function getPostgresTreeStats(store: PostgresStore, dbId: string): 
   // Century distribution (from birth year)
   const centuryRows = await store.queryAll<{ century: number; count: number }>(
     `SELECT CAST((ve.date_year / 100) AS INTEGER) as century, COUNT(DISTINCT ve.person_id)::int as count
-     FROM vital_event ve
+     FROM vital_event_effective ve
      JOIN database_membership dm ON ve.person_id = dm.person_id AND dm.db_id = @dbId
      WHERE ve.event_type = 'birth' AND ve.date_year IS NOT NULL
      GROUP BY century
@@ -117,7 +117,7 @@ export async function getPostgresTreeStats(store: PostgresStore, dbId: string): 
        TRIM(SUBSTR(p.display_name, STRPOS(p.display_name, ' ') + 1)) as surname,
        COUNT(*)::int as count
      FROM database_membership dm
-     JOIN person p ON dm.person_id = p.person_id
+     JOIN person_effective p ON dm.person_id = p.person_id
      WHERE dm.db_id = @dbId
        AND p.display_name IS NOT NULL
        AND STRPOS(p.display_name, ' ') > 0
@@ -132,8 +132,8 @@ export async function getPostgresTreeStats(store: PostgresStore, dbId: string): 
   // Join birth and death vital_events for the same person, compute age
   const lifespanOverall = await store.queryOne<{ avgAge: number; count: number }>(
     `SELECT ROUND(AVG(d.date_year - b.date_year), 1)::float8 as "avgAge", COUNT(*)::int as count
-     FROM vital_event b
-     JOIN vital_event d ON b.person_id = d.person_id
+     FROM vital_event_effective b
+     JOIN vital_event_effective d ON b.person_id = d.person_id
      JOIN database_membership dm ON b.person_id = dm.person_id AND dm.db_id = @dbId
      WHERE b.event_type = 'birth' AND b.date_year IS NOT NULL
        AND d.event_type = 'death' AND d.date_year IS NOT NULL
@@ -145,10 +145,10 @@ export async function getPostgresTreeStats(store: PostgresStore, dbId: string): 
     `SELECT COALESCE(p.gender, 'unknown') as gender,
             ROUND(AVG(d.date_year - b.date_year), 1)::float8 as "avgAge",
             COUNT(*)::int as count
-     FROM vital_event b
-     JOIN vital_event d ON b.person_id = d.person_id
+     FROM vital_event_effective b
+     JOIN vital_event_effective d ON b.person_id = d.person_id
      JOIN database_membership dm ON b.person_id = dm.person_id AND dm.db_id = @dbId
-     JOIN person p ON b.person_id = p.person_id
+     JOIN person_effective p ON b.person_id = p.person_id
      WHERE b.event_type = 'birth' AND b.date_year IS NOT NULL
        AND d.event_type = 'death' AND d.date_year IS NOT NULL
        AND (d.date_year - b.date_year) BETWEEN 0 AND 120
@@ -160,7 +160,7 @@ export async function getPostgresTreeStats(store: PostgresStore, dbId: string): 
   // Top birth places (full place string, top 30)
   const birthPlaceRows = await store.queryAll<{ place: string; count: number }>(
     `SELECT ve.place, COUNT(DISTINCT ve.person_id)::int as count
-     FROM vital_event ve
+     FROM vital_event_effective ve
      JOIN database_membership dm ON ve.person_id = dm.person_id AND dm.db_id = @dbId
      WHERE ve.event_type = 'birth' AND ve.place IS NOT NULL AND ve.place != ''
      GROUP BY ve.place
@@ -172,7 +172,7 @@ export async function getPostgresTreeStats(store: PostgresStore, dbId: string): 
   // Top birth countries — extract last comma-separated segment in JS for reliability
   const allBirthPlaces = await store.queryAll<{ place: string }>(
     `SELECT ve.place
-     FROM vital_event ve
+     FROM vital_event_effective ve
      JOIN database_membership dm ON ve.person_id = dm.person_id AND dm.db_id = @dbId
      WHERE ve.event_type = 'birth' AND ve.place IS NOT NULL AND ve.place != ''`,
     { dbId }
@@ -193,7 +193,7 @@ export async function getPostgresTreeStats(store: PostgresStore, dbId: string): 
   // Top occupations from claims table
   const occupationRows = await store.queryAll<{ occupation: string; count: number }>(
     `SELECT c.value_text as occupation, COUNT(DISTINCT c.person_id)::int as count
-     FROM claim c
+     FROM claim_effective c
      JOIN database_membership dm ON c.person_id = dm.person_id AND dm.db_id = @dbId
      WHERE c.predicate = 'occupation' AND c.value_text IS NOT NULL AND c.value_text != ''
      GROUP BY c.value_text
@@ -206,8 +206,8 @@ export async function getPostgresTreeStats(store: PostgresStore, dbId: string): 
     `SELECT CAST((b.date_year / 100) AS INTEGER) as century,
             ROUND(AVG(d.date_year - b.date_year), 1)::float8 as "avgAge",
             COUNT(*)::int as count
-     FROM vital_event b
-     JOIN vital_event d ON b.person_id = d.person_id
+     FROM vital_event_effective b
+     JOIN vital_event_effective d ON b.person_id = d.person_id
      JOIN database_membership dm ON b.person_id = dm.person_id AND dm.db_id = @dbId
      WHERE b.event_type = 'birth' AND b.date_year IS NOT NULL
        AND d.event_type = 'death' AND d.date_year IS NOT NULL

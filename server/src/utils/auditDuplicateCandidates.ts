@@ -28,11 +28,10 @@ export function getAuditDuplicateCandidates(
      SELECT p.person_id, p.display_name, birth.date_year AS birth_year
      FROM candidates
      JOIN database_membership member ON member.person_id = candidates.person_id AND member.db_id = @dbId
-     JOIN person p ON p.person_id = member.person_id
+     JOIN person_effective p ON p.person_id = member.person_id
      JOIN LATERAL (
-       SELECT date_year FROM vital_event
-       WHERE person_id = p.person_id AND event_type = 'birth' AND date_year IS NOT NULL
-       ORDER BY id LIMIT 1
+       SELECT date_year FROM vital_event_effective
+       WHERE person_id = p.person_id AND event_type = 'birth'
      ) birth ON birth.date_year BETWEEN @birthYear - 1 AND @birthYear + 1
      WHERE candidates.person_id <> @personId
        AND EXISTS (SELECT 1 FROM database_membership WHERE db_id = @dbId AND person_id = @personId)
