@@ -1,4 +1,4 @@
-import { ulid } from 'ulid';
+import { ulid } from '../utils/ulid.js';
 import type {
   VerificationDecision, VerificationDecisionInput, VerificationGeneration, VerificationItem, VerificationOverview,
   VerificationSavedDecision, VerificationSubject,

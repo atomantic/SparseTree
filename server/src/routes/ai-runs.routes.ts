@@ -1,16 +1,26 @@
 import { Router, type Response } from 'express';
-import { z } from 'zod';
 import { logger } from '../lib/logger.js';
 import { MAX_AI_TIMEOUT_MS } from '../services/ai-provider-transport.js';
 import { aiProvidersService } from '../services/ai-providers.service.js';
 import { aiRunner } from '../services/ai-runner.service.js';
 
-const runInput = z.object({
-  providerId: z.string().min(1, 'providerId is required'),
-  prompt: z.string().min(1, 'prompt is required'),
-  model: z.string().optional(),
-  timeout: z.number().int().positive().max(MAX_AI_TIMEOUT_MS).optional(),
-});
+function validateRunInput(value: unknown): { data?: { providerId: string; prompt: string; model?: string; timeout?: number }; error?: string } {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Invalid input' };
+  const input = value as Record<string, unknown>;
+  if (typeof input.providerId !== 'string') return { error: 'Invalid input: expected string, received undefined' };
+  if (!input.providerId) return { error: 'providerId is required' };
+  if (typeof input.prompt !== 'string') return { error: 'Invalid input: expected string, received undefined' };
+  if (!input.prompt) return { error: 'prompt is required' };
+  if (input.model !== undefined && typeof input.model !== 'string') return { error: 'Invalid input' };
+  if (input.timeout !== undefined && (typeof input.timeout !== 'number' || !Number.isInteger(input.timeout)
+    || input.timeout <= 0 || input.timeout > MAX_AI_TIMEOUT_MS)) return { error: 'Invalid input' };
+  return { data: {
+    providerId: input.providerId,
+    prompt: input.prompt,
+    ...(input.model === undefined ? {} : { model: input.model }),
+    ...(input.timeout === undefined ? {} : { timeout: input.timeout }),
+  } };
+}
 
 const missing = (res: Response) => res.status(404).json({ error: 'Run not found' });
 const positiveInt = (value: unknown, fallback: number) => {
@@ -34,12 +44,12 @@ export function createAiRunsRouter(providers = aiProvidersService, runner: typeo
   });
 
   router.post('/', async (req, res) => {
-    const input = runInput.safeParse(req.body);
-    if (!input.success) {
-      res.status(400).json({ error: input.error.issues[0].message });
+    const input = validateRunInput(req.body);
+    if (input.error) {
+      res.status(400).json({ error: input.error });
       return;
     }
-    const { providerId, prompt, model, timeout } = input.data;
+    const { providerId, prompt, model, timeout } = input.data!;
     const provider = await providers.get(providerId);
     if (!provider) {
       res.status(404).json({ error: 'Provider not found' });

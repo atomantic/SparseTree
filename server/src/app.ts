@@ -1,9 +1,8 @@
-import cors from 'cors';
 import express, { type Express, type Router } from 'express';
 import { existsSync } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { createAccessBoundary, createRequestOriginCheck, resolveAccessConfig } from './middleware/accessBoundary.js';
+import { createAccessBoundary, createCorsBoundary, createRequestOriginCheck, resolveAccessConfig } from './middleware/accessBoundary.js';
 import { apiNotFound } from './middleware/apiNotFound.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { requestLogger } from './middleware/requestLogger.js';
@@ -61,7 +60,7 @@ export const createApp = ({
   app.disable('x-powered-by');
 
   app.use(createRequestOriginCheck(access));
-  app.use(cors({ origin: access.origins, credentials: false }));
+  app.use(createCorsBoundary(access.origins));
   // Gate every API handler before parsing bodies or starting work.
   app.use(createAccessBoundary(access.token));
   app.use(express.json());

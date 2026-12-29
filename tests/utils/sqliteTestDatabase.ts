@@ -1,33 +1,28 @@
-import { createRequire } from 'node:module';
-import path from 'node:path';
-import initSqlJs, { type Database as SqlJsDatabase, type SqlJsStatic } from 'sql.js';
+import { DatabaseSync } from 'node:sqlite';
 
-const require = createRequire(import.meta.url);
-const SQL: SqlJsStatic = await initSqlJs({
-  locateFile: filename => path.join(path.dirname(require.resolve('sql.js')), filename),
-});
-
-type SqlParams = Record<string, unknown> | readonly unknown[];
+type SqlValue = null | string | number | bigint | Uint8Array;
+type SqlParams = Record<string, SqlValue> | readonly SqlValue[];
 interface RunResult { changes: number }
 
 function normalizeParams(params: readonly unknown[]): SqlParams | undefined {
   if (params.length === 0) return undefined;
+  const normalize = (value: unknown): SqlValue => value === undefined ? null
+    : typeof value === 'boolean' ? Number(value) : value as SqlValue;
   const [first] = params;
   if (params.length === 1 && first !== null && typeof first === 'object' && !Array.isArray(first) && !(first instanceof Uint8Array)) {
     return Object.fromEntries(Object.entries(first as Record<string, unknown>).map(([name, value]) => [
-      /^[\$:@]/.test(name) ? name : `@${name}`,
-      value === undefined ? null : typeof value === 'boolean' ? Number(value) : value,
-    ]));
+      name.replace(/^[\$:@]/, ''), normalize(value),
+    ])) as Record<string, SqlValue>;
   }
-  return params.map(value => value === undefined ? null : typeof value === 'boolean' ? Number(value) : value);
+  return params.map(normalize);
 }
 
 /** Small in-memory SQLite adapter for route integration tests; production uses PostgreSQL. */
 export class SqliteTestDatabase {
-  private readonly raw: SqlJsDatabase;
+  private readonly raw: DatabaseSync;
 
   constructor() {
-    this.raw = new SQL.Database();
+    this.raw = new DatabaseSync(':memory:');
   }
 
   exec(sql: string): void {
@@ -36,18 +31,21 @@ export class SqliteTestDatabase {
 
   prepare(sql: string) {
     const all = (...params: unknown[]): Array<Record<string, unknown>> => {
-      const statement = this.raw.prepare(sql, normalizeParams(params));
-      try {
-        const rows: Array<Record<string, unknown>> = [];
-        while (statement.step()) rows.push(statement.getAsObject() as Record<string, unknown>);
-        return rows;
-      } finally {
-        statement.free();
-      }
+      const statement = this.raw.prepare(sql);
+      const normalized = normalizeParams(params);
+      return (normalized === undefined
+        ? statement.all()
+        : Array.isArray(normalized)
+          ? statement.all(...normalized as SqlValue[])
+          : statement.all(normalized as Record<string, SqlValue>)) as Array<Record<string, unknown>>;
     };
     const run = (...params: unknown[]): RunResult => {
-      this.raw.run(sql, normalizeParams(params));
-      return { changes: this.raw.getRowsModified() };
+      const statement = this.raw.prepare(sql);
+      const normalized = normalizeParams(params);
+      const result = normalized === undefined ? statement.run()
+        : Array.isArray(normalized) ? statement.run(...normalized)
+          : statement.run(normalized as Record<string, SqlValue>);
+      return { changes: Number(result.changes) };
     };
     return {
       all,

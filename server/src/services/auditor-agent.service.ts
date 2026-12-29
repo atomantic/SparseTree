@@ -1,6 +1,6 @@
 /** PostgreSQL-backed tree auditor with durable checkpoints and explicit worker ownership. */
 import { EventEmitter } from 'events';
-import { ulid } from 'ulid';
+import { ulid } from '../utils/ulid.js';
 import type { AuditIssue, AuditIssueType, AuditProgress, AuditRun, AuditRunConfig } from '@fsf/shared';
 import { postgresService } from '../db/postgres.service.js';
 import { logger } from '../lib/logger.js';

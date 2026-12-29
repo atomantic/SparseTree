@@ -1,4 +1,4 @@
-import { ulid } from 'ulid';
+import { ulid } from '../utils/ulid.js';
 import type { AuditIssue, AuditIssueType, AuditIssueSeverity } from '@fsf/shared';
 import type { AuditStore } from './audit-persistence.js';
 import { findCrossSourceMismatches, type EventSourceValue } from '../utils/auditMismatches.js';

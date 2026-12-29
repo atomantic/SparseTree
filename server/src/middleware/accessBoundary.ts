@@ -54,6 +54,32 @@ export const createAccessBoundary = (token: string | undefined): RequestHandler 
   };
 };
 
+const CORS_METHODS = 'GET,HEAD,PUT,PATCH,POST,DELETE';
+
+/** Small CORS boundary with the same fixed-origin and preflight behavior as cors. */
+export const createCorsBoundary = (origins: string[]): RequestHandler => {
+  const allowed = new Set(origins);
+  return (req, res, next) => {
+    res.vary('Origin');
+    if (req.headers.origin && allowed.has(req.headers.origin)) {
+      res.setHeader('Access-Control-Allow-Origin', req.headers.origin);
+    }
+
+    if (req.method !== 'OPTIONS') {
+      next();
+      return;
+    }
+
+    res.setHeader('Access-Control-Allow-Methods', CORS_METHODS);
+    const requestedHeaders = req.headers['access-control-request-headers'];
+    if (requestedHeaders) {
+      res.vary('Access-Control-Request-Headers');
+      res.setHeader('Access-Control-Allow-Headers', requestedHeaders);
+    }
+    res.status(204).end();
+  };
+};
+
 /**
  * Token-free mode trusts whoever reaches the API, so keep other websites out:
  * a foreign Host means DNS rebinding, and a foreign Origin or cross-site fetch
