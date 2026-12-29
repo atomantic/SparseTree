@@ -35,6 +35,17 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
+it('links a parent review to the child’s person page for removal', async () => {
+  vi.mocked(verificationApi.next).mockResolvedValue({
+    ...root,
+    subject: { subjectType: 'parent_edge', personId: 'root', parentId: 'parent' },
+    parent: { ...root.person, id: 'parent', name: 'Parent Person' },
+  });
+  openQueue();
+  const remove = await screen.findByRole('link', { name: 'Remove this link on the person page' });
+  expect(remove.getAttribute('href')).toBe('/person/db/root');
+});
+
 it('keeps skips in the current visit and resumes at the first undecided subject on reopening', async () => {
   vi.mocked(verificationApi.next).mockImplementation(async (_dbId, after) => after ? null : root);
   const { unmount } = openQueue();

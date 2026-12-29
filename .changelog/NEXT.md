@@ -1,6 +1,7 @@
 # Unreleased Changes
 
 - **[issue-390] Skip parent links when names conflict** — Bulk discovery leaves parents with two known, mismatching names unlinked and lists each child and both parent names in Integrity.
+- **[issue-370] Remove incorrect family links** — The person page lets you remove a parent, spouse, or child after confirmation. The people stay in the tree, and rebuilding from provider data respects the removal.
 
 - **[issue-422] Keep people from repeating in Find Path** — Shortest, Longest, and Random skip shared ancestors whose two lines would visit the same person twice.
 - **[issue-425] Refresh the sidebar after tree changes** — Removing a root, finishing or stopping indexing, or importing a GEDCOM tree updates the sidebar immediately.

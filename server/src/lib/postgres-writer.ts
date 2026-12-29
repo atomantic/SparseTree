@@ -30,6 +30,10 @@ export type {
 
 const FAMILYSEARCH_SOURCE = 'familysearch';
 
+export async function lockPostgresRebuild(tx: PostgresTransaction): Promise<void> {
+  await tx.run('SELECT pg_advisory_xact_lock(hashtext(@lockName))', { lockName: 'sparsetree:json-rebuild' });
+}
+
 /** GEDCOM xrefs such as `1` repeat across files, so scope them to the database. */
 function prefixGedcomId(databaseId: string, id: string): string {
   const prefix = `${databaseId}:`;
@@ -113,6 +117,19 @@ async function syncRelationships(
         : [spouseId, childId];
       spouseEdges.set(`${person1Id}:${person2Id}`, { person1Id, person2Id });
     }
+  }
+
+  const removedEdges = await tx.queryAll<{ entity_type: 'parent_edge' | 'spouse_edge'; entity_id: string }>(
+    `SELECT entity_type, entity_id
+     FROM local_override
+     WHERE field_name = 'removed' AND (
+       (entity_type = 'parent_edge' AND entity_id = ANY(@parentKeys::text[]))
+       OR (entity_type = 'spouse_edge' AND entity_id = ANY(@spouseKeys::text[]))
+     )`,
+    { parentKeys: [...parentEdges.keys()], spouseKeys: [...spouseEdges.keys()] },
+  );
+  for (const { entity_type, entity_id } of removedEdges) {
+    (entity_type === 'parent_edge' ? parentEdges : spouseEdges).delete(entity_id);
   }
 
   // Reconcile only relationships fully represented by this graph. An edge to
@@ -314,10 +331,7 @@ export function createPostgresWriter(service: PostgresWriterService = postgresSe
       // Natural-key rows such as provider claims/events predate dedicated
       // uniqueness constraints. Serialize rebuilds so two processes cannot
       // both observe an empty key and mint different ULIDs for the same fact.
-      await tx.run(
-        'SELECT pg_advisory_xact_lock(hashtext(@lockName))',
-        { lockName: 'sparsetree:json-rebuild' }
-      );
+      await lockPostgresRebuild(tx);
       const existingIdentities = await tx.queryAll<ExistingIdentityRow>(
         `SELECT external_id, person_id
          FROM external_identity

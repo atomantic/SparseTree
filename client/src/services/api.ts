@@ -482,6 +482,15 @@ export const api = {
       }
     ),
 
+  unlinkRelationship: (dbId: string, personId: string, relationshipType: RelationshipType, targetId: string) =>
+    fetchJson<{ personId: string; targetId: string; relationshipType: RelationshipType }>(
+      `/persons/${encodeURIComponent(dbId)}/${encodeURIComponent(personId)}/unlink-relationship`,
+      {
+        method: 'DELETE',
+        body: JSON.stringify({ relationshipType, targetId }),
+      }
+    ),
+
   // AI Discovery
   quickDiscovery: (dbId: string, sampleSize = 100, options?: { model?: string; excludeBiblical?: boolean; minBirthYear?: number; maxGenerations?: number; customPrompt?: string }) =>
     fetchJson<DiscoveryResult>(`/ai-discovery/${dbId}/quick`, {

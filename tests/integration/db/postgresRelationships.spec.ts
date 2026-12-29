@@ -1,4 +1,6 @@
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Page } from 'playwright';
 import { Pool } from 'pg';
 import express from 'express';
@@ -7,6 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { Database } from '@fsf/shared';
 import { createPostgresService, postgresService } from '../../../server/src/db/postgres.service.js';
 import { createPostgresWriter } from '../../../server/src/lib/postgres-writer.js';
+import { loadFamilySearchTreeFromJson } from '../../../server/src/lib/json-tree-loader.js';
 import { createPostgresSearch } from '../../../server/src/services/postgres-search.js';
 import { createPostgresDatabase } from '../../../server/src/services/postgres-database.js';
 import { databaseService } from '../../../server/src/services/database.service.js';
@@ -30,6 +33,7 @@ import { mapRouter } from '../../../server/src/routes/map.routes.js';
 import { integrityRouter } from '../../../server/src/routes/integrity.routes.js';
 import { ancestryUpdateRouter } from '../../../server/src/routes/ancestry-update.routes.js';
 import { errorHandler } from '../../../server/src/middleware/errorHandler.js';
+import { createFamilySearchResponse } from '../../utils/fixtures.js';
 
 vi.mock('../../../server/src/services/scraper.service.js', () => ({ scraperService: { hasPhoto: () => false } }));
 vi.mock('../../../server/src/services/browser.service.js', () => ({ browserService: { verifyAndReconnect: async () => true, createPage: vi.fn() } }));
@@ -62,7 +66,7 @@ describePostgres('PostgreSQL relationship and identity services', () => {
     identities = createIdMappingService(store);
   });
   beforeEach(async () => {
-    await store.run('TRUNCATE person, database_info, place_geocode CASCADE');
+    await store.run('TRUNCATE person, database_info, place_geocode, local_override CASCADE');
     const rebuilt = await createPostgresWriter(store).rebuildDatabase({ rootExternalId: 'ROOT-152', database: graph });
     root = rebuilt.rootPersonId;
     father = rebuilt.personIds.get('FATHER-152')!;
@@ -103,6 +107,68 @@ describePostgres('PostgreSQL relationship and identity services', () => {
     server.use(errorHandler);
     return server;
   };
+
+  it('preserves parent, child, and spouse removals across FamilySearch JSON rebuilds and allows relinking', async ({ onTestFinished }) => {
+    const personDir = await mkdtemp(join(tmpdir(), 'sparsetree-relationship-json-'));
+    onTestFinished(() => rm(personDir, { recursive: true, force: true }));
+    const fixtures = {
+      'ROOT-370': createFamilySearchResponse({ id: 'ROOT-370', parents: ['FATHER-370', 'MOTHER-370'] }),
+      'FATHER-370': createFamilySearchResponse({ id: 'FATHER-370', spouses: ['MOTHER-370'] }),
+      'MOTHER-370': createFamilySearchResponse({ id: 'MOTHER-370', gender: 'Female' }),
+    };
+    await Promise.all(Object.entries(fixtures).map(([id, fixture]) =>
+      writeFile(join(personDir, `${id}.json`), JSON.stringify(fixture))
+    ));
+    const writer = createPostgresWriter(store);
+    const rootExternalId = 'ROOT-370';
+    const rebuild = async () => {
+      const { database } = await loadFamilySearchTreeFromJson({ rootExternalId, personDir });
+      return writer.rebuildDatabase({ rootExternalId, database });
+    };
+    const { databaseId, rootPersonId: childId, personIds } = await rebuild();
+    const fatherId = personIds.get('FATHER-370')!;
+    const motherId = personIds.get('MOTHER-370')!;
+    const [person1Id, person2Id] = [fatherId, motherId].sort();
+    const parent = () => store.queryOne(
+      'SELECT source FROM parent_edge WHERE child_id = @childId AND parent_id = @fatherId', { childId, fatherId },
+    );
+    const spouse = () => store.queryOne(
+      'SELECT source FROM spouse_edge WHERE person1_id = @person1Id AND person2_id = @person2Id', { person1Id, person2Id },
+    );
+    const server = app();
+    const unlink = (id: string, relationshipType: string, targetId: string) =>
+      request(server).delete(`/api/persons/${databaseId}/${id}/unlink-relationship`).send({ relationshipType, targetId });
+    const link = (id: string, relationshipType: string, targetId: string) =>
+      request(server).post(`/api/persons/${databaseId}/${id}/link-relationship`).send({ relationshipType, targetId });
+
+    expect(await parent()).toEqual({ source: 'familysearch' });
+    expect(await spouse()).toEqual({ source: 'familysearch' });
+    await unlink(childId, 'father', fatherId).expect(200);
+    await unlink(person2Id, 'spouse', person1Id).expect(200);
+
+    await rebuild();
+    expect(await parent()).toBeUndefined();
+    expect(await spouse()).toBeUndefined();
+    expect(await store.queryAll(
+      'SELECT person_id FROM person WHERE person_id = ANY(@ids::text[]) ORDER BY person_id',
+      { ids: [...personIds.values()] },
+    )).toEqual([...personIds.values()].sort().map(person_id => ({ person_id })));
+    expect(await store.queryOne(
+      'SELECT source FROM parent_edge WHERE child_id = @childId AND parent_id = @motherId', { childId, motherId },
+    )).toEqual({ source: 'familysearch' });
+
+    await link(fatherId, 'child', childId).expect(200);
+    await link(person1Id, 'spouse', person2Id).expect(200);
+    expect(await store.queryAll("SELECT entity_id FROM local_override WHERE field_name = 'removed'")).toEqual([]);
+    await rebuild();
+    expect(await parent()).toEqual({ source: 'manual' });
+    expect(await spouse()).toEqual({ source: 'manual' });
+
+    await unlink(fatherId, 'child', childId).expect(200);
+    await rebuild();
+    expect(await parent()).toBeUndefined();
+    expect(await spouse()).toEqual({ source: 'manual' });
+  });
 
   it('preserves provider namespaces, confidence ordering, reassignment and removal', async () => {
     await identities.registerExternalId(root, 'ancestry', 'same-id', { confidence: 0.5 });

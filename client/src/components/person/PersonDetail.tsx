@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { Briefcase, Users, ExternalLink, GitBranch, Loader2, User, BookOpen, Heart, TreeDeciduous, Calendar, MapPin, Check, X, Copy } from 'lucide-react';
 import toast from 'react-hot-toast';
-import type { PersonFamily, PathResult, DatabaseInfo, PersonAugmentation } from '@fsf/shared';
+import type { PathResult, DatabaseInfo, PersonAugmentation } from '@fsf/shared';
 import { api, PersonOverrides, PersonClaim } from '../../services/api';
 import { FavoriteButton } from '../favorites/FavoriteButton';
 import { usePersonFamily } from '../../hooks/usePersonFamily';
@@ -18,6 +18,7 @@ import { UploadToAncestryDialog } from './UploadToAncestryDialog';
 import { ProviderDataTable } from './ProviderDataTable';
 import { LinkPlatformDialog } from './LinkPlatformDialog';
 import { RelationshipModal } from './RelationshipModal';
+import { FamilyMemberCard, RemoveRelationshipDialog, type RelationshipRemoval } from './PersonFamilyRelationship';
 import type { RelationshipType } from '../../types/relationship';
 
 import { PersonAuditIssues } from './PersonAuditIssues';
@@ -114,59 +115,6 @@ function InlineAddInput({ onAdd, onCancel, placeholder, label }: { onAdd: (value
   );
 }
 
-// Compact family member card with photo
-interface FamilyMemberCardProps {
-  person: PersonFamily['relatives'][string];
-  dbId: string;
-  gender?: 'male' | 'female';
-}
-
-function FamilyMemberCard({ person, dbId, gender }: FamilyMemberCardProps) {
-  const { id, lifespan, hasPhoto } = person;
-  const displayName = person.name || id.slice(0, 8);
-  const firstName = displayName.split(' ')[0];
-  // Use person's gender if available, otherwise use the passed gender prop
-  const effectiveGender = person.gender || gender;
-
-  return (
-    <Link
-      to={`/person/${dbId}/${id}`}
-      className="flex items-center gap-2 p-1.5 rounded-lg bg-app-bg/50 hover:bg-app-hover transition-colors group min-w-0"
-    >
-      {/* Photo or placeholder */}
-      {hasPhoto ? (
-        <img
-          src={api.getPhotoUrl(id)}
-          alt={displayName}
-          className="w-8 h-8 rounded-full object-cover flex-shrink-0"
-        />
-      ) : (
-        <div className="w-8 h-8 rounded-full bg-app-card flex items-center justify-center flex-shrink-0">
-          <User size={14} className="text-app-text-subtle" />
-        </div>
-      )}
-      {/* Name and lifespan */}
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1">
-          <span className="text-xs font-medium text-app-text truncate group-hover:text-app-accent">
-            {firstName}
-          </span>
-          {effectiveGender && effectiveGender !== 'unknown' && (
-            <span className={`text-[10px] ${effectiveGender === 'male' ? 'text-app-male' : 'text-app-female'}`}>
-              {effectiveGender === 'male' ? '♂' : '♀'}
-            </span>
-          )}
-        </div>
-        {lifespan && (
-          <span className="text-[10px] text-app-text-subtle truncate block">
-            {lifespan}
-          </span>
-        )}
-      </div>
-    </Link>
-  );
-}
-
 export function PersonDetail() {
   const { dbId, personId } = useParams<{ dbId: string; personId: string }>();
   if (!dbId || !personId) return null;
@@ -199,6 +147,9 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
   const [showUploadDialog, setShowUploadDialog] = useState(false);
   const [showAncestryUploadDialog, setShowAncestryUploadDialog] = useState(false);
   const [relationshipModalType, setRelationshipModalType] = useState<RelationshipType | null>(null);
+  const [relationshipRemoval, setRelationshipRemoval] = useState<RelationshipRemoval | null>(null);
+  const familySectionRef = useRef<HTMLDivElement>(null);
+  const focusFamilyAfterRemoval = useRef(false);
   const [hintsProcessing, setHintsProcessing] = useState(false);
 
   // Local overrides state
@@ -577,6 +528,13 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
   };
 
   const displayNameOverride = getPersonOverride('display_name')?.overrideValue;
+  useEffect(() => {
+    if (!relationshipRemoval && focusFamilyAfterRemoval.current) {
+      focusFamilyAfterRemoval.current = false;
+      familySectionRef.current?.focus();
+    }
+  }, [relationshipRemoval]);
+
   usePageTitle((displayNameOverride ?? family?.person.name) || 'Person');
 
   const loadError = error || familyError;
@@ -844,7 +802,13 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
             <p role="status" className="mt-3 text-xs text-app-text-muted">Family members are temporarily unavailable.</p>
           )}
           {/* Family - Parents/Spouses/Children as compact cards */}
-          <div className="mt-3 pt-3 border-t border-app-border/50 grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div
+            ref={familySectionRef}
+            tabIndex={-1}
+            role="group"
+            aria-label="Family"
+            className="mt-3 pt-3 border-t border-app-border/50 grid grid-cols-1 md:grid-cols-3 gap-3"
+          >
             {/* Parents */}
             <div className="flex flex-wrap items-start gap-2 md:flex-col md:items-start md:gap-2 md:bg-app-bg/30 md:border md:border-app-border/50 md:rounded-lg md:p-2">
               <div className="flex items-center justify-between gap-2 text-xs text-app-text-muted w-24 shrink-0 pt-2 md:w-full md:pt-0 md:pb-1 md:border-b md:border-app-border/40">
@@ -878,6 +842,8 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
                       key={parentId}
                       person={relatives[parentId]}
                       dbId={dbId}
+                      type={idx === 1 ? 'mother' : 'father'}
+                      onRemove={setRelationshipRemoval}
                       gender={idx === 0 ? 'male' : 'female'}
                     />
                   ) : null)}
@@ -911,6 +877,8 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
                       key={spouseId}
                       person={relatives[spouseId]}
                       dbId={dbId}
+                      type="spouse"
+                      onRemove={setRelationshipRemoval}
                     />
                   ))}
                 </div>
@@ -943,6 +911,8 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
                       key={childId}
                       person={relatives[childId]}
                       dbId={dbId}
+                      type="child"
+                      onRemove={setRelationshipRemoval}
                     />
                   ))}
                 </div>
@@ -1183,6 +1153,16 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
           }
         }}
       />
+      {relationshipRemoval && (
+        <RemoveRelationshipDialog
+          dbId={dbId}
+          personId={personId}
+          relationshipRemoval={relationshipRemoval}
+          reload={reload}
+          onClose={() => setRelationshipRemoval(null)}
+          onRemoved={() => { focusFamilyAfterRemoval.current = true; }}
+        />
+      )}
     </div>
   );
 }
