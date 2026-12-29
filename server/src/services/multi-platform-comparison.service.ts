@@ -30,7 +30,7 @@ import { localOverrideService } from './local-override.service.js';
 import { applyLocalOverrides } from '../utils/applyOverrides.js';
 import { PHOTOS_DIR, PROVIDER_CACHE_DIR, ensureDir, hasLocalPhoto as hasLocalPhotoForSource, removeOtherPhotoExtension, requireFileId, resolveInside } from '../utils/paths.js';
 import { downloadImage } from '../utils/downloadImage.js';
-import { getPhotoSuffix, getCachedProviderData, resolveProviderCacheFile } from '../utils/providerCache.js';
+import { getPhotoSuffix, getCachedProviderData, resolveProviderCacheFile, saveProviderCache } from '../utils/providerCache.js';
 import { normalizePhotoUrl } from '../utils/normalizePhotoUrl.js';
 import { normalizePlace, placeContains } from '../utils/normalizePlace.js';
 import { providerPersonUrl } from '../utils/providerPersonUrl.js';
@@ -103,15 +103,6 @@ const COMPARISON_FIELDS: ComparisonField[] = [
   { fieldName: 'childrenCount', label: 'Children' },
   { fieldName: 'occupations', label: 'Occupations', kind: 'list' },
 ];
-
-/**
- * Save provider data to cache
- */
-function saveProviderCache(cache: ProviderCache): void {
-  const cachePath = resolveProviderCacheFile(cache.provider, cache.externalId);
-  ensureDir(path.dirname(cachePath));
-  fs.writeFileSync(cachePath, JSON.stringify(cache, null, 2));
-}
 
 /**
  * Resolve a parent's display name from a FamilySearch external ID.
@@ -344,7 +335,7 @@ const MONTH_TO_NUM: Record<string, number> = {
  * Parse supported date formats to YYYY, YYYY-MM or YYYY-MM-DD,
  * preserving the precision of the original value.
  */
-function parseComparisonDate(value: string): string | null {
+export function parseComparisonDate(value: string): string | null {
   const iso = /^(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?$/.exec(value);
   const dayFirst = /^(\d{1,2}) ([a-z]+) (\d{4})$/.exec(value);
   const monthFirst = /^([a-z]+)(?: (\d{1,2}),?)? (\d{4})$/.exec(value);
@@ -380,7 +371,7 @@ function nameContains(fullName: string, shortName: string): boolean {
   return next === short.length - 1;
 }
 
-function normalizeComparisonValue(value: string | null, kind?: ComparisonKind): string {
+export function normalizeComparisonValue(value: string | null, kind?: ComparisonKind): string {
   if (kind === 'place') return normalizePlace(value);
   return value?.trim().replace(/\s+/g, ' ').toLowerCase() ?? '';
 }
