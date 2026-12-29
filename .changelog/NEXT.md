@@ -1,5 +1,7 @@
 # Unreleased Changes
 
+- **[issue-375] Remove retired Tree Auditor options** — Configure the depth limit and filter by checks and statuses the auditor produces. See missing provider links in Integrity → Coverage. Paused audits can still resume.
+
 - **[issue-355] Reload person data after reverting edits** — Reverting a name, birth date, or death date reloads the person so the original value appears immediately.
 
 - **[issue-359] Replace the AI toolkit runner** — AI discovery and prompt runs handle split streaming replies, recover from rate limits on the selected provider, and pass prompts directly to CLI providers. Provider responses report whether a key is saved.

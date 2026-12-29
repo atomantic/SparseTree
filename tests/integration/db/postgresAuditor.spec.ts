@@ -291,8 +291,8 @@ describePostgres('PostgreSQL auditor persistence and lifecycle', () => {
     expect(issues).toEqual([]);
   });
 
-  it('resumes after restart with both the next-generation frontier and ancestry reachability', async () => {
-    const generator = walk('db', { batchSize: 1, checksEnabled: ['missing_gender', 'unlinked_provider'] });
+  it('resumes a legacy paused audit across restarts and keeps its historical findings readable', async () => {
+    const generator = walk('db', { batchSize: 1, checksEnabled: ['missing_gender'] });
     const started = (await generator.next()).value!;
     await generator.next(); // Root checkpoint includes both parents in the next generation.
     expect(await auditor.pauseAudit(started.runId)).toBe(true);
@@ -300,8 +300,21 @@ describePostgres('PostgreSQL auditor persistence and lifecycle', () => {
     await expect(other.runAudit('db', undefined, started.runId).next()).rejects.toThrow('already running');
     const paused = await drain(generator);
     expect(paused.at(-1)?.type).toBe('paused');
+    await store.run(`
+      UPDATE audit_run
+      SET config = config || '{"checksEnabled":["missing_gender","unlinked_provider"],"autoAccept":true,"autoAcceptTypes":["unlinked_provider"]}'::jsonb,
+          cursor = cursor || '{"childAncestryReachable":["father","mother"]}'::jsonb
+      WHERE run_id = @runId;
+    `, { runId: started.runId });
+    await store.run(`
+      INSERT INTO audit_issue (issue_id, run_id, person_id, issue_type, severity, description, suggested_value, status)
+      VALUES ('legacy-provider', @runId, 'father', 'unlinked_provider', 'hint', 'Historical finding', 'ancestry', 'auto_applied')
+    `, { runId: started.runId });
     const persisted = await auditor.getRun(started.runId);
-    expect(persisted?.cursor).toMatchObject({ pendingPersonIds: [], nextGenerationPersonIds: ['father', 'mother'] });
+    expect(persisted?.config).toEqual({ depthLimit: null, batchSize: 1, checksEnabled: ['missing_gender'] });
+    expect(persisted?.cursor).toEqual({
+      currentGeneration: 0, pendingPersonIds: [], nextGenerationPersonIds: ['father', 'mother'], checkedPersonIds: ['root'],
+    });
 
     // A fresh service has no in-memory tracker or frontier from the old process.
     auditor = createAuditorService(store);
@@ -316,8 +329,10 @@ describePostgres('PostgreSQL auditor persistence and lifecycle', () => {
     auditor = createAuditorService(store);
     expect((await drain(walk('db', undefined, started.runId))).at(-1)).toMatchObject({ type: 'completed', personsChecked: 4 });
     const issues = await auditor.getIssues('db');
-    expect(issues.filter(i => i.personId === 'father' && i.suggestedSource === 'ancestry')).toHaveLength(1);
-    expect(issues.filter(i => i.personId === 'grandfather' && i.suggestedSource === 'ancestry')).toHaveLength(0);
+    expect(issues.filter(i => i.issueType === 'missing_gender')).toHaveLength(3);
+    expect(issues.filter(i => i.issueType === 'unlinked_provider')).toEqual([
+      expect.objectContaining({ issueId: 'legacy-provider', status: 'auto_applied' }),
+    ]);
     expect((await auditor.getIssueOverlay('db')).auditedPersonIds).toEqual(['root', 'father', 'mother', 'grandfather']);
   });
 

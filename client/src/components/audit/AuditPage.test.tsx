@@ -68,3 +68,38 @@ it('uses the started run for pause and cancel, then refreshes controls after pau
   expect(resume).toHaveBeenCalledWith('db', 'run-123');
   expect(runs).toHaveBeenCalledTimes(4);
 });
+
+it('offers the depth limit and current filters while displaying a legacy finding as text', async () => {
+  vi.spyOn(api, 'getAuditRuns').mockResolvedValue([]);
+  vi.spyOn(api, 'getDatabase').mockResolvedValue({ id: 'db', rootName: 'Tree' } as never);
+  vi.spyOn(api, 'getAuditConfig').mockResolvedValue({ depthLimit: null, checksEnabled: [], batchSize: 50 });
+  vi.spyOn(api, 'getAuditIssues').mockResolvedValue([{
+    issueId: 'legacy', runId: 'run-123', personId: 'person', issueType: 'unlinked_provider',
+    severity: 'hint', description: 'Historical coverage finding', currentValue: 'familysearch',
+    suggestedValue: 'ancestry', suggestedSource: 'ancestry', status: 'open', resolvedAt: null,
+    createdAt: '2026-12-01T00:00:00Z',
+  }]);
+  const start = vi.spyOn(api, 'startAudit').mockResolvedValue({} as never);
+  vi.stubGlobal('EventSource', class { close() {} });
+
+  render(
+    <MemoryRouter initialEntries={['/db/db/audit/issues']}>
+      <Routes><Route path="/db/:dbId/audit/:tab" element={<AuditPage />} /></Routes>
+    </MemoryRouter>,
+  );
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Config' }));
+  const depth = screen.getByRole('spinbutton', { name: 'Depth Limit' });
+  fireEvent.change(depth, { target: { value: '7' } });
+  expect(screen.queryByText('Auto Accept')).toBeNull();
+  expect(screen.queryByText('Batch Size')).toBeNull();
+
+  expect(await screen.findByText('unlinked_provider')).toBeDefined();
+  expect(screen.queryByRole('option', { name: 'Unlinked Provider' })).toBeNull();
+  expect(screen.queryByRole('option', { name: 'Auto Applied' })).toBeNull();
+  expect(screen.queryByRole('option', { name: 'Hint' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Apply Fix' })).toBeNull();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Start Audit' }));
+  expect(start).toHaveBeenCalledWith('db', { depthLimit: 7 });
+});

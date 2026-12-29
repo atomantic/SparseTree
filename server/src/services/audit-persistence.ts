@@ -1,13 +1,13 @@
 import { ulid } from 'ulid';
 import type { AuditCursor, AuditIssue, AuditIssueSeverity, AuditIssueType, AuditRun, AuditRunConfig, AuditRunStatus } from '@fsf/shared';
 import type { createPostgresService } from '../db/postgres.service.js';
+import { configureAudit, type StoredAuditConfig } from './audit-config.js';
 import { createPostgresDatabase } from './postgres-database.js';
 
 export type AuditStore = ReturnType<typeof createPostgresService>;
 export type AuditQuery = Parameters<Parameters<AuditStore['transaction']>[0]>[0];
 export type AuditCheckpoint = AuditCursor & {
   nextGenerationPersonIds?: string[];
-  childAncestryReachable?: string[];
 };
 
 export class AuditStartError extends Error {
@@ -16,7 +16,7 @@ export class AuditStartError extends Error {
 
 interface RunRow {
   run_id: string; db_id: string; root_person_id: string; status: AuditRunStatus;
-  config: AuditRunConfig; cursor: AuditCheckpoint | null;
+  config: StoredAuditConfig; cursor: AuditCheckpoint | null;
   started_at: Date | null; paused_at: Date | null; completed_at: Date | null;
   persons_checked: number; issues_found: number; fixes_applied: number;
   error_message: string | null; owner_token: string | null; control_request: 'paused' | 'cancelled' | null;
@@ -24,15 +24,19 @@ interface RunRow {
 
 export interface IssueRow {
   issue_id: string; run_id: string; person_id: string; display_name?: string | null;
-  issue_type: AuditIssueType; severity: AuditIssueSeverity; description: string;
+  issue_type: string; severity: AuditIssueSeverity; description: string;
   current_value: string | null; suggested_value: string | null; suggested_source: string | null;
   status: AuditIssue['status']; resolved_at: Date | null; created_at: Date;
 }
 
 const iso = (date: Date | null) => date?.toISOString() ?? null;
+const readCursor = (cursor: AuditCheckpoint): AuditCheckpoint => {
+  const { currentGeneration, pendingPersonIds, checkedPersonIds, nextGenerationPersonIds } = cursor;
+  return { currentGeneration, pendingPersonIds, checkedPersonIds, nextGenerationPersonIds };
+};
 const rowToRun = (r: RunRow): AuditRun => ({
   runId: r.run_id, dbId: r.db_id, rootPersonId: r.root_person_id, status: r.status,
-  config: r.config, cursor: r.cursor, startedAt: iso(r.started_at), pausedAt: iso(r.paused_at),
+  config: configureAudit(r.config), cursor: r.cursor && readCursor(r.cursor), startedAt: iso(r.started_at), pausedAt: iso(r.paused_at),
   completedAt: iso(r.completed_at), personsChecked: r.persons_checked,
   issuesFound: r.issues_found, fixesApplied: r.fixes_applied, errorMessage: r.error_message,
 });
@@ -91,7 +95,7 @@ export function createAuditPersistence(store: AuditStore) {
     }
   };
 
-  const claimRun = async (dbId: string, config: AuditRunConfig, owner: string, resumeRunId?: string) => {
+  const claimRun = async (dbId: string, config: Partial<AuditRunConfig> | undefined, owner: string, resumeRunId?: string) => {
     const internalDbId = await dbKey(dbId);
     return store.transaction(async tx => {
       await recoverInterruptedRuns(tx);
@@ -111,12 +115,12 @@ export function createAuditPersistence(store: AuditStore) {
       if (!root?.root_id) throw new AuditStartError(`Database ${dbId} not found`, 404);
       const cursor: AuditCheckpoint = {
         currentGeneration: 0, pendingPersonIds: [root.root_id], checkedPersonIds: [],
-        nextGenerationPersonIds: [], childAncestryReachable: [],
+        nextGenerationPersonIds: [],
       };
       const row = await tx.queryOne<RunRow>(
         `INSERT INTO audit_run (run_id, db_id, root_person_id, status, config, cursor, started_at, owner_token)
          VALUES (@runId, @dbId, @rootId, 'running', @config, @cursor, CURRENT_TIMESTAMP, @owner) RETURNING *`,
-        { runId: ulid(), dbId: internalDbId, rootId: root.root_id, config: JSON.stringify(config), cursor: JSON.stringify(cursor), owner },
+        { runId: ulid(), dbId: internalDbId, rootId: root.root_id, config: JSON.stringify(configureAudit(config)), cursor: JSON.stringify(cursor), owner },
       );
       return rowToRun(row!);
     });
@@ -224,7 +228,7 @@ export function createAuditPersistence(store: AuditStore) {
 
   const getIssueOverlay = async (dbId: string) => {
     const params = { dbId: await dbKey(dbId) };
-    const rows = await store.queryAll<{ person_id: string; count: number; max_severity: number; types: AuditIssueType[] }>(
+    const rows = await store.queryAll<{ person_id: string; count: number; max_severity: number; types: string[] }>(
       `SELECT ai.person_id, COUNT(*)::integer AS count,
          MIN(CASE ai.severity WHEN 'error' THEN 0 WHEN 'warning' THEN 1 WHEN 'info' THEN 2 ELSE 3 END) AS max_severity,
          array_agg(DISTINCT ai.issue_type) AS types

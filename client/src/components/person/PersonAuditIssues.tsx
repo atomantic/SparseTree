@@ -43,7 +43,6 @@ const STATUS_BADGE: Record<string, string> = {
   open: 'bg-yellow-500/20 text-app-warning dark:text-yellow-400',
   accepted: 'bg-green-500/20 text-app-success dark:text-green-400',
   rejected: 'bg-red-500/20 text-app-error dark:text-red-400',
-  auto_applied: 'bg-blue-500/20 text-app-accent',
 };
 
 const ISSUE_TYPE_LABELS: Record<string, string> = {
@@ -51,7 +50,6 @@ const ISSUE_TYPE_LABELS: Record<string, string> = {
   parent_age_conflict: 'Parent Age Conflict',
   placeholder_name: 'Placeholder Name',
   missing_gender: 'Missing Gender',
-  unlinked_provider: 'Unlinked Provider',
   date_mismatch: 'Date Mismatch',
   place_mismatch: 'Place Mismatch',
   name_mismatch: 'Name Mismatch',
@@ -156,17 +154,7 @@ export function PersonAuditIssues({ dbId, personId }: PersonAuditIssuesProps) {
                     </span>
                   </div>
                   <p className="text-xs text-app-text leading-relaxed">{issue.description}</p>
-                  {issue.suggestedValue && issue.issueType === 'unlinked_provider' ? (
-                    <div className="mt-1.5 flex items-center gap-2 text-xs flex-wrap">
-                      {issue.currentValue?.split(',').map(p => (
-                        <span key={p} className="flex items-center gap-0.5 text-app-success dark:text-green-400">
-                          <Check size={10} /> {p}
-                        </span>
-                      ))}
-                      <span className="text-app-text-muted">|</span>
-                      <span className="text-app-warning dark:text-yellow-400">+ {issue.suggestedValue}</span>
-                    </div>
-                  ) : issue.suggestedValue ? (
+                  {issue.suggestedValue ? (
                     <div className="mt-1.5 flex items-center gap-2 text-xs">
                       <span className="text-app-text-muted">Current:</span>
                       <span className="text-app-error dark:text-red-400 line-through">{issue.currentValue}</span>
@@ -178,11 +166,11 @@ export function PersonAuditIssues({ dbId, personId }: PersonAuditIssuesProps) {
                     </div>
                   ) : null}
                   <div className="mt-2 flex items-center gap-2">
-                    {issue.suggestedValue ? (
+                    {issue.issueType === 'missing_gender' && issue.suggestedValue ? (
                       <button
                         onClick={() => handleAccept(issue.issueId)}
                         disabled={isActioning}
-                        aria-label={`Dismiss ${issueTypeLabel} issue ${issueDisambiguator}`}
+                        aria-label={`Apply fix for ${issueTypeLabel} issue ${issueDisambiguator}`}
                         className="px-2.5 py-1 rounded text-[11px] font-medium bg-green-600/20 text-app-success dark:text-green-400 hover:bg-green-600/30 transition-colors flex items-center gap-1 disabled:opacity-50"
                       >
                         {isActioning ? <Loader2 size={10} className="animate-spin" /> : <Check size={10} />}
@@ -219,7 +207,7 @@ export function PersonAuditIssues({ dbId, personId }: PersonAuditIssuesProps) {
           <div className="text-[10px] text-app-text-subtle pt-1">
             {resolvedIssues.length} resolved issue(s):
             {resolvedIssues.map(issue => (
-              <span key={issue.issueId} className={`ml-1.5 px-1.5 py-0.5 rounded ${STATUS_BADGE[issue.status]}`}>
+              <span key={issue.issueId} className={`ml-1.5 px-1.5 py-0.5 rounded ${STATUS_BADGE[issue.status] ?? ''}`}>
                 {ISSUE_TYPE_LABELS[issue.issueType] || issue.issueType} — {issue.status}
               </span>
             ))}

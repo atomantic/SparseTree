@@ -30,6 +30,7 @@ import type {
   AuditRunConfig,
   AuditIssueType,
   AuditIssueSeverity,
+  AuditIssueStatus,
   DatabaseInfo,
 } from '@fsf/shared';
 
@@ -58,26 +59,24 @@ const SEVERITY_COLORS: Record<AuditIssueSeverity, string> = {
   hint: 'text-gray-400',
 };
 
-const STATUS_COLORS: Record<string, string> = {
+const STATUS_COLORS: Partial<Record<string, string>> = {
   open: 'bg-yellow-500/20 text-app-warning dark:text-yellow-400',
   accepted: 'bg-green-500/20 text-app-success dark:text-green-400',
   rejected: 'bg-red-500/20 text-app-error dark:text-red-400',
-  auto_applied: 'bg-blue-500/20 text-app-accent',
-};
+} satisfies Record<AuditIssueStatus, string>;
 
-const ISSUE_TYPE_LABELS: Record<AuditIssueType, string> = {
+const ISSUE_TYPE_LABELS: Partial<Record<string, string>> = {
   impossible_date: 'Impossible Date',
   parent_age_conflict: 'Parent Age Conflict',
   placeholder_name: 'Placeholder Name',
   missing_gender: 'Missing Gender',
-  unlinked_provider: 'Unlinked Provider',
   date_mismatch: 'Date Mismatch',
   place_mismatch: 'Place Mismatch',
   name_mismatch: 'Name Mismatch',
   missing_parents: 'Missing Parents',
   orphaned_edge: 'Orphaned Edge',
   duplicate_suspect: 'Duplicate Suspect',
-};
+} satisfies Record<AuditIssueType, string>;
 
 const RUN_STATUS_COLORS: Record<string, string> = {
   queued: 'bg-gray-500/20 text-gray-400',
@@ -122,7 +121,6 @@ export function AuditPage() {
   const [runSummary, setRunSummary] = useState<AuditSummary | null>(null);
 
   // Config state
-  const [config, setConfig] = useState<AuditRunConfig | null>(null);
   const [showConfig, setShowConfig] = useState(false);
   const [depthLimit, setDepthLimit] = useState<number | null>(null);
 
@@ -137,7 +135,6 @@ export function AuditPage() {
     ])
       .then(([db, cfg, runList]) => {
         setDatabase(db);
-        setConfig(cfg);
         setDepthLimit(cfg.depthLimit);
         setRuns(runList);
         const active = runList.find(r => r.status === 'running' || r.status === 'paused');
@@ -409,32 +406,21 @@ export function AuditPage() {
       </div>
 
       {/* Config panel */}
-      {showConfig && config && (
+      {showConfig && (
         <div className="bg-app-card border border-app-border rounded-lg p-3 sm:p-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-            <div>
-              <label className="block text-xs text-app-text-muted mb-1">Depth Limit</label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  min={1}
-                  max={100}
-                  value={depthLimit ?? ''}
-                  placeholder="Unlimited"
-                  onChange={(e) => setDepthLimit(e.target.value ? parseInt(e.target.value, 10) : null)}
-                  className="w-24 px-3 py-2 min-h-[40px] rounded-lg bg-app-bg border border-app-border text-app-text text-sm"
-                />
-                <span className="text-xs text-app-text-muted">generations</span>
-              </div>
-            </div>
-            <div>
-              <label className="block text-xs text-app-text-muted mb-1">Batch Size</label>
-              <span className="text-sm text-app-text">{config.batchSize}</span>
-            </div>
-            <div>
-              <label className="block text-xs text-app-text-muted mb-1">Auto Accept</label>
-              <span className="text-sm text-app-text">{config.autoAccept ? 'Enabled' : 'Disabled'}</span>
-            </div>
+          <label htmlFor="audit-depth-limit" className="block text-xs text-app-text-muted mb-1">Depth Limit</label>
+          <div className="flex items-center gap-2">
+            <input
+              id="audit-depth-limit"
+              type="number"
+              min={1}
+              max={100}
+              value={depthLimit ?? ''}
+              placeholder="Unlimited"
+              onChange={(e) => setDepthLimit(e.target.value ? parseInt(e.target.value, 10) : null)}
+              className="w-24 px-3 py-2 min-h-[40px] rounded-lg bg-app-bg border border-app-border text-app-text text-sm"
+            />
+            <span className="text-xs text-app-text-muted">generations</span>
           </div>
         </div>
       )}
@@ -479,7 +465,7 @@ export function AuditPage() {
           />
           <SummaryCard
             label="Accepted"
-            value={issues.filter(i => i.status === 'accepted' || i.status === 'auto_applied').length}
+            value={issues.filter(i => i.status === 'accepted').length}
             color="text-app-success dark:text-green-400"
             onClick={() => { setIssueFilter({ status: 'accepted' }); setActiveTab('issues'); }}
           />
@@ -632,7 +618,6 @@ function IssuesTab({ issues, loading, filter, onFilterChange, selectedIds, onTog
           <option value="error">Error</option>
           <option value="warning">Warning</option>
           <option value="info">Info</option>
-          <option value="hint">Hint</option>
         </select>
 
         <select
@@ -645,7 +630,6 @@ function IssuesTab({ issues, loading, filter, onFilterChange, selectedIds, onTog
           <option value="open">Open</option>
           <option value="accepted">Accepted</option>
           <option value="rejected">Rejected</option>
-          <option value="auto_applied">Auto Applied</option>
         </select>
 
         <button
@@ -752,7 +736,7 @@ function IssuesTab({ issues, loading, filter, onFilterChange, selectedIds, onTog
                     <td className="py-2 px-3 text-right">
                       {issue.status === 'open' && (
                         <div className="flex items-center gap-1 justify-end">
-                          {issue.suggestedValue ? (
+                          {issue.issueType === 'missing_gender' && issue.suggestedValue ? (
                             <button
                               onClick={() => onAccept([issue.issueId])}
                               className="px-2 py-1 rounded text-xs bg-green-600/20 text-app-success dark:text-green-400 hover:bg-green-600/30 transition-colors flex items-center gap-1"
@@ -941,7 +925,7 @@ function RunsTab({ runs, loading, expandedRunId, runSummary, onExpand, onRefresh
                       <p className="text-xs text-app-text-muted mb-1">By Type</p>
                       {Object.entries(runSummary.issuesByType).map(([type, count]) => (
                         <div key={type} className="flex justify-between text-app-text">
-                          <span>{ISSUE_TYPE_LABELS[type as AuditIssueType] || type}</span>
+                          <span>{ISSUE_TYPE_LABELS[type] || type}</span>
                           <span>{count}</span>
                         </div>
                       ))}
