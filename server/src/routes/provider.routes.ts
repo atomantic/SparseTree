@@ -400,7 +400,7 @@ router.post('/:provider/toggle-auto-login', (req: Request, res: Response) => {
 router.post('/:provider/auto-login', asyncHandler(async (req: Request, res: Response) => {
   const { provider } = req.params as { provider: BuiltInProvider };
 
-  const authResult = await providerService.ensureAuthenticated(provider);
+  const authResult = await providerService.ensureAuthenticated(provider, { manualLogin: true });
 
   if (authResult.authenticated) {
     res.json({ success: true, data: { loggedIn: true, alreadyLoggedIn: authResult.alreadyLoggedIn } });

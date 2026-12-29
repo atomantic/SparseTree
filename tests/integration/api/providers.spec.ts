@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
     checkSession: vi.fn(),
     checkAllSessions: vi.fn(),
     discoverTrees: vi.fn(),
+    ensureAuthenticated: vi.fn(),
   },
 }));
 
@@ -41,6 +42,17 @@ const failure = (operation: 'check-session' | 'discover-trees', message: string)
 describe('Provider routes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('allows the explicit Login Now request to sign in with auto-login disabled', async () => {
+    mocks.providerService.ensureAuthenticated.mockResolvedValue({ authenticated: true });
+
+    const response = await request(app)
+      .post('/api/scrape-providers/familysearch/auto-login')
+      .expect(200);
+
+    expect(mocks.providerService.ensureAuthenticated).toHaveBeenCalledWith('familysearch', { manualLogin: true });
+    expect(response.body).toEqual({ success: true, data: { loggedIn: true } });
   });
 
   it('returns a successful logged-out session only when it was verified', async () => {

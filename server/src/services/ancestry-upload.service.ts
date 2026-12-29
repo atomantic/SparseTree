@@ -11,6 +11,7 @@ import { augmentationService } from './augmentation.service.js';
 import { parseAncestryUrl } from './platform-linking.service.js';
 import { idMappingService } from './id-mapping.service.js';
 import { credentialsService } from './credentials.service.js';
+import { providerService } from './provider.service.js';
 import { personService } from './person.service.js';
 import { getScraper } from './scrapers/index.js';
 import { logger } from '../lib/logger.js';
@@ -514,11 +515,18 @@ export const ancestryUploadService = {
   /**
    * Detect Ancestry login page and auto-login using stored credentials.
    * Returns true if login succeeded, false if login failed, null if already logged in.
+   * Closes the page and throws if the user has not enabled auto-login.
    */
   async handleLoginIfNeeded(page: Page, returnUrl: string): Promise<boolean | null> {
     let currentUrl = page.url();
     if (!currentUrl.includes('/signin') && !currentUrl.includes('/login') && !currentUrl.includes('/account/signin')) {
       return null; // Already logged in
+    }
+
+    const autoLoginError = providerService.getAutoLoginError('ancestry');
+    if (autoLoginError) {
+      await page.close();
+      throw new Error(autoLoginError);
     }
 
     logger.auth('ancestry-upload', 'Login page detected, attempting auto-login...');

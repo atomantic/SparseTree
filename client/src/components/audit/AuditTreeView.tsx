@@ -373,7 +373,6 @@ const ISSUE_TYPE_SHORT: Record<string, string> = {
   parent_age_conflict: 'Parent age',
   placeholder_name: 'Placeholder',
   missing_gender: 'No gender',
-  unlinked_provider: 'Unlinked provider',
   date_mismatch: 'Date mismatch',
   place_mismatch: 'Place mismatch',
   name_mismatch: 'Name mismatch',

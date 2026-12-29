@@ -100,6 +100,24 @@ describePostgres('core reads from a rebuilt PostgreSQL store', () => {
     expect((await service.getPersonsBatch([mother, 'MISSING', root, father])).map(person => person.id)).toEqual([mother, root, father]);
   });
 
+  it('reserves explicit parent roles before filling vacancies with additional parents', async () => {
+    await store.run("DELETE FROM parent_edge WHERE child_id = @root AND parent_role = 'father'", { root });
+    expect((await service.getPerson(root, root))?.parents).toEqual([null, mother]);
+
+    await store.run(
+      `INSERT INTO person (person_id, display_name) VALUES ('OTHER-MOTHER', 'Other Mother'), ('ADDITIONAL-PARENT', 'Additional Parent')`,
+    );
+    await store.run(
+      `INSERT INTO parent_edge (child_id, parent_id, parent_role) VALUES
+       (@root, 'OTHER-MOTHER', 'mother'), (@root, 'ADDITIONAL-PARENT', 'parent')`,
+      { root },
+    );
+    expect((await service.getPerson(root, root))?.parents).toEqual(['OTHER-MOTHER', mother, 'ADDITIONAL-PARENT']);
+
+    await store.run("INSERT INTO parent_edge (child_id, parent_id, parent_role) VALUES (@root, @father, 'father')", { root, father });
+    expect((await service.getPerson(root, root))?.parents).toEqual([father, mother, 'OTHER-MOTHER', 'ADDITIONAL-PARENT']);
+  });
+
   it('loads membership, paginates in name order, and limits ancestry depth', async () => {
     expect(Object.keys(await service.getDatabase(root)).sort()).toEqual([root, father, mother].sort());
     expect(await service.listPersons(root, { limit: 1, page: 2 })).toMatchObject({ total: 3, persons: [{ id: mother, externalId: 'MOTHER-001' }] });

@@ -35,6 +35,7 @@ export function SearchPage() {
   const [showAiModal, setShowAiModal] = useState(false);
   const [submittedFilters, setSubmittedFilters] = useState<SearchFilters | null>(null);
   const [results, setResults] = useState<PersonWithId[]>([]);
+  const [ignoredFilters, setIgnoredFilters] = useState<string[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
@@ -96,6 +97,7 @@ export function SearchPage() {
       setPage(newPage);
       setResults(result.results);
       setTotal(result.total);
+      setIgnoredFilters(result.ignoredFilters ?? []);
     }
 
     setLoading(false);
@@ -306,6 +308,14 @@ export function SearchPage() {
           <p className="text-app-text-muted mb-4">
             Found {total.toLocaleString()} results
           </p>
+
+          {ignoredFilters.length > 0 && (
+            <p className="text-app-text-muted mb-4" role="status">
+              Not applied without PostgreSQL: {[...new Set(ignoredFilters.map(filter =>
+                filter === 'hasPhoto' ? 'Has photo' : filter === 'generationsAway' ? 'Generations Away' : filter
+              ))].join(', ')}.
+            </p>
+          )}
 
           {results.length > 0 ? (
             <div className="bg-app-card rounded-lg border border-app-border overflow-hidden">

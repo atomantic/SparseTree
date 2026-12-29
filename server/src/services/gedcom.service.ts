@@ -544,8 +544,8 @@ function buildFamilyRecords(db: Database): Record<string, GedcomFamily> {
   for (const [personId, person] of Object.entries(db)) {
     if (person.parents.length === 0) continue;
 
-    const fatherId = person.parents[0];
-    const motherId = person.parents[1];
+    const fatherId = person.parents[0] || undefined;
+    const motherId = person.parents[1] || undefined;
 
     // Create unique key for parent pair
     const pairKey = `${fatherId || ''}_${motherId || ''}`;
@@ -553,8 +553,8 @@ function buildFamilyRecords(db: Database): Record<string, GedcomFamily> {
       const famId = `F${Object.keys(families).length + 1}`;
       families[famId] = {
         id: famId,
-        husbandId: fatherId || undefined,
-        wifeId: motherId || undefined,
+        husbandId: fatherId,
+        wifeId: motherId,
         childIds: []
       };
       parentPairsProcessed.add(pairKey);

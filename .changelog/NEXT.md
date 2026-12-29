@@ -1,5 +1,11 @@
 # Unreleased Changes
 
+- **[issue-388] Report ignored search filters** — JSON-only searches now say when Has photo or Generations Away was not applied.
+
+- **[issue-375] Remove retired Tree Auditor options** — Configure the depth limit and filter by checks and statuses the auditor produces. See missing provider links in Integrity → Coverage. Paused audits can still resume.
+
+- **[issue-355] Reload person data after reverting edits** — Reverting a name, birth date, or death date reloads the person so the original value appears immediately.
+
 - **[issue-359] Replace the AI toolkit runner** — AI discovery and prompt runs handle split streaming replies, recover from rate limits on the selected provider, and pass prompts directly to CLI providers. Provider responses report whether a key is saved.
 - **[issue-373] Audit controls work immediately after starting a run** — Pause and Cancel use the new run ID as soon as it appears in run history; pausing and resuming refreshes the controls without a page reload.
 - **[issue-398] Attribute imported facts to GEDCOM** — New imports record GEDCOM as the fact source. The database upgrade corrects older rows for people with GEDCOM identities and no FamilySearch identity while preserving local edits.
@@ -55,6 +61,8 @@
 
 ## Browser automation
 
+- **[issue-379] Respect provider auto-login settings** — Background jobs need auto-login enabled to sign in when a provider session expires. Existing sessions and the Providers page’s Login Now actions still work with auto-login off.
+
 - **[issue-403] Report Ancestry hints that could not be saved** — Hint counts include confirmed saves, and the person page shows the first failure even when other hints were saved.
 
 - **[issue-456] Ancestry name uploads preserve known surnames** — Quick Edit uses the existing surname to split names and reports an error when the split is ambiguous.
@@ -68,6 +76,8 @@
 - Starting the app (via `pm2 start` or `./update.sh`) now automatically opens the SparseTree UI in a browser tab once the dev server is ready, so you no longer have to remember and type the local URL.
 
 ## Data storage resilience
+
+- **[issue-394] Keep mothers in the correct position when the father is unknown** — FamilySearch imports, ancestry trees, provider comparisons, and GEDCOM exports now preserve the mother's role. The database upgrade also corrects lone FamilySearch father links to female parents.
 
 - **[issue-353] Confirm before replacing a tree with a GEDCOM import** — Importing under a name that resolves to an existing tree now asks before replacing it. Change the name to import a separate tree, or confirm replacement when importing a newer export of the same file.
 
@@ -143,6 +153,8 @@
 - Unlinked provider issue detail shows linked providers with checkmarks and missing provider as addition
 
 ## Fixed
+
+- **[issue-386] Remove unusable background AI discovery** — Removed the unconsumed background discovery routes and service path; AI Discovery continues through the quick flow, which returns candidates for review and dismissal.
 
 - **[issue-383] Hide unsupported 23andMe coverage** — Coverage checks now use FamilySearch, Ancestry, and WikiTree; the 23andMe provider card only appears when saved credentials can be removed.
 

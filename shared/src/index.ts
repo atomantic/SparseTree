@@ -503,6 +503,7 @@ export interface SearchResult {
   page: number;
   limit: number;
   totalPages: number;
+  ignoredFilters?: string[];
 }
 
 // Indexer job options
@@ -801,7 +802,6 @@ export type AuditIssueType =
   | 'parent_age_conflict'
   | 'placeholder_name'
   | 'missing_gender'
-  | 'unlinked_provider'
   | 'date_mismatch'
   | 'place_mismatch'
   | 'name_mismatch'
@@ -810,14 +810,12 @@ export type AuditIssueType =
   | 'duplicate_suspect';
 
 export type AuditIssueSeverity = 'error' | 'warning' | 'info' | 'hint';
-export type AuditIssueStatus = 'open' | 'accepted' | 'rejected' | 'auto_applied';
+export type AuditIssueStatus = 'open' | 'accepted' | 'rejected';
 export type AuditRunStatus = 'queued' | 'running' | 'paused' | 'completed' | 'cancelled' | 'error';
 
 export interface AuditRunConfig {
   depthLimit: number | null;
   checksEnabled: AuditIssueType[];
-  autoAccept: boolean;
-  autoAcceptTypes: AuditIssueType[];
   batchSize: number;
 }
 
@@ -848,13 +846,14 @@ export interface AuditIssue {
   runId: string;
   personId: string;
   personName?: string;
-  issueType: AuditIssueType;
+  // Historical findings may use a retired issue type or status.
+  issueType: string;
   severity: AuditIssueSeverity;
   description: string;
   currentValue: string | null;
   suggestedValue: string | null;
   suggestedSource: string | null;
-  status: AuditIssueStatus;
+  status: string;
   resolvedAt: string | null;
   createdAt: string;
 }

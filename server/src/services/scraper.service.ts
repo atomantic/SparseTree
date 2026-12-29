@@ -2,6 +2,7 @@ import { Page } from 'playwright';
 import fs from 'fs';
 import { browserService, isFamilySearchAuthUrl } from './browser.service';
 import { idMappingService } from './id-mapping.service';
+import { providerService } from './provider.service.js';
 import { checkForRedirect, type RedirectInfo } from './familysearch-redirect.service.js';
 import { isPlaceholderImage } from './scrapers/base.scraper.js';
 import { logger, urlForLog } from '../lib/logger.js';
@@ -48,6 +49,10 @@ export async function handleLoginIfNeeded(page: Page, targetUrl: string, signal?
     logger.auth('scraper', 'Not on login page, no login needed');
     return null;
   }
+
+  signal?.throwIfAborted();
+  const autoLoginError = providerService.getAutoLoginError('familysearch');
+  if (autoLoginError) throw new Error(autoLoginError);
 
   logger.auth('scraper', '🔐 Login page detected, looking for Google button...');
 
@@ -212,7 +217,7 @@ export const scraperService = {
       if (isFamilySearchAuthUrl(page.url())) {
         sendProgress({
           phase: 'navigating',
-          message: 'Login required - attempting auto-login via Google...',
+          message: 'Checking whether automatic sign-in is enabled...',
           personId: canonicalId
         });
 

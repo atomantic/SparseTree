@@ -3,6 +3,7 @@ import type { createPostgresService } from '../db/postgres.service.js';
 import { buildLifespan } from '../utils/lifespan.js';
 import { parseYear } from '../utils/parseYear.js';
 import { applyOverrideFields, createOverrideApplier, loadOverridesBatch } from '../utils/applyOverrides.js';
+import { loadParentSlots } from './postgres-parent-slots.js';
 import { getPostgresTreeStats } from './postgres-database-stats.js';
 import { matchesAnniversary, sortAnniversaries } from './database-stats.js';
 
@@ -135,12 +136,7 @@ export function createPostgresDatabase(
       place_id: string | null;
     }>(`SELECT person_id, event_type, date_original, date_year, date_formal, place, place_id FROM vital_event WHERE person_id = ANY(@personIds::text[])`, params);
 
-    // Batch: Parent edges
-    const parentEdges = await store.queryAll<{
-      child_id: string;
-      parent_id: string;
-      parent_role: string | null;
-    }>(`SELECT child_id, parent_id, parent_role FROM parent_edge WHERE child_id = ANY(@personIds::text[]) ORDER BY child_id, CASE parent_role WHEN 'father' THEN 0 WHEN 'mother' THEN 1 ELSE 2 END`, params);
+    const parentMap = await loadParentSlots(store, personIds);
 
     // Batch: Child edges
     const childEdges = await store.queryAll<{
@@ -166,14 +162,6 @@ export function createPostgresDatabase(
        WHERE c.person_id = ANY(@personIds::text[])`, params);
 
     // Build lookup maps
-    const parentMap = new Map<string, string[]>();
-    for (const edge of parentEdges) {
-      const arr = parentMap.get(edge.child_id) || [];
-      const idx = edge.parent_role === 'father' ? 0 : edge.parent_role === 'mother' ? 1 : arr.length;
-      arr[idx] = edge.parent_id;
-      parentMap.set(edge.child_id, arr);
-    }
-
     const childMap = new Map<string, string[]>();
     for (const edge of childEdges) {
       const arr = childMap.get(edge.parent_id) || [];
@@ -262,7 +250,7 @@ export function createPostgresDatabase(
         occupations: occupations.length > 0 ? occupations : undefined,
         religion: religion ?? undefined,
         bio: row.bio ?? undefined,
-        parents: parents.filter(Boolean),
+        parents,
         children,
         spouses: spouses.length > 0 ? spouses : undefined,
         lifespan,

@@ -2,6 +2,7 @@ import type { Page } from 'playwright';
 import type { PersonAugmentation } from '@fsf/shared';
 import { browserService } from './browser.service.js';
 import { credentialsService } from './credentials.service.js';
+import { providerService } from './provider.service.js';
 import { getScraper } from './scrapers/index.js';
 import { isPlaceholderImage } from './scrapers/base.scraper.js';
 import { relationshipService } from './relationship.service.js';
@@ -125,6 +126,12 @@ export async function scrapeWikipedia(url: string): Promise<WikipediaData> {
 async function ensureAncestryLoggedIn(page: Page, targetUrl: string): Promise<void> {
   let currentUrl = page.url();
   if (!currentUrl.includes('/signin') && !currentUrl.includes('/login')) return;
+
+  const autoLoginError = providerService.getAutoLoginError('ancestry');
+  if (autoLoginError) {
+    await page.close();
+    throw new Error(autoLoginError);
+  }
 
   logger.auth('augment', 'Redirected to login page, attempting auto-login...');
 

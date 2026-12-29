@@ -1,5 +1,5 @@
 import { ulid } from 'ulid';
-import type { AuditIssue, AuditIssueType, AuditIssueSeverity, BuiltInProvider } from '@fsf/shared';
+import type { AuditIssue, AuditIssueType, AuditIssueSeverity } from '@fsf/shared';
 import type { AuditStore } from './audit-persistence.js';
 import { findCrossSourceMismatches, type EventSourceValue } from '../utils/auditMismatches.js';
 import { placeContains, placesMatch } from '../utils/normalizePlace.js';
@@ -7,9 +7,6 @@ import { getCachedProviderAuditData, getLocalVitalValues } from '../utils/auditP
 import { getAuditDuplicateCandidates } from '../utils/auditDuplicateCandidates.js';
 import { namesMatch, normalizeNameForComparison } from '../utils/normalizeName.js';
 import config from '../lib/config.js';
-
-const PRIMARY_PROVIDERS: BuiltInProvider[] = ['familysearch', 'ancestry'];
-const OPTIONAL_PROVIDERS: BuiltInProvider[] = ['wikitree', '23andme'];
 
 export function createAuditChecks(store: AuditStore) {
   interface PersonVitals {
@@ -174,49 +171,6 @@ export function createAuditChecks(store: AuditStore) {
       o.parent_id, null));
   }
 
-  /**
-   * Check if person is missing links to providers they could be linked to.
-   * For ancestry: only flag if a child in the BFS chain already has an ancestry link
-   * (ancestry requires a connected chain from the root).
-   */
-  async function checkUnlinkedProviders(
-    runId: string, personId: string, displayName: string, childHasAncestry: boolean,
-  ): Promise<{ issues: AuditIssue[]; linkedSources: Set<string> }> {
-    const linked = await store.queryAll<{ source: string }>(
-      'SELECT DISTINCT source FROM external_identity WHERE person_id = @personId',
-      { personId }
-    );
-
-    const linkedSources = new Set(linked.map(l => l.source));
-
-    // Only flag if person has at least one provider link (otherwise they're likely too old/mythological)
-    if (linkedSources.size === 0) return { issues: [], linkedSources };
-
-    const issues: AuditIssue[] = [];
-    const currentStr = [...linkedSources].join(',');
-
-    for (const provider of PRIMARY_PROVIDERS) {
-      if (linkedSources.has(provider)) continue;
-      // Only flag ancestry if the child in the chain is already linked to ancestry
-      if (provider === 'ancestry' && !childHasAncestry) continue;
-      issues.push(makeIssue(
-        runId, personId, 'unlinked_provider', 'info',
-        `${displayName} is linked to ${currentStr} but not ${provider}`,
-        currentStr, provider, provider,
-      ));
-    }
-    for (const provider of OPTIONAL_PROVIDERS) {
-      if (linkedSources.has(provider)) continue;
-      issues.push(makeIssue(
-        runId, personId, 'unlinked_provider', 'hint',
-        `${displayName} is linked to ${currentStr} but not ${provider}`,
-        currentStr, provider, provider,
-      ));
-    }
-
-    return { issues, linkedSources };
-  }
-
   function checkDateMismatches(
     runId: string,
     personId: string,
@@ -282,13 +236,12 @@ export function createAuditChecks(store: AuditStore) {
 
   async function auditPerson(
     runId: string, dbId: string, personId: string, checksEnabled: AuditIssueType[],
-    childHasAncestry: boolean, checkedPersonIds: ReadonlySet<string>,
-  ): Promise<{ issues: AuditIssue[]; displayName?: string; linkedSources: Set<string> }> {
+    checkedPersonIds: ReadonlySet<string>,
+  ): Promise<{ issues: AuditIssue[]; displayName?: string }> {
     const vitals = await getPersonVitals(personId);
-    if (!vitals) return { issues: [], linkedSources: new Set() };
+    if (!vitals) return { issues: [] };
 
     const issues: AuditIssue[] = [];
-    let linkedSources = new Set<string>();
     const checkVitals = checksEnabled.includes('date_mismatch') || checksEnabled.includes('place_mismatch');
     const checkName = checksEnabled.includes('name_mismatch');
     const checkParents = checksEnabled.includes('missing_parents');
@@ -342,18 +295,6 @@ export function createAuditChecks(store: AuditStore) {
     if (checksEnabled.includes('orphaned_edge')) {
       issues.push(...await checkOrphanedEdges(runId, vitals.personId));
     }
-    if (checksEnabled.includes('unlinked_provider')) {
-      const result = await checkUnlinkedProviders(runId, vitals.personId, vitals.displayName, childHasAncestry);
-      issues.push(...result.issues);
-      linkedSources = result.linkedSources;
-    } else {
-      // Still need linked sources for ancestry chain tracking even if check is disabled
-      const linked = await store.queryAll<{ source: string }>(
-        'SELECT DISTINCT source FROM external_identity WHERE person_id = @personId',
-        { personId }
-      );
-      linkedSources = new Set(linked.map(l => l.source));
-    }
     if (checksEnabled.includes('date_mismatch')) {
       issues.push(...checkDateMismatches(runId, vitals.personId, vitals.displayName, crossSourceVitalValues));
     }
@@ -361,7 +302,7 @@ export function createAuditChecks(store: AuditStore) {
       issues.push(...checkPlaceMismatches(runId, vitals.personId, vitals.displayName, crossSourceVitalValues));
     }
 
-    return { issues, displayName: vitals.displayName, linkedSources };
+    return { issues, displayName: vitals.displayName };
   }
 
   return { auditPerson };

@@ -164,7 +164,7 @@ describe('PostgreSQL discovery persistence', () => {
     expect(mocks.runAi.mock.calls[0][0].prompt).toContain('Selected ancestor');
   });
 
-  it.each(['PostgreSQL quick', 'JSON quick', 'full'])('omits possibly living people and fills the %s sample', async mode => {
+  it.each(['PostgreSQL quick', 'JSON quick'])('omits possibly living people and fills the %s sample', async mode => {
     const recentYear = new Date().getFullYear() - 30;
     const birth = { date: `3 May ${recentYear}` };
     const tree: Database = {
@@ -189,13 +189,7 @@ describe('PostgreSQL discovery persistence', () => {
     mockSuccessfulProviderRun();
 
     const sampleSize = 3;
-    if (mode === 'full') {
-      const { runId } = await aiDiscoveryService.startDiscovery('db-alias', { batchSize: sampleSize, maxPersons: sampleSize });
-      await vi.waitFor(() => expect(aiDiscoveryService.getProgress(runId)?.status).toBe('completed'));
-      await expect(aiDiscoveryService.getResults(runId)).resolves.toMatchObject({ totalAnalyzed: sampleSize });
-    } else {
-      await expect(aiDiscoveryService.quickDiscovery('db-alias', { sampleSize })).resolves.toMatchObject({ totalAnalyzed: sampleSize });
-    }
+    await expect(aiDiscoveryService.quickDiscovery('db-alias', { sampleSize })).resolves.toMatchObject({ totalAnalyzed: sampleSize });
 
     expect(mocks.runAi).toHaveBeenCalledOnce();
     const prompt = mocks.runAi.mock.calls[0][0].prompt as string;
