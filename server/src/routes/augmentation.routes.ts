@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
+import { PHOTO_MIME_TYPES, type PhotoExtension } from '../utils/photo-formats.js';
 import type { PlatformType } from '@fsf/shared';
 import { augmentationService } from '../services/augmentation.service.js';
 import { linkWikipedia, linkAncestry, linkWikiTree, linkLinkedIn } from '../services/platform-linking.service.js';
@@ -32,8 +33,8 @@ function servePhoto(getPath: (id: string) => string | null, label: string) {
       return;
     }
 
-    const ext = path.extname(photoPath).toLowerCase();
-    const contentType = ext === '.png' ? 'image/png' : 'image/jpeg';
+    const extension = path.extname(photoPath).slice(1).toLowerCase() as PhotoExtension;
+    const contentType = PHOTO_MIME_TYPES[extension];
 
     res.setHeader('Content-Type', contentType);
     res.setHeader('Cache-Control', 'public, max-age=86400');
