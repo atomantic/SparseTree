@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { User } from 'lucide-react';
+import { User } from '../../lib/icons';
 import toast from 'react-hot-toast';
 import type { PersonFamily } from '@fsf/shared';
 import { api } from '../../services/api';

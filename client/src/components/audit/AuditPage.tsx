@@ -17,7 +17,7 @@ import {
   Undo2,
   CheckCheck,
   XCircle,
-} from 'lucide-react';
+} from '../../lib/icons';
 import toast from 'react-hot-toast';
 import { api } from '../../services/api';
 import { AuditTreeView } from './AuditTreeView';

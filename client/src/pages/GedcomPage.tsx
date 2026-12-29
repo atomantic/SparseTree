@@ -10,7 +10,7 @@ import {
   AlertCircle,
   Users,
   Home
-} from 'lucide-react';
+} from '../lib/icons';
 import toast from 'react-hot-toast';
 import { AccessibleDialog } from '../components/ui/AccessibleDialog';
 import { api } from '../services/api';

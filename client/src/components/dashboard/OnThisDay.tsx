@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar, Cake, Cross, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
+import { Calendar, Cake, Cross, ChevronLeft, ChevronRight, RotateCcw } from '../../lib/icons';
 import type { OnThisDayEvent, DatabaseInfo } from '@fsf/shared';
 import { api } from '../../services/api';
 

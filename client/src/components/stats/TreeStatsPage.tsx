@@ -15,7 +15,7 @@ import {
   Type,
   Clock,
   Briefcase,
-} from 'lucide-react';
+} from '../../lib/icons';
 import type { TreeStats, DatabaseInfo } from '@fsf/shared';
 import { api } from '../../services/api';
 
