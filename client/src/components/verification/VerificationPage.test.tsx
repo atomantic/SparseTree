@@ -1,12 +1,12 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { afterEach, expect, it, vi } from 'vitest';
-import type { VerificationItem } from '@fsf/shared';
+import { MemoryRouter, Route, Routes } from '../../lib/router';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { VerificationItem, VerificationSavedDecision } from '@fsf/shared';
 import { verificationApi } from '../../services/verification-api';
 import { VerificationPage } from './VerificationPage';
 
 vi.mock('../../services/verification-api', () => ({
-  verificationApi: { next: vi.fn(), overview: vi.fn(), decide: vi.fn() },
+  verificationApi: { next: vi.fn(), overview: vi.fn(), decide: vi.fn(), listDecisions: vi.fn(), clear: vi.fn() },
 }));
 
 const root: VerificationItem = {
@@ -26,9 +26,24 @@ function openQueue() {
   );
 }
 
+beforeEach(() => {
+  vi.mocked(verificationApi.listDecisions).mockResolvedValue([]);
+});
+
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
+});
+
+it('links a parent review to the child’s person page for removal', async () => {
+  vi.mocked(verificationApi.next).mockResolvedValue({
+    ...root,
+    subject: { subjectType: 'parent_edge', personId: 'root', parentId: 'parent' },
+    parent: { ...root.person, id: 'parent', name: 'Parent Person' },
+  });
+  openQueue();
+  const remove = await screen.findByRole('link', { name: 'Remove this link on the person page' });
+  expect(remove.getAttribute('href')).toBe('/person/db/root');
 });
 
 it('keeps skips in the current visit and resumes at the first undecided subject on reopening', async () => {
@@ -92,4 +107,53 @@ it('preserves the note on transient failure and reloads when the subject disappe
   await screen.findByText('This subject is no longer available. Your decision was not saved.');
   await screen.findByText('No subjects are awaiting verification.');
   expect(verificationApi.next).toHaveBeenCalledTimes(2);
+});
+
+it('shows saved decisions after reopening and returns cleared subjects to the queue', async () => {
+  const rejected: VerificationSavedDecision = {
+    decisionId: 'rejected-link',
+    subject: { subjectType: 'parent_edge', personId: 'root', parentId: 'parent' },
+    personName: 'Root Person',
+    parentName: 'Other Person',
+    decision: 'rejected',
+    note: 'Conflicting birth dates',
+    decidedAt: '2026-01-01T12:00:00.000Z',
+  };
+  let research: VerificationSavedDecision | undefined;
+  vi.mocked(verificationApi.next).mockImplementation(async () => research ? null : root);
+  vi.mocked(verificationApi.listDecisions).mockImplementation(async (_dbId, decision) => {
+    if (decision === 'rejected') return [rejected];
+    return decision === 'needs_research' && research ? [research] : [];
+  });
+  vi.mocked(verificationApi.decide).mockImplementation(async (_dbId, input) => {
+    research = { ...rejected, decisionId: 'research', subject: root.subject, parentName: null, decision: input.decision, note: input.note ?? null };
+    return null;
+  });
+  vi.mocked(verificationApi.clear).mockImplementation(async () => {
+    research = undefined;
+    return null;
+  });
+
+  const { unmount } = openQueue();
+  const note = await screen.findByRole('textbox', { name: 'Note (optional)' });
+  fireEvent.change(note, { target: { value: 'Find baptism' } });
+  fireEvent.click(screen.getByRole('button', { name: /^Needs research/ }));
+  await screen.findByText('Find baptism');
+  unmount();
+
+  openQueue();
+  const savedNote = await screen.findByText('Find baptism');
+  expect(savedNote.closest('li')?.querySelector('time')?.dateTime).toBe(rejected.decidedAt);
+  const filter = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Decision' });
+  expect(filter.value).toBe('needs_research');
+  fireEvent.change(filter, { target: { value: 'rejected' } });
+  await screen.findByText('Conflicting birth dates');
+  expect(screen.getByRole('link', { name: 'Root Person' }).getAttribute('href')).toBe('/person/db/root');
+  expect(screen.getByRole('link', { name: 'Parent Other Person' }).getAttribute('href')).toBe('/person/db/parent');
+
+  fireEvent.change(filter, { target: { value: 'needs_research' } });
+  fireEvent.click(await screen.findByRole('button', { name: 'Review again for Root Person' }));
+  expect(verificationApi.clear).toHaveBeenCalledWith('db', root.subject);
+  await screen.findByRole('heading', { name: 'Root Person' });
+  expect(screen.queryByText('Find baptism')).toBeNull();
 });

@@ -1,6 +1,7 @@
 import fs from 'fs';
+import path from 'path';
 import type { BuiltInProvider, ProviderCache } from '@fsf/shared';
-import { getLocalPhotoSuffix, PROVIDER_CACHE_DIR, requireFileId, resolveInside } from './paths.js';
+import { ensureDir, getLocalPhotoSuffix, PROVIDER_CACHE_DIR, requireFileId, resolveInside } from './paths.ts';
 
 /**
  * Get the photo filename suffix for a provider (e.g., '-ancestry', '-wikitree')
@@ -25,4 +26,11 @@ export function getCachedProviderData(provider: BuiltInProvider, externalId: str
 
   const content = fs.readFileSync(cachePath, 'utf-8');
   return JSON.parse(content) as ProviderCache;
+}
+
+/** Save provider data to cache. */
+export function saveProviderCache(cache: ProviderCache): void {
+  const cachePath = resolveProviderCacheFile(cache.provider, cache.externalId);
+  ensureDir(path.dirname(cachePath));
+  fs.writeFileSync(cachePath, JSON.stringify(cache, null, 2));
 }

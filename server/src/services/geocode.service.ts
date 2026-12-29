@@ -6,8 +6,8 @@
  * re-querying Nominatim.
  */
 
-import { postgresService } from '../db/postgres.service.js';
-import { logger } from '../lib/logger.js';
+import { postgresService } from '../db/postgres.service.ts';
+import { logger } from '../lib/logger.ts';
 
 const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
 const APP_VERSION = process.env.npm_package_version ?? 'unknown';

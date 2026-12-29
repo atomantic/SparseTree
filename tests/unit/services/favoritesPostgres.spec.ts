@@ -7,12 +7,13 @@ const mocks = vi.hoisted(() => ({
   run: vi.fn(),
   transaction: vi.fn(),
   transactionRun: vi.fn(),
+  transactionQueryOne: vi.fn(),
   isPostgresEnabled: vi.fn(),
   resolveDbId: vi.fn(),
   getAugmentation: vi.fn(),
 }));
 
-vi.mock('../../../server/src/db/postgres.service.js', () => ({
+vi.mock('../../../server/src/db/postgres.service.ts', () => ({
   postgresService: {
     queryOne: mocks.queryOne,
     queryAll: mocks.queryAll,
@@ -20,17 +21,18 @@ vi.mock('../../../server/src/db/postgres.service.js', () => ({
     transaction: mocks.transaction,
   },
 }));
-vi.mock('../../../server/src/services/database.service.js', () => ({
+vi.mock('../../../server/src/services/database.service.ts', () => ({
   databaseService: {
     isPostgresEnabled: mocks.isPostgresEnabled,
+    assertWritable: mocks.isPostgresEnabled,
     resolveDbId: mocks.resolveDbId,
   },
 }));
-vi.mock('../../../server/src/services/augmentation.service.js', () => ({
+vi.mock('../../../server/src/services/augmentation.service.ts', () => ({
   augmentationService: { getAugmentation: mocks.getAugmentation, saveAugmentation: vi.fn() },
 }));
-vi.mock('../../../server/src/utils/paths.js', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../../../server/src/utils/paths.js')>(),
+vi.mock('../../../server/src/utils/paths.ts', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../server/src/utils/paths.ts')>(),
   DATA_DIR: '/tmp/sparsetree-favorites-spec',
   AUGMENT_DIR: '/tmp/sparsetree-favorites-spec/augment',
   PHOTOS_DIR: '/tmp/sparsetree-favorites-spec/photos',
@@ -39,7 +41,7 @@ vi.mock('../../../server/src/utils/paths.js', async (importOriginal) => ({
   localPhotoRoute: vi.fn(() => undefined),
 }));
 
-let favoritesService: typeof import('../../../server/src/services/favorites.service.js').favoritesService;
+let favoritesService: typeof import('../../../server/src/services/favorites.service.ts').favoritesService;
 
 describe('PostgreSQL-backed database favorites', () => {
   beforeEach(async () => {
@@ -49,9 +51,14 @@ describe('PostgreSQL-backed database favorites', () => {
     mocks.resolveDbId.mockResolvedValue('db-canonical');
     mocks.getAugmentation.mockResolvedValue(null);
     vi.spyOn(fs, 'existsSync').mockReturnValue(false);
-    mocks.transaction.mockImplementation(async (work: (tx: { run: typeof mocks.transactionRun }) => Promise<void>) =>
-      work({ run: mocks.transactionRun })
+    mocks.transaction.mockImplementation(async (work) =>
+      work({ queryOne: mocks.transactionQueryOne, run: mocks.transactionRun })
     );
+    mocks.transactionQueryOne.mockImplementation(async (sql: string) => {
+      if (sql.includes('FROM database_info')) return { legacy_covered: false };
+      if (sql.includes('INSERT INTO migration')) return { name: 'seed marker' };
+      return { person_id: 'person-canonical' };
+    });
     mocks.queryOne.mockImplementation(async (sql: string) => {
       if (sql.includes('SELECT person_id FROM person')) return { person_id: 'person-canonical' };
       if (sql.includes('INSERT INTO favorite')) {
@@ -73,12 +80,12 @@ describe('PostgreSQL-backed database favorites', () => {
     });
     mocks.queryAll.mockResolvedValue([]);
     mocks.run.mockResolvedValue({ rowCount: 1 });
-    ({ favoritesService } = await import('../../../server/src/services/favorites.service.js'));
+    ({ favoritesService } = await import('../../../server/src/services/favorites.service.ts'));
   });
 
   afterEach(() => vi.restoreAllMocks());
 
-  it('seeds JSON backups once, without overwriting PostgreSQL favorites', async () => {
+  it('keeps a removal after restart even if a JSON backup is still present', async () => {
     vi.mocked(fs.existsSync).mockReturnValue(true);
     vi.spyOn(fs, 'readdirSync').mockImplementation((directory) =>
       (String(directory).endsWith('/favorites') ? ['db-alias'] : ['FS-PERSON.json']) as never
@@ -106,10 +113,26 @@ describe('PostgreSQL-backed database favorites', () => {
         addedAt: '2026-09-26T08:00:00.000Z',
       }),
     );
-    expect(mocks.transactionRun).toHaveBeenCalledWith(
+    expect(mocks.transactionQueryOne).toHaveBeenCalledWith(
       expect.stringContaining('INSERT INTO migration'),
-      { name: 'postgres_003_favorites_backfill' },
+      { name: 'postgres_003_favorites_backfill:db-canonical' },
     );
+
+    vi.spyOn(fs, 'unlinkSync').mockImplementation(() => undefined);
+    expect(await favoritesService.removeDbFavorite('db-canonical', 'FS-PERSON')).toBe(true);
+    mocks.transactionRun.mockClear();
+    mocks.transactionQueryOne.mockImplementation(async (sql: string) =>
+      sql.includes('FROM database_info') ? { legacy_covered: false } : undefined
+    );
+    mocks.queryOne.mockImplementation(async (sql: string) =>
+      sql.includes('SELECT person_id FROM person') ? { person_id: 'person-canonical' } : undefined
+    );
+    vi.resetModules();
+    ({ favoritesService } = await import('../../../server/src/services/favorites.service.ts'));
+
+    await expect(favoritesService.getDbFavorite('db-alias', 'FS-PERSON')).resolves.toBeNull();
+    expect(mocks.transaction).toHaveBeenCalledTimes(2);
+    expect(mocks.transactionRun).not.toHaveBeenCalled();
   });
 
   it('resolves database and FamilySearch identifiers when reading a favorite', async () => {
@@ -157,8 +180,8 @@ describe('PostgreSQL-backed database favorites', () => {
           tags: ['artist'],
           added_at: new Date('2026-09-27T08:00:00.000Z'),
           display_name: 'Ada Example',
-          birth_date: '1815',
-          death_date: '1852',
+          birth_year: 1815,
+          death_year: 1852,
           external_id: 'FS-PERSON',
         }];
       }
@@ -199,7 +222,7 @@ describe('PostgreSQL-backed database favorites', () => {
     mocks.queryAll.mockImplementation(async (sql: string) => sql.includes('favorite_page') ? [{
       person_id: 'person-canonical', db_ids: ['db-new', 'db-old'], why_interesting: 'Latest explanation',
       tags: ['writer'], added_at: new Date('2026-09-27T08:00:00Z'), display_name: 'Ada Example',
-      birth_date: null, death_date: null, external_id: null,
+      birth_year: null, death_year: null, external_id: null,
     }] : []);
 
     const result = await favoritesService.listFavorites(2, 1);

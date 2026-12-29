@@ -3,8 +3,8 @@
  * Also detects cyclic relationships (time travelers!)
  */
 
-import type { Graph } from './types.js';
-import { logger } from '../logger.js';
+import type { Graph } from './types.ts';
+import { logger } from '../logger.ts';
 
 /**
  * Reconstruct the ancestor set for a node by walking the parent chain.

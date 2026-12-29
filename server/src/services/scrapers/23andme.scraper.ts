@@ -1,7 +1,7 @@
-import { Page } from 'playwright';
-import type { ProviderTreeInfo, ScrapedPersonData } from '@fsf/shared';
-import type { ProviderScraper, LoginSelectors } from './base.scraper.js';
-import { PROVIDER_DEFAULTS, performLoginWithSelectors } from './base.scraper.js';
+import type { Page } from 'playwright';
+import type { ScrapedPersonData } from '@fsf/shared';
+import type { ProviderScraper, LoginSelectors } from './base.scraper.ts';
+import { PROVIDER_DEFAULTS, performLoginWithSelectors } from './base.scraper.ts';
 
 const PROVIDER_INFO = PROVIDER_DEFAULTS['23andme'];
 
@@ -9,7 +9,6 @@ const LOGIN_SELECTORS: LoginSelectors = {
   usernameInput: 'input[name="email"], input[type="email"]',
   passwordInput: 'input[name="password"], input[type="password"]',
   submitButton: 'button[type="submit"]',
-  successIndicator: '[data-test="user-menu"], .user-avatar, .profile-menu',
   errorIndicator: '.error, .error-message, [data-test="error-message"]'
 };
 
@@ -18,10 +17,7 @@ const LOGIN_SELECTORS: LoginSelectors = {
  */
 export const twentyThreeAndMeScraper: ProviderScraper = {
   provider: '23andme',
-  displayName: PROVIDER_INFO.displayName,
   loginUrl: PROVIDER_INFO.loginUrl,
-  treeUrlPattern: PROVIDER_INFO.treeUrlPattern,
-  loginSelectors: LOGIN_SELECTORS,
 
   async checkLoginStatus(page: Page): Promise<boolean> {
     const url = page.url();
@@ -62,17 +58,6 @@ export const twentyThreeAndMeScraper: ProviderScraper = {
     ).catch(() => undefined);
 
     return { name, userId: undefined };
-  },
-
-  async listTrees(_page: Page): Promise<ProviderTreeInfo[]> {
-    // 23andMe has a single family tree per account
-    return [{
-      provider: '23andme',
-      treeId: 'default',
-      treeName: '23andMe Family Tree',
-      personCount: undefined,
-      rootPersonId: undefined
-    }];
   },
 
   async scrapePersonById(page: Page, externalId: string): Promise<ScrapedPersonData> {
@@ -138,85 +123,6 @@ export const twentyThreeAndMeScraper: ProviderScraper = {
     }
 
     return data;
-  },
-
-  async *scrapeAncestors(
-    page: Page,
-    rootId: string,
-    maxGenerations = 10
-  ): AsyncGenerator<ScrapedPersonData, void, undefined> {
-    // Navigate to tree first
-    await page.goto('https://you.23andme.com/family/tree/', { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(3000);
-
-    // Try to extract all tree data at once from page state
-    const allPeople = await page.evaluate(() => {
-      // @ts-expect-error Accessing page's global state
-      const treeData = window.__TREE_DATA__ || window.treeData;
-      return treeData?.people || {};
-    }).catch(() => ({}));
-
-    const visited = new Set<string>();
-    const queue: Array<{ id: string; generation: number }> = [{ id: rootId, generation: 0 }];
-
-    while (queue.length > 0) {
-      const current = queue.shift()!;
-
-      if (visited.has(current.id) || current.generation > maxGenerations) {
-        continue;
-      }
-
-      visited.add(current.id);
-
-      const rawPerson = allPeople[current.id];
-      if (!rawPerson) continue;
-
-      const personData: ScrapedPersonData = {
-        externalId: current.id,
-        provider: '23andme',
-        name: rawPerson.name || rawPerson.displayName || '',
-        sourceUrl: `https://you.23andme.com/family/tree/#${current.id}`,
-        scrapedAt: new Date().toISOString()
-      };
-
-      if (rawPerson.birthDate || rawPerson.birthLocation) {
-        personData.birth = { date: rawPerson.birthDate, place: rawPerson.birthLocation };
-      }
-      if (rawPerson.deathDate || rawPerson.deathLocation) {
-        personData.death = { date: rawPerson.deathDate, place: rawPerson.deathLocation };
-      }
-      if (rawPerson.photoUrl) {
-        personData.photoUrl = rawPerson.photoUrl;
-      }
-      if (rawPerson.sex || rawPerson.gender) {
-        const g = (rawPerson.sex || rawPerson.gender).toLowerCase();
-        personData.gender = g === 'male' || g === 'm' ? 'male' : g === 'female' || g === 'f' ? 'female' : 'unknown';
-      }
-
-      const fatherId = rawPerson.fatherId;
-      const motherId = rawPerson.motherId;
-
-      personData.fatherExternalId = fatherId;
-      personData.motherExternalId = motherId;
-
-      yield personData;
-
-      // Add parents to queue
-      if (fatherId && !visited.has(fatherId)) {
-        queue.push({ id: fatherId, generation: current.generation + 1 });
-      }
-      if (motherId && !visited.has(motherId)) {
-        queue.push({ id: motherId, generation: current.generation + 1 });
-      }
-    }
-  },
-
-  getPersonUrl(externalId: string): string {
-    return `https://you.23andme.com/family/tree/#${externalId}`;
-  },
-
-  getPersonEditUrl(externalId: string): string {
-    return `https://you.23andme.com/family/tree/#${externalId}`;
   },
 
   async performLogin(page: Page, username: string, password: string): Promise<boolean> {

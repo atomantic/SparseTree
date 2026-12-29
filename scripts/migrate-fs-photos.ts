@@ -10,7 +10,7 @@
  * - {personId}-wiki.jpg
  * - {personId}-familysearch.jpg  <- NEW
  *
- * Run with: npx tsx scripts/migrate-fs-photos.ts [--dry-run]
+ * Run with: node scripts/migrate-fs-photos.ts [--dry-run]
  */
 
 import fs from 'fs';

@@ -10,6 +10,7 @@ interface StartupLogger {
 interface StartServerOptions {
   httpServer: Server;
   runMigrations: () => Promise<{ applied: string[]; skipped: string[]; unavailable?: boolean }>;
+  recoverAudits: () => Promise<void>;
   closeDatabase: () => void | Promise<void>;
   autoConnectToBrowser: () => void;
   logger: StartupLogger;
@@ -17,10 +18,11 @@ interface StartServerOptions {
   port: number;
 }
 
-/** Run database migrations before opening the HTTP listener. */
+/** Prepare the query store before opening the HTTP listener. */
 export async function startServer({
   httpServer,
   runMigrations,
+  recoverAudits,
   closeDatabase,
   autoConnectToBrowser,
   logger,
@@ -35,6 +37,15 @@ export async function startServer({
       logger.ok('server', `Applied ${applied.length} migration(s): ${applied.join(', ')}`);
     } else {
       logger.ok('server', 'PostgreSQL schema is up to date');
+    }
+
+    if (!unavailable) {
+      try {
+        await recoverAudits();
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        logger.warn('server', `Could not recover interrupted audits: ${message}`);
+      }
     }
 
     await new Promise<void>((resolve, reject) => {

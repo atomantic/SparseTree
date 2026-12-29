@@ -1,24 +1,23 @@
-import { Router, Request, Response } from 'express';
+import { createRouter, type Request, type Response } from '../lib/http.ts';
 import fs from 'fs';
 import path from 'path';
-import type { ProviderPersonMapping, PlatformType } from '@fsf/shared';
-import { augmentationService } from '../services/augmentation.service.js';
-import { linkWikipedia, linkAncestry, linkWikiTree, linkLinkedIn } from '../services/platform-linking.service.js';
+import { PHOTO_MIME_TYPES, type PhotoExtension } from '../utils/photo-formats.ts';
+import type { PlatformType } from '@fsf/shared';
+import { augmentationService } from '../services/augmentation.service.ts';
+import { linkWikipedia, linkAncestry, linkWikiTree, linkLinkedIn } from '../services/platform-linking.service.ts';
 import {
-  getWikiPhotoPath, hasWikiPhoto,
-  getAncestryPhotoPath, hasAncestryPhoto,
-  getWikiTreePhotoPath, hasWikiTreePhoto,
-  getFamilySearchPhotoPath, hasFamilySearchPhoto,
-  getLinkedInPhotoPath, hasLinkedInPhoto,
+  getWikiPhotoPath,
+  getAncestryPhotoPath,
+  getWikiTreePhotoPath,
+  getFamilySearchPhotoPath,
+  getLinkedInPhotoPath,
   fetchPhotoFromPlatform,
-} from '../services/augmentation-photo.service.js';
-import { getProviderMappings, addProviderMapping, removeProviderMapping } from '../services/provider-mapping.service.js';
-import { logger } from '../lib/logger.js';
-import { sanitizePersonId, isValidUrl } from '../utils/validation.js';
-import { InvalidPathError } from '../utils/paths.js';
-import { asyncHandler } from '../utils/asyncHandler.js';
+} from '../services/augmentation-photo.service.ts';
+import { logger } from '../lib/logger.ts';
+import { sanitizePersonId, isValidUrl } from '../utils/validation.ts';
+import { asyncHandler } from '../utils/asyncHandler.ts';
 
-const router = Router();
+const router = createRouter();
 
 /**
  * Factory for photo-serve route handlers.
@@ -34,8 +33,8 @@ function servePhoto(getPath: (id: string) => string | null, label: string) {
       return;
     }
 
-    const ext = path.extname(photoPath).toLowerCase();
-    const contentType = ext === '.png' ? 'image/png' : 'image/jpeg';
+    const extension = path.extname(photoPath).slice(1).toLowerCase() as PhotoExtension;
+    const contentType = PHOTO_MIME_TYPES[extension];
 
     res.setHeader('Content-Type', contentType);
     res.setHeader('Cache-Control', 'public, max-age=86400');
@@ -47,19 +46,6 @@ function servePhoto(getPath: (id: string) => string | null, label: string) {
       }
     });
     stream.pipe(res);
-  };
-}
-
-/**
- * Factory for photo-exists check handlers.
- * All providers use the same pattern: sanitize ID, check existence, return JSON.
- */
-function checkPhotoExists(hasPhoto: (id: string) => boolean) {
-  return async (req: Request<{ personId: string }>, res: Response) => {
-    const personId = sanitizePersonId(req.params.personId);
-    const exists = hasPhoto(personId);
-    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-    res.json({ success: true, data: { exists } });
   };
 }
 
@@ -86,15 +72,9 @@ function linkPlatform(
       return;
     }
 
-    const data = await linkFn(personId, url).catch(err => {
-      logger.error('augment', `Error linking ${label}: ${err.message}`);
-      res.status(500).json({ success: false, error: err.message });
-      return null;
-    });
-
-    if (data) {
-      res.json({ success: true, data });
-    }
+    await augmentationService.assertWritable();
+    const data = await linkFn(personId, url);
+    res.json({ success: true, data });
   });
 }
 
@@ -130,17 +110,11 @@ router.put('/:personId', async (req: Request<{ personId: string }>, res: Respons
 // Serve Wikipedia photo
 router.get('/:personId/wiki-photo', servePhoto(id => getWikiPhotoPath(id), 'Wiki'));
 
-// Check if wiki photo exists
-router.get('/:personId/wiki-photo/exists', checkPhotoExists(id => hasWikiPhoto(id)));
-
 // Link an Ancestry profile to a person
 router.post('/:personId/ancestry', linkPlatform('ancestry.com', 'Ancestry', (id, url) => linkAncestry(id, url)));
 
 // Serve Ancestry photo
 router.get('/:personId/ancestry-photo', servePhoto(id => getAncestryPhotoPath(id), 'Ancestry'));
-
-// Check if ancestry photo exists
-router.get('/:personId/ancestry-photo/exists', checkPhotoExists(id => hasAncestryPhoto(id)));
 
 // Link a WikiTree profile to a person
 router.post('/:personId/wikitree', linkPlatform('wikitree.com', 'WikiTree', (id, url) => linkWikiTree(id, url)));
@@ -148,23 +122,14 @@ router.post('/:personId/wikitree', linkPlatform('wikitree.com', 'WikiTree', (id,
 // Serve WikiTree photo
 router.get('/:personId/wikitree-photo', servePhoto(id => getWikiTreePhotoPath(id), 'WikiTree'));
 
-// Check if wikitree photo exists
-router.get('/:personId/wikitree-photo/exists', checkPhotoExists(id => hasWikiTreePhoto(id)));
-
 // Serve FamilySearch photo
 router.get('/:personId/familysearch-photo', servePhoto(id => getFamilySearchPhotoPath(id), 'FamilySearch'));
-
-// Check if FamilySearch photo exists
-router.get('/:personId/familysearch-photo/exists', checkPhotoExists(id => hasFamilySearchPhoto(id)));
 
 // Link a LinkedIn profile to a person
 router.post('/:personId/linkedin', linkPlatform('linkedin.com', 'LinkedIn', (id, url) => linkLinkedIn(id, url)));
 
 // Serve LinkedIn photo
 router.get('/:personId/linkedin-photo', servePhoto(id => getLinkedInPhotoPath(id), 'LinkedIn'));
-
-// Check if LinkedIn photo exists
-router.get('/:personId/linkedin-photo/exists', checkPhotoExists(id => hasLinkedInPhoto(id)));
 
 // Fetch and download photo from a linked platform
 router.post('/:personId/fetch-photo/:platform', async (req: Request<{ personId: string; platform: string }>, res: Response) => {
@@ -177,71 +142,20 @@ router.post('/:personId/fetch-photo/:platform', async (req: Request<{ personId: 
     return;
   }
 
-  const data = await fetchPhotoFromPlatform(personId, platform as any).catch(err => {
-    if (err instanceof InvalidPathError) throw err;
-    logger.error('augment', `Error fetching photo from ${platform}: ${err.message}`);
-    res.status(500).json({ success: false, error: err.message });
-    return null;
-  });
-
-  if (data) {
-    res.json({ success: true, data });
-  }
-});
-
-// Get all provider mappings for a person
-router.get('/:personId/provider-links', async (req: Request<{ personId: string }>, res: Response) => {
-  const personId = sanitizePersonId(req.params.personId);
-  const mappings = await getProviderMappings(personId);
-  res.json({ success: true, data: mappings });
-});
-
-// Link a person to a provider
-router.post('/:personId/provider-link', async (req: Request<{ personId: string }>, res: Response) => {
-  const personId = sanitizePersonId(req.params.personId);
-  const { providerId, platform, url, externalId, confidence, matchedBy } = req.body;
-
-  if (!providerId) {
-    res.status(400).json({ success: false, error: 'Provider ID is required' });
-    return;
-  }
-
-  if (!platform) {
-    res.status(400).json({ success: false, error: 'Platform is required' });
-    return;
-  }
-
-  if (!url) {
-    res.status(400).json({ success: false, error: 'URL is required' });
-    return;
-  }
-
-  const mapping: Omit<ProviderPersonMapping, 'linkedAt'> = {
-    providerId,
-    platform: platform as PlatformType,
-    url,
-    externalId,
-    confidence: confidence || 'medium',
-    matchedBy: matchedBy || 'manual',
-  };
-
-  const data = await addProviderMapping(personId, mapping);
+  const data = await fetchPhotoFromPlatform(personId, platform as PlatformType);
   res.json({ success: true, data });
 });
 
-// Unlink a person from a provider
-router.delete('/:personId/provider-link/:providerId', async (req: Request<{ personId: string; providerId: string }>, res: Response) => {
+router.delete('/:personId/platforms/:platform', asyncHandler(async (req: Request<{ personId: string; platform: string }>, res: Response) => {
   const personId = sanitizePersonId(req.params.personId);
-  const { providerId } = req.params;
-
-  const data = await removeProviderMapping(personId, providerId);
-
-  if (!data) {
-    res.status(404).json({ success: false, error: 'No augmentation data found' });
+  const { platform } = req.params;
+  if (platform !== 'ancestry' && platform !== 'wikitree' && platform !== 'wikipedia' && platform !== 'linkedin') {
+    res.status(400).json({ success: false, error: 'Unsupported platform' });
     return;
   }
 
+  const data = await augmentationService.removePlatformLink(personId, platform);
   res.json({ success: true, data });
-});
+}));
 
 export const augmentationRouter = router;

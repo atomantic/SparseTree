@@ -8,12 +8,12 @@
  */
 
 import type { QueryResultRow } from 'pg';
-import { postgresService } from '../db/postgres.service.js';
+import { postgresService } from '../db/postgres.service.ts';
 import {
   resolvePersonIds,
   syncPeople,
   type ExistingIdentityRow,
-} from './postgres-person-sync.js';
+} from './postgres-person-sync.ts';
 import type {
   PostgresRebuildOptions,
   PostgresRebuildResult,
@@ -21,14 +21,18 @@ import type {
   PostgresWriterService,
   WritableDatabase,
   WritablePerson,
-} from './postgres-writer.types.js';
+} from './postgres-writer.types.ts';
 
 export type {
   PostgresRebuildOptions,
   PostgresRebuildResult,
-} from './postgres-writer.types.js';
+} from './postgres-writer.types.ts';
 
 const FAMILYSEARCH_SOURCE = 'familysearch';
+
+export async function lockPostgresRebuild(tx: PostgresTransaction): Promise<void> {
+  await tx.run('SELECT pg_advisory_xact_lock(hashtext(@lockName))', { lockName: 'sparsetree:json-rebuild' });
+}
 
 /** GEDCOM xrefs such as `1` repeat across files, so scope them to the database. */
 function prefixGedcomId(databaseId: string, id: string): string {
@@ -66,6 +70,10 @@ interface ExistingSpouseEdgeRow extends QueryResultRow {
   person2_id: string;
 }
 
+interface RankedIdentityRow extends ExistingIdentityRow {
+  confidence: number | null;
+}
+
 function calculateGenerations(rootExternalId: string, database: WritableDatabase): Map<string, number> {
   const generations = new Map<string, number>();
   const queue: Array<{ externalId: string; generation: number }> = [
@@ -100,7 +108,7 @@ async function syncRelationships(
     const childId = personIds.get(externalId)!;
     for (const [index, parentExternalId] of person.parents.entries()) {
       const parentId = parentExternalId ? personIds.get(parentExternalId) : undefined;
-      if (!parentId) continue;
+      if (!parentId || parentId === childId) continue;
       const parentRole = index === 0 ? 'father' : index === 1 ? 'mother' : 'parent';
       parentEdges.set(`${childId}:${parentId}`, { childId, parentId, parentRole });
     }
@@ -113,6 +121,19 @@ async function syncRelationships(
         : [spouseId, childId];
       spouseEdges.set(`${person1Id}:${person2Id}`, { person1Id, person2Id });
     }
+  }
+
+  const removedEdges = await tx.queryAll<{ entity_type: 'parent_edge' | 'spouse_edge'; entity_id: string }>(
+    `SELECT entity_type, entity_id
+     FROM local_override
+     WHERE field_name = 'removed' AND (
+       (entity_type = 'parent_edge' AND entity_id = ANY(@parentKeys::text[]))
+       OR (entity_type = 'spouse_edge' AND entity_id = ANY(@spouseKeys::text[]))
+     )`,
+    { parentKeys: [...parentEdges.keys()], spouseKeys: [...spouseEdges.keys()] },
+  );
+  for (const { entity_type, entity_id } of removedEdges) {
+    (entity_type === 'parent_edge' ? parentEdges : spouseEdges).delete(entity_id);
   }
 
   // Reconcile only relationships fully represented by this graph. An edge to
@@ -179,7 +200,6 @@ async function syncRelationships(
 async function syncDatabaseMembership(
   tx: PostgresTransaction,
   databaseId: string,
-  rootExternalId: string,
   rootPersonId: string,
   rootPerson: WritablePerson,
   personIds: Map<string, string>,
@@ -187,24 +207,28 @@ async function syncDatabaseMembership(
   isSample: boolean,
   source: string,
 ): Promise<void> {
+  const personGenerations = new Map<string, number>();
+  for (const [externalId, generation] of generations) {
+    const personId = personIds.get(externalId)!;
+    personGenerations.set(personId, Math.min(personGenerations.get(personId) ?? Infinity, generation));
+  }
   let actualMaxGeneration = 0;
-  for (const generation of generations.values()) {
+  for (const generation of personGenerations.values()) {
     actualMaxGeneration = Math.max(actualMaxGeneration, generation);
   }
   await tx.run(
     `INSERT INTO database_info (
        db_id, root_id, root_name, source_provider, max_generations,
-       person_count, is_sample, updated_at
+       is_sample, updated_at
      ) VALUES (
        @databaseId, @rootPersonId, @rootName, @source,
-       @maxGenerations, @personCount, @isSample, CURRENT_TIMESTAMP
+       @maxGenerations, @isSample, CURRENT_TIMESTAMP
      )
      ON CONFLICT (db_id) DO UPDATE SET
        root_id = EXCLUDED.root_id,
        root_name = EXCLUDED.root_name,
        source_provider = EXCLUDED.source_provider,
        max_generations = EXCLUDED.max_generations,
-       person_count = EXCLUDED.person_count,
        is_sample = EXCLUDED.is_sample,
        updated_at = CURRENT_TIMESTAMP`,
     {
@@ -213,12 +237,11 @@ async function syncDatabaseMembership(
       rootName: rootPerson.name,
       source,
       maxGenerations: actualMaxGeneration,
-      personCount: personIds.size,
       isSample,
     }
   );
 
-  for (const [externalId, personId] of personIds) {
+  for (const personId of new Set(personIds.values())) {
     await tx.run(
       `INSERT INTO database_membership (db_id, person_id, is_root, generation)
        VALUES (@databaseId, @personId, @isRoot, @generation)
@@ -228,22 +251,63 @@ async function syncDatabaseMembership(
       {
         databaseId,
         personId,
-        isRoot: externalId === rootExternalId,
-        generation: generations.get(externalId) ?? 0,
+        isRoot: personId === rootPersonId,
+        generation: personGenerations.get(personId) ?? 0,
       }
     );
   }
 
+  // Walk both ways along relationships from other sources, staying within
+  // this tree's membership. UNION visits each person only once, even in cycles.
   await tx.run(
-    `DELETE FROM database_membership
-     WHERE db_id = @databaseId
-       AND NOT (person_id = ANY(@personIds::text[]))`,
-    { databaseId, personIds: [...personIds.values()] }
+    `WITH RECURSIVE retained(person_id) AS (
+       SELECT unnest(@personIds::text[])
+       UNION
+       SELECT related.person_id
+       FROM retained
+       CROSS JOIN LATERAL (
+         SELECT parent_id AS person_id FROM parent_edge
+         WHERE child_id = retained.person_id AND source <> @source
+         UNION ALL
+         SELECT child_id FROM parent_edge
+         WHERE parent_id = retained.person_id AND source <> @source
+         UNION ALL
+         SELECT person2_id FROM spouse_edge
+         WHERE person1_id = retained.person_id AND source <> @source
+         UNION ALL
+         SELECT person1_id FROM spouse_edge
+         WHERE person2_id = retained.person_id AND source <> @source
+       ) AS related
+       JOIN database_membership AS member
+         ON member.db_id = @databaseId AND member.person_id = related.person_id
+     )
+     DELETE FROM database_membership AS member
+     WHERE member.db_id = @databaseId
+       AND NOT EXISTS (SELECT 1 FROM retained WHERE retained.person_id = member.person_id)`,
+    { databaseId, personIds: [...personIds.values()], source }
+  );
+
+  await tx.run(
+    `UPDATE database_membership SET is_root = FALSE
+     WHERE db_id = @databaseId AND is_root AND person_id <> @rootPersonId`,
+    { databaseId, rootPersonId }
+  );
+  await tx.run(
+    `UPDATE database_info
+     SET person_count = (SELECT COUNT(*) FROM database_membership WHERE db_id = @databaseId)
+     WHERE db_id = @databaseId`,
+    { databaseId }
   );
 }
 
 export function createPostgresWriter(service: PostgresWriterService = postgresService) {
   const isConfigured = (): boolean => service.isConfigured();
+
+  const databaseExists = async (dbId: string): Promise<boolean> => {
+    await service.initDb();
+    const row = await service.queryOne('SELECT 1 FROM database_info WHERE db_id = @dbId', { dbId });
+    return row !== undefined;
+  };
 
   const rebuildDatabase = async ({
     rootExternalId: requestedRootExternalId,
@@ -275,14 +339,12 @@ export function createPostgresWriter(service: PostgresWriterService = postgresSe
       // Natural-key rows such as provider claims/events predate dedicated
       // uniqueness constraints. Serialize rebuilds so two processes cannot
       // both observe an empty key and mint different ULIDs for the same fact.
-      await tx.run(
-        'SELECT pg_advisory_xact_lock(hashtext(@lockName))',
-        { lockName: 'sparsetree:json-rebuild' }
-      );
-      const existingIdentities = await tx.queryAll<ExistingIdentityRow>(
-        `SELECT external_id, person_id
+      await lockPostgresRebuild(tx);
+      const existingIdentities = await tx.queryAll<RankedIdentityRow>(
+        `SELECT external_id, person_id, confidence
          FROM external_identity
-         WHERE source = @source AND external_id = ANY(@externalIds::text[])`,
+         WHERE source = @source AND external_id = ANY(@externalIds::text[])
+         ORDER BY confidence ASC NULLS FIRST, id`,
         { source, externalIds }
       );
       const personIds = resolvePersonIds(externalIds, existingIdentities, canonicalIds);
@@ -290,14 +352,17 @@ export function createPostgresWriter(service: PostgresWriterService = postgresSe
       const databaseId = requestedDatabaseId ?? rootPersonId;
       const generations = calculateGenerations(rootExternalId, database);
 
-      await syncPeople(tx, externalIds, database, personIds, source);
+      // When both aliases occur in the graph, the surviving profile supplies the person facts.
+      const preferred = new Map(existingIdentities.map(row => [row.person_id, row]));
+      const aliases = new Set(existingIdentities.filter(row => source === FAMILYSEARCH_SOURCE
+        && (row.confidence ?? 0) < (preferred.get(row.person_id)?.confidence ?? 0)).map(row => row.external_id));
+      await syncPeople(tx, externalIds.filter(id => !aliases.has(id)), database, personIds, source);
       const relationshipCounts = await syncRelationships(tx, database, personIds, source);
       await syncDatabaseMembership(
         tx,
         databaseId,
-        rootExternalId,
         rootPersonId,
-        rootPerson,
+        aliases.has(rootExternalId) ? database[preferred.get(rootPersonId)!.external_id] : rootPerson,
         personIds,
         generations,
         isSample,
@@ -308,7 +373,7 @@ export function createPostgresWriter(service: PostgresWriterService = postgresSe
         databaseId,
         rootPersonId,
         personIds,
-        personCount: externalIds.length,
+        personCount: new Set(personIds.values()).size,
         ...relationshipCounts,
       };
     });
@@ -316,6 +381,7 @@ export function createPostgresWriter(service: PostgresWriterService = postgresSe
 
   return {
     isConfigured,
+    databaseExists,
     init: service.initDb,
     close: service.closeDb,
     rebuildDatabase,

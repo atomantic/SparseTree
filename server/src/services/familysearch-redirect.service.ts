@@ -8,17 +8,16 @@
  * 1. Detects redirects after browser navigation
  * 2. Extracts the new/surviving FamilySearch ID from the final URL
  * 3. Updates the external_identity mapping to point to the new ID
- * 4. Optionally purges old cached data and fetches fresh data
+ * 4. Keeps the old ID available for historical lookups
  *
  * This is a DRY handler used by both photo scraping and profile sync.
  */
 
-import fs from 'fs';
-import { Page } from 'playwright';
-import { postgresService } from '../db/postgres.service.js';
-import { idMappingService } from './id-mapping.service.js';
-import { logger } from '../lib/logger.js';
-import { PERSON_CACHE_DIR, requireFileId, resolveInside } from '../utils/paths.js';
+import type { Page } from 'playwright';
+import { postgresService } from '../db/postgres.service.ts';
+import { lockPostgresRebuild } from '../lib/postgres-writer.ts';
+import { idMappingService, type IdentityTransaction } from './id-mapping.service.ts';
+import { logger } from '../lib/logger.ts';
 
 export interface RedirectInfo {
   /** Whether a redirect was detected */
@@ -34,15 +33,6 @@ export interface RedirectInfo {
   /** The surviving person's name (if detected from page) */
   survivingPersonName?: string;
   /** Error message if detection failed */
-  error?: string;
-}
-
-export interface SyncResult {
-  success: boolean;
-  redirectInfo?: RedirectInfo;
-  /** Whether any data was updated */
-  dataUpdated: boolean;
-  /** Error message if sync failed */
   error?: string;
 }
 
@@ -187,48 +177,45 @@ function detectRedirect(requestedFsId: string, finalUrl: string): {
   return { wasRedirected: false };
 }
 
-/**
- * Handle a detected redirect/merge by updating ID mappings
- */
-async function handleRedirectMapping(
-  canonicalId: string,
-  originalFsId: string,
-  newFsId: string
-): Promise<void> {
-  logger.sync('fs-redirect', `Handling merge: ${originalFsId} -> ${newFsId} (canonical: ${canonicalId})`);
-
-  await postgresService.transaction(async tx => {
-    // Prefer the new ID, retaining the old ID for historical lookups.
-    await idMappingService.registerExternalId(canonicalId, 'familysearch', newFsId, {
-      url: `https://www.familysearch.org/tree/person/details/${newFsId}`,
-      confidence: 1.0,
-    }, tx);
-    await idMappingService.registerExternalId(canonicalId, 'familysearch', originalFsId, {
-      url: `https://www.familysearch.org/tree/person/details/${originalFsId}`,
-      confidence: 0.5,
-    }, tx);
-  });
+export class FamilySearchRedirectConflict extends Error {
+  constructor(originalFsId: string, newFsId: string) {
+    super(`FamilySearch merged ${originalFsId} into ${newFsId}, who is already a separate person in SparseTree. Nothing was changed.`);
+  }
 }
 
-/**
- * Purge old cached data for a FamilySearch ID
- */
-function purgeCachedData(fsId: string): { jsonPurged: boolean; scrapePurged: boolean } {
-  let jsonPurged = false;
-  let scrapePurged = false;
+export async function assertFamilySearchRedirectAvailable(
+  canonicalId: string,
+  originalFsId: string,
+  newFsId: string,
+  tx?: IdentityTransaction,
+): Promise<void> {
+  const owner = await idMappingService.getCanonicalId('familysearch', newFsId, tx);
+  if (owner && owner !== canonicalId) throw new FamilySearchRedirectConflict(originalFsId, newFsId);
+}
 
-  // Purge JSON cache file
-  const jsonPath = resolveInside(PERSON_CACHE_DIR, `${requireFileId(fsId)}.json`);
-  if (fs.existsSync(jsonPath)) {
-    fs.unlinkSync(jsonPath);
-    jsonPurged = true;
-    logger.cache('fs-redirect', `Purged JSON cache: ${jsonPath}`);
-  }
+/** Register the survivor and its alias while holding the rebuild lock. */
+export async function registerFamilySearchRedirect(
+  canonicalId: string,
+  originalFsId: string,
+  newFsId: string,
+  tx: IdentityTransaction,
+): Promise<void> {
+  await assertFamilySearchRedirectAvailable(canonicalId, originalFsId, newFsId, tx);
 
-  // Note: Scrape cache uses canonical ID, not FS ID, so we don't purge it here
-  // The scrape data will be updated when rescraping occurs
+  // The conditional upserts also protect against writers outside the rebuild lock.
+  const registered = await idMappingService.registerExternalId(canonicalId, 'familysearch', newFsId, {
+    url: `https://www.familysearch.org/tree/person/details/${newFsId}`,
+    confidence: 1.0,
+    preserveOwner: true,
+  }, tx);
+  if (!registered) throw new FamilySearchRedirectConflict(originalFsId, newFsId);
 
-  return { jsonPurged, scrapePurged };
+  const retained = await idMappingService.registerExternalId(canonicalId, 'familysearch', originalFsId, {
+    url: `https://www.familysearch.org/tree/person/details/${originalFsId}`,
+    confidence: 0.5,
+    preserveOwner: true,
+  }, tx);
+  if (!retained) throw new Error(`The local owner of FamilySearch ID ${originalFsId} changed during the merge check.`);
 }
 
 /**
@@ -238,21 +225,15 @@ function purgeCachedData(fsId: string): { jsonPurged: boolean; scrapePurged: boo
  * 1. Check if the final URL differs from the requested URL (redirect detection)
  * 2. Check if the page shows a "deleted person" notice
  * 3. Update ID mappings if a redirect was detected
- * 4. Optionally purge old cached data
  *
  * @param page - Playwright page after navigation
  * @param requestedFsId - The FamilySearch ID that was originally requested
  * @param canonicalId - The canonical ULID for this person
- * @param options - Configuration options
  */
 export async function checkForRedirect(
   page: Page,
   requestedFsId: string,
   canonicalId: string,
-  options: {
-    /** Whether to purge cached data for the old ID */
-    purgeCachedData?: boolean;
-  } = {}
 ): Promise<RedirectInfo> {
   const finalUrl = page.url();
 
@@ -276,36 +257,14 @@ export async function checkForRedirect(
 
   // If we detected a redirect/merge, update the mappings
   if (actualNewFsId && actualNewFsId.toUpperCase() !== requestedFsId.toUpperCase()) {
-    await handleRedirectMapping(canonicalId, requestedFsId, actualNewFsId);
-
-    // Optionally purge old cached data
-    if (options.purgeCachedData) {
-      purgeCachedData(requestedFsId);
-    }
+    await assertFamilySearchRedirectAvailable(canonicalId, requestedFsId, actualNewFsId);
+    await postgresService.transaction(async tx => {
+      await lockPostgresRebuild(tx);
+      await registerFamilySearchRedirect(canonicalId, requestedFsId, actualNewFsId, tx);
+    });
 
     logger.ok('fs-redirect', `Redirect detected and handled: ${requestedFsId} -> ${actualNewFsId}`);
   }
 
   return result;
 }
-
-/**
- * Resolve a FamilySearch person - handles redirects and returns the correct current ID
- *
- * This is a higher-level function that:
- * 1. Navigates to the FamilySearch person page
- * 2. Checks for redirects
- * 3. Returns both the redirect info and whether data needs to be refreshed
- *
- * @param page - Playwright page to use for navigation
- * @param fsId - FamilySearch ID to resolve
- * @param canonicalId - Canonical ULID (if known)
- */
-export const familysearchRedirectService = {
-  checkForRedirect,
-  extractFsIdFromUrl,
-  detectRedirect,
-  detectDeletedPersonNotice,
-  handleRedirectMapping,
-  purgeCachedData,
-};

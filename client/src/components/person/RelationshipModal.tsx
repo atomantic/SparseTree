@@ -1,6 +1,5 @@
 import { useState, useEffect, useId, useRef, useCallback } from 'react';
-import { X, Loader2, Search, UserPlus, Users, Heart, User } from 'lucide-react';
-import toast from 'react-hot-toast';
+import { X, Loader2, Search, UserPlus, Users, Heart, User } from '../../lib/icons';
 import { api } from '../../services/api';
 import type { RelationshipType } from '../../types/relationship';
 import { AccessibleDialog } from '../ui/AccessibleDialog';
@@ -38,6 +37,7 @@ export function RelationshipModal({ open, dbId, personId, initialType, onClose, 
   const [linkingId, setLinkingId] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
   const [newGender, setNewGender] = useState<'male' | 'female' | 'unknown'>('unknown');
+  const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const id = useId();
   const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -55,6 +55,7 @@ export function RelationshipModal({ open, dbId, personId, initialType, onClose, 
       setLinkingId(null);
       setNewName('');
       setNewGender('unknown');
+      setError(null);
       // Invalidate any in-flight requests from a previous open
       searchRequestIdRef.current += 1;
     } else {
@@ -94,7 +95,7 @@ export function RelationshipModal({ open, dbId, personId, initialType, onClose, 
     } catch (error) {
       if (requestId !== searchRequestIdRef.current) return;
       console.error('Failed to search persons', error);
-      toast.error('Failed to search persons. Please try again.');
+      setError(error instanceof Error ? error.message : 'Failed to search persons. Please try again.');
     } finally {
       // Only clear the spinner for the latest request — earlier requests
       // resolving late must not flip it off while a newer one is still active
@@ -106,14 +107,16 @@ export function RelationshipModal({ open, dbId, personId, initialType, onClose, 
 
   const handleQueryChange = (value: string) => {
     setQuery(value);
+    setError(null);
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => doSearch(value), 300);
   };
 
   const handleLinkExisting = async (targetId: string) => {
+    setError(null);
     setLinkingId(targetId);
     const result = await api.linkRelationship(dbId, personId, relType, targetId).catch(err => {
-      toast.error(err.message || 'Failed to link');
+      setError(err instanceof Error ? err.message : 'Failed to link');
       return null;
     });
     setLinkingId(null);
@@ -125,9 +128,10 @@ export function RelationshipModal({ open, dbId, personId, initialType, onClose, 
   const handleCreateNew = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) return;
+    setError(null);
     setLinkingId('new');
     const result = await api.linkRelationship(dbId, personId, relType, undefined, { name: newName.trim(), gender: newGender }).catch(err => {
-      toast.error(err.message || 'Failed to create');
+      setError(err instanceof Error ? err.message : 'Failed to create');
       return null;
     });
     setLinkingId(null);
@@ -225,6 +229,7 @@ export function RelationshipModal({ open, dbId, personId, initialType, onClose, 
         </div>
 
         <div className="p-4 overflow-y-auto flex-1 min-h-0">
+          {error && <p role="alert" className="mb-3 text-sm text-app-error">{error}</p>}
           {mode === 'search' ? (
             <div className="space-y-3">
               <div className="relative">
@@ -340,7 +345,7 @@ export function RelationshipModal({ open, dbId, personId, initialType, onClose, 
                 <button
                   type="submit"
                   disabled={linking || !newName.trim()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded bg-app-accent/20 text-app-accent hover:opacity-80 disabled:opacity-50 transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded bg-app-accent/20 text-app-accent hover:bg-app-accent/30 disabled:opacity-50 transition-colors"
                 >
                   {linkingId === 'new' ? (
                     <><Loader2 size={14} className="animate-spin" /> Creating...</>

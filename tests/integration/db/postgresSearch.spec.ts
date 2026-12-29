@@ -1,20 +1,20 @@
 import { readFile } from 'node:fs/promises';
 import { Pool } from 'pg';
-import express from 'express';
+import { createServerApp } from '../../../server/src/lib/http.ts';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createPostgresService, POSTGRES_SCHEMA_PATH } from '../../../server/src/db/postgres.service.js';
-import { createPostgresWriter } from '../../../server/src/lib/postgres-writer.js';
-import { createPostgresDatabase } from '../../../server/src/services/postgres-database.js';
-import { createDatabaseService, databaseService } from '../../../server/src/services/database.service.js';
-import { createJsonDatabase } from '../../../server/src/services/json-database.js';
-import { createPostgresSearch, PERSON_SEARCH_MATCH, personSearchQuery } from '../../../server/src/services/postgres-search.js';
-import { searchRoutes } from '../../../server/src/routes/search.routes.js';
-import { personRoutes } from '../../../server/src/routes/person.routes.js';
-import { errorHandler } from '../../../server/src/middleware/errorHandler.js';
+import { createPostgresService, POSTGRES_SCHEMA_PATH } from '../../../server/src/db/postgres.service.ts';
+import { createPostgresWriter } from '../../../server/src/lib/postgres-writer.ts';
+import { createPostgresDatabase } from '../../../server/src/services/postgres-database.ts';
+import { createDatabaseService, databaseService } from '../../../server/src/services/database.service.ts';
+import { createJsonDatabase } from '../../../server/src/services/json-database.ts';
+import { createPostgresSearch, PERSON_SEARCH_MATCH, personSearchQuery } from '../../../server/src/services/postgres-search.ts';
+import { searchRoutes } from '../../../server/src/routes/search.routes.ts';
+import { personRoutes } from '../../../server/src/routes/person.routes.ts';
+import { errorHandler } from '../../../server/src/middleware/errorHandler.ts';
 import type { Database } from '@fsf/shared';
 
-vi.mock('../../../server/src/services/scraper.service.js', () => ({ scraperService: { hasPhoto: () => false } }));
+vi.mock('../../../server/src/services/scraper.service.ts', () => ({ scraperService: { hasPhoto: () => false } }));
 
 const connectionString = process.env.SPARSETREE_TEST_DATABASE_URL;
 const describePostgres = connectionString ? describe : describe.skip;
@@ -63,7 +63,7 @@ describePostgres('PostgreSQL person search and production routes', () => {
   const app = () => {
     vi.spyOn(databaseService, 'search').mockImplementation(service.search);
     vi.spyOn(databaseService, 'quickSearch').mockImplementation(service.quickSearch);
-    const server = express();
+    const server = createServerApp();
     server.use('/api/search', searchRoutes);
     server.use('/api/persons', personRoutes);
     server.use(errorHandler);
@@ -139,6 +139,12 @@ describePostgres('PostgreSQL person search and production routes', () => {
     expect(await search.search('missing', { q: 'Smith' })).toMatchObject({ results: [], total: 0 });
   });
 
+  it('uses each birth-year bound independently and returns only people with biographies', async () => {
+    expect((await search.search(root, { birthAfter: '1880' })).results.map(p => externalId(p.id))).toEqual(['ANNE', 'ROOT']);
+    expect((await search.search(root, { birthBefore: '1880' })).results.map(p => externalId(p.id))).toEqual(['ANNE', 'JOHN']);
+    expect((await search.search(root, { hasBio: true })).results.map(p => externalId(p.id))).toEqual(['BIO', 'JOHN', 'ROOT']);
+  });
+
   it('indexes person and claim inserts, updates, moves, predicate changes and deletions', async () => {
     await store.run(`UPDATE person SET display_name = 'Renamed Person', birth_name = 'Maiden Name', bio = 'New biography'
       WHERE person_id = @id`, { id: root });
@@ -196,6 +202,13 @@ describePostgres('PostgreSQL person search and production routes', () => {
     expect(quick.body.data).toEqual([{ personId: ids.get('ANNE'), displayName: 'Anne-Marie O’Neill', gender: 'female', birthName: null, birthYear: 1880 }]);
     expect((await request(server).get('/api/persons/ROOT/quick-search?q=J').expect(200)).body.data).toEqual([]);
     expect((await request(server).get('/api/persons/missing/quick-search?q=Smith').expect(200)).body.data).toEqual([]);
+
+    await store.run(`INSERT INTO person(person_id, display_name) VALUES ('other-root', 'John Other');
+      INSERT INTO database_info(db_id, root_id) VALUES ('other-db', 'other-root');
+      INSERT INTO database_membership(db_id, person_id) VALUES ('other-db', 'other-root')`);
+    const scoped = await request(server).get('/api/persons/ROOT/quick-search?q=John').expect(200);
+    expect(scoped.body.data.map((person: { personId: string }) => person.personId).sort())
+      .toEqual([ids.get('BIO'), ids.get('JOHN'), ids.get('TWIN')].sort());
   });
 
   it('caps quick results at 20 in stable name and ID order', async () => {

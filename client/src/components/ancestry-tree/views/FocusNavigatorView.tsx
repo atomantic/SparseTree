@@ -7,13 +7,14 @@
  * Shows detailed information since we only display 3 cards at a time.
  */
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import type { AncestryTreeResult, AncestryPersonCard, AncestryFamilyUnit } from '@fsf/shared';
+import { Link } from '../../../lib/router';
+import type { AncestryTreeResult, AncestryPersonCard, AncestryFamilyUnit, ExpandAncestryRequest } from '@fsf/shared';
 import { AvatarPlaceholder } from '../../avatars/AvatarPlaceholder';
 
 interface FocusNavigatorViewProps {
   data: AncestryTreeResult;
   dbId: string;
+  onExpand?: (request: ExpandAncestryRequest, nodeId: string) => Promise<void>;
 }
 
 interface PersonWithAncestors {
@@ -75,14 +76,33 @@ function buildPersonMap(data: AncestryTreeResult): Map<string, PersonWithAncesto
 function ParentCard({
   person,
   label,
-  onNavigate
+  onNavigate,
+  isLoading,
+  hasMoreAncestors,
+  onLoadAncestors,
 }: {
   person: AncestryPersonCard | undefined;
   label: string;
   onNavigate: (person: AncestryPersonCard) => void;
+  isLoading?: boolean;
+  hasMoreAncestors?: boolean;
+  onLoadAncestors?: () => void;
 }) {
   const isMale = person?.gender === 'male';
   const gender = person?.gender === 'female' ? 'female' : person?.gender === 'male' ? 'male' : 'unknown';
+
+  if (!person && hasMoreAncestors) {
+    return (
+      <div className="w-56 p-4 rounded-xl border-2 border-dashed border-app-border bg-app-card/30">
+        <div className="text-sm font-medium text-app-text-muted">{label}</div>
+        {isLoading ? (
+          <div role="status" className="text-xs text-app-text-subtle">Loading parents...</div>
+        ) : (
+          <button onClick={onLoadAncestors} className="text-xs text-app-link">Load parents</button>
+        )}
+      </div>
+    );
+  }
 
   if (!person) {
     return (
@@ -194,10 +214,11 @@ function FocusedPersonCard({
   );
 }
 
-export function FocusNavigatorView({ data, dbId }: FocusNavigatorViewProps) {
+export function FocusNavigatorView({ data, dbId, onExpand }: FocusNavigatorViewProps) {
   const [focusedId, setFocusedId] = useState(data.rootPerson.id);
   const [breadcrumb, setBreadcrumb] = useState<AncestryPersonCard[]>([data.rootPerson]);
   const [personMap, setPersonMap] = useState<Map<string, PersonWithAncestors>>(new Map());
+  const [expandingIds, setExpandingIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     setPersonMap(buildPersonMap(data));
@@ -209,6 +230,18 @@ export function FocusNavigatorView({ data, dbId }: FocusNavigatorViewProps) {
   const father = focused.parents?.father;
   const mother = focused.parents?.mother;
 
+  const loadAncestors = (person: AncestryPersonCard) => {
+    if (!onExpand || !person.hasMoreAncestors || personMap.get(person.id)?.parents || expandingIds.has(person.id)) return;
+    setExpandingIds(previous => new Set(previous).add(person.id));
+    void onExpand({ fatherId: person.id }, `expand_${person.id}`).catch(() => undefined).finally(() => {
+      setExpandingIds(previous => {
+        const next = new Set(previous);
+        next.delete(person.id);
+        return next;
+      });
+    });
+  };
+
   const navigateTo = (person: AncestryPersonCard) => {
     setFocusedId(person.id);
     const existingIndex = breadcrumb.findIndex(p => p.id === person.id);
@@ -217,6 +250,7 @@ export function FocusNavigatorView({ data, dbId }: FocusNavigatorViewProps) {
     } else {
       setBreadcrumb([...breadcrumb, person]);
     }
+    loadAncestors(person);
   };
 
   const goBack = () => {
@@ -268,11 +302,17 @@ export function FocusNavigatorView({ data, dbId }: FocusNavigatorViewProps) {
               person={father}
               label="Father"
               onNavigate={navigateTo}
+              hasMoreAncestors={!father && focused.person.hasMoreAncestors}
+              isLoading={expandingIds.has(focused.person.id)}
+              onLoadAncestors={() => loadAncestors(focused.person)}
             />
             <ParentCard
               person={mother}
               label="Mother"
               onNavigate={navigateTo}
+              hasMoreAncestors={!mother && focused.person.hasMoreAncestors}
+              isLoading={expandingIds.has(focused.person.id)}
+              onLoadAncestors={() => loadAncestors(focused.person)}
             />
           </div>
 

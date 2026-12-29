@@ -5,17 +5,19 @@
  * Comparison uses cached API data (refreshed via familysearch-refresh.service).
  */
 
-import { Page } from 'playwright';
-import { existsSync, unlinkSync, symlinkSync, statSync, readlinkSync, lstatSync } from 'fs';
-import { join, basename, relative, dirname } from 'path';
-import { browserService } from './browser.service.js';
-import { personService } from './person.service.js';
-import { localOverrideService } from './local-override.service.js';
-import { idMappingService } from './id-mapping.service.js';
-import { familySearchRefreshService } from './familysearch-refresh.service.js';
-import { postgresService } from '../db/postgres.service.js';
-import { logger } from '../lib/logger.js';
-import { DATA_DIR, PHOTOS_DIR, findLocalPhoto, hasLocalPhoto, localPhotoRoute } from '../utils/paths.js';
+import type { Page } from 'playwright';
+import { rmSync, symlinkSync, statSync } from 'fs';
+import { join, basename, extname, relative, dirname } from 'path';
+import { browserService, isFamilySearchAuthUrl } from './browser.service.ts';
+import { personService } from './person.service.ts';
+import { localOverrideService } from './local-override.service.ts';
+import { idMappingService } from './id-mapping.service.ts';
+import { familySearchRefreshService } from './familysearch-refresh.service.ts';
+import { postgresService } from '../db/postgres.service.ts';
+import { providerService } from './provider.service.ts';
+import { logger, urlForLog } from '../lib/logger.ts';
+import { DATA_DIR, PHOTOS_DIR, findLocalPhoto, hasLocalPhoto, localPhotoRoute, removeOtherPhotoExtension } from '../utils/paths.ts';
+import type { PhotoExtension } from '../utils/photo-formats.ts';
 
 export function resolveFamilySearchPhoto(canonicalId: string, photosDir = PHOTOS_DIR) {
   // Preserve upload priority: ancestry > wikitree > wiki > generic.
@@ -167,7 +169,7 @@ async function getFamilySearchDataFromCache(canonicalId: string, fsId: string): 
   // Get alternate names from claims (aliases)
   const aliasClaims = await postgresService.queryAll<{ value_text: string }>(
     `SELECT value_text FROM claim
-     WHERE person_id = @personId AND predicate = 'alias'`,
+     WHERE person_id = @personId AND predicate = 'alias' AND source = 'familysearch'`,
     { personId: canonicalId }
   );
 
@@ -224,23 +226,14 @@ export const familySearchUploadService = {
       throw new Error('Person not found in database');
     }
 
-    // Get local overrides and claims
-    const overrides = await localOverrideService.getAllOverridesForPerson(canonical);
     const aliasClaims = await localOverrideService.getClaimsForPerson(canonical, 'alias');
 
-    // Build local data with overrides applied
-    const nameOverride = overrides.personOverrides.find(o => o.fieldName === 'display_name');
-    const birthDateOverride = overrides.eventOverrides.find(o => o.fieldName === 'birth_date');
-    const birthPlaceOverride = overrides.eventOverrides.find(o => o.fieldName === 'birth_place');
-    const deathDateOverride = overrides.eventOverrides.find(o => o.fieldName === 'death_date');
-    const deathPlaceOverride = overrides.eventOverrides.find(o => o.fieldName === 'death_place');
-
     const localData = {
-      name: nameOverride?.overrideValue || person.name,
-      birthDate: birthDateOverride?.overrideValue || person.birth?.date || undefined,
-      birthPlace: birthPlaceOverride?.overrideValue || person.birth?.place || undefined,
-      deathDate: deathDateOverride?.overrideValue || person.death?.date || undefined,
-      deathPlace: deathPlaceOverride?.overrideValue || person.death?.place || undefined,
+      name: person.name,
+      birthDate: person.birth?.date,
+      birthPlace: person.birth?.place,
+      deathDate: person.death?.date,
+      deathPlace: person.death?.place,
       alternateNames: [
         ...(person.alternateNames || []),
         ...aliasClaims.map(c => c.value).filter((value): value is string => value !== null),
@@ -264,21 +257,12 @@ export const familySearchUploadService = {
     const { localPhoto, localPhotoPath, localPhotoUrl, fsHasPhoto } = resolveFamilySearchPhoto(canonical);
     const photosDir = join(DATA_DIR, 'photos');
 
-    // Check if the FamilySearch photo is a symlink pointing to our local photo
-    // (meaning we already uploaded this exact photo)
+    // Uploaded photos can share a file with the source through a symbolic or hard link.
     let fsPhotoMatchesLocal = false;
-    if (localPhotoPath && fsHasPhoto) {
-      const ext = localPhotoPath.toLowerCase().endsWith('.png') ? 'png' : 'jpg';
-      const fsSymlinkPath = join(photosDir, `${canonical}-familysearch.${ext}`);
-      if (existsSync(fsSymlinkPath)) {
-        const stats = lstatSync(fsSymlinkPath);
-        if (stats.isSymbolicLink()) {
-          const symlinkTarget = readlinkSync(fsSymlinkPath);
-          // Resolve the relative symlink path to absolute
-          const resolvedTarget = join(dirname(fsSymlinkPath), symlinkTarget);
-          fsPhotoMatchesLocal = resolvedTarget === localPhotoPath;
-        }
-      }
+    if (localPhoto && fsHasPhoto) {
+      const source = statSync(localPhoto.path, { throwIfNoEntry: false });
+      const cached = statSync(join(photosDir, `${canonical}-familysearch.${localPhoto.extension}`), { throwIfNoEntry: false });
+      fsPhotoMatchesLocal = Boolean(source && cached && source.dev === cached.dev && source.ino === cached.ino);
     }
 
     // Photo differs if:
@@ -435,101 +419,101 @@ export const familySearchUploadService = {
 
     // Navigate to FamilySearch vitals page for editing
     const vitalsUrl = `https://www.familysearch.org/tree/person/vitals/${fsId}`;
-    logger.browser('upload', `Navigating to ${vitalsUrl}`);
-    const page = await browserService.navigateTo(vitalsUrl);
+    logger.browser('upload', `Navigating to ${urlForLog(vitalsUrl)}`);
+    const page = await browserService.createPage();
+    try {
+      await page.goto(vitalsUrl, { waitUntil: 'domcontentloaded' });
 
-    if (!page) {
-      result.errors.push({ field: '*', error: 'Failed to navigate to FamilySearch' });
-      return result;
-    }
+      // Wait for page to load and for auth redirect to complete
+      // FamilySearch uses client-side JS to check auth and redirect to login
+      logger.browser('upload', `Waiting for domcontentloaded, current URL: ${urlForLog(page.url())}`);
+      await page.waitForLoadState('domcontentloaded', { timeout: 10000 }).catch(() => null);
+      logger.browser('upload', `After domcontentloaded, URL: ${urlForLog(page.url())}`);
 
-    // Wait for page to load and for auth redirect to complete
-    // FamilySearch uses client-side JS to check auth and redirect to login
-    logger.browser('upload', `Waiting for domcontentloaded, current URL: ${page.url()}`);
-    await page.waitForLoadState('domcontentloaded', { timeout: 10000 }).catch(() => null);
-    logger.browser('upload', `After domcontentloaded, URL: ${page.url()}`);
+      // Wait for URL to stabilize - either stays on vitals or redirects to login
+      logger.browser('upload', 'Waiting for URL to stabilize (vitals or login)...');
+      await page.waitForURL(
+        url => url.toString().includes('/vitals/') || url.toString().includes('ident.familysearch.org'),
+        { timeout: 10000 }
+      ).catch(() => null);
+      logger.browser('upload', `URL stabilized at: ${urlForLog(page.url())}`);
 
-    // Wait for URL to stabilize - either stays on vitals or redirects to login
-    logger.browser('upload', 'Waiting for URL to stabilize (vitals or login)...');
-    await page.waitForURL(
-      url => url.toString().includes('/vitals/') || url.toString().includes('ident.familysearch.org'),
-      { timeout: 10000 }
-    ).catch(() => null);
-    logger.browser('upload', `URL stabilized at: ${page.url()}`);
-
-    // Handle login if redirected
-    const postLoginUrl = await this.handleLoginIfNeeded(page);
-    if (postLoginUrl !== null) {
-      logger.browser('upload', `Post-login URL: ${postLoginUrl}`);
-      // Only re-navigate if OAuth didn't land us on the vitals page
-      if (!postLoginUrl.includes(`/vitals/${fsId}`)) {
-        logger.browser('upload', `Re-navigating to vitals page: ${vitalsUrl}`);
-        await page.goto(vitalsUrl, { waitUntil: 'domcontentloaded' });
-        logger.browser('upload', `After re-navigation, URL: ${page.url()}`);
-      }
-    }
-
-    // Verify we're actually logged in now
-    const currentUrl = page.url();
-    logger.browser('upload', `Final URL check: ${currentUrl}`);
-    if (currentUrl.includes('ident.familysearch.org') || currentUrl.includes('/signin') || currentUrl.includes('/identity/login')) {
-      logger.error('upload', `Still on login page: ${currentUrl}`);
-      result.errors.push({ field: '*', error: 'Not logged in to FamilySearch. Please log in via the browser.' });
-      return result;
-    }
-    logger.ok('upload', 'Authenticated, ready to upload fields');
-
-    // Process each selected field
-    for (const field of fields) {
-      // Handle photo specially - it's not in the differences array
-      if (field === 'photo') {
-        if (comparison.photo?.localPhotoPath) {
-          const uploadResult = await this.uploadPhoto(page, fsId, comparison.photo.localPhotoPath)
-            .catch(err => ({ success: false, error: err.message }));
-
-          if (uploadResult.success) {
-            result.uploaded.push(field);
-            // Track if photo was synced to local cache (so UI can update without re-downloading)
-            if ('photoSynced' in uploadResult && uploadResult.photoSynced) {
-              result.photoSynced = true;
-            }
-          } else {
-            result.errors.push({ field, error: uploadResult.error || 'Unknown error' });
-          }
+      // Handle login if redirected
+      const postLoginUrl = await this.handleLoginIfNeeded(page);
+      if (postLoginUrl !== null) {
+        logger.browser('upload', `Post-login URL: ${urlForLog(postLoginUrl)}`);
+        // Only re-navigate if OAuth didn't land us on the vitals page
+        if (!postLoginUrl.includes(`/vitals/${fsId}`)) {
+          logger.browser('upload', `Re-navigating to vitals page: ${urlForLog(vitalsUrl)}`);
+          await page.goto(vitalsUrl, { waitUntil: 'domcontentloaded' });
+          logger.browser('upload', `After re-navigation, URL: ${urlForLog(page.url())}`);
         }
-        continue;
       }
 
-      const diff = comparison.differences.find(d => d.field === field);
-      if (!diff || !diff.canUpload) continue;
-
-      const uploadResult = await this.uploadField(page, fsId, field, diff.localValue)
-        .catch(err => ({ success: false, error: err.message }));
-
-      if (uploadResult.success) {
-        result.uploaded.push(field);
-      } else {
-        result.errors.push({ field, error: uploadResult.error || 'Unknown error' });
+      // Verify we're actually logged in now
+      const currentUrl = page.url();
+      logger.browser('upload', `Final URL check: ${urlForLog(currentUrl)}`);
+      if (isFamilySearchAuthUrl(currentUrl) || currentUrl.includes('/identity/login')) {
+        logger.error('upload', `Still on login page: ${urlForLog(currentUrl)}`);
+        result.errors.push({ field: '*', error: 'Not logged in to FamilySearch. Log in on the Providers page.' });
+        return result;
       }
+      logger.ok('upload', 'Authenticated, ready to upload fields');
+
+      // Process each selected field
+      for (const field of fields) {
+        // Handle photo specially - it's not in the differences array
+        if (field === 'photo') {
+          if (comparison.photo?.localPhotoPath) {
+            const uploadResult = await this.uploadPhoto(page, fsId, comparison.photo.localPhotoPath)
+              .catch(err => ({ success: false, error: err.message }));
+
+            if (uploadResult.success) {
+              result.uploaded.push(field);
+              // Track if photo was synced to local cache (so UI can update without re-downloading)
+              if ('photoSynced' in uploadResult && uploadResult.photoSynced) {
+                result.photoSynced = true;
+              }
+            } else {
+              result.errors.push({ field, error: uploadResult.error || 'Unknown error' });
+            }
+          }
+          continue;
+        }
+
+        const diff = comparison.differences.find(d => d.field === field);
+        if (!diff || !diff.canUpload) continue;
+
+        const uploadResult = await this.uploadField(page, fsId, field, diff.localValue)
+          .catch(err => ({ success: false, error: err.message }));
+
+        if (uploadResult.success) {
+          result.uploaded.push(field);
+        } else {
+          result.errors.push({ field, error: uploadResult.error || 'Unknown error' });
+        }
+      }
+
+      result.success = result.errors.length === 0 && result.uploaded.length > 0;
+
+      // After successful upload, refresh the local FamilySearch cache
+      // so the UI shows the updated data without requiring a manual download
+      if (result.uploaded.length > 0) {
+        logger.sync('upload', `Refreshing FamilySearch cache after uploading ${result.uploaded.length} field(s)...`);
+        const refreshResult = await familySearchRefreshService.refreshPerson(dbId, personId).catch(err => {
+          logger.warn('upload', `Failed to refresh cache after upload: ${err.message}`);
+          return null;
+        });
+        if (refreshResult?.success) {
+          logger.ok('upload', 'FamilySearch cache refreshed successfully');
+          result.refreshed = true;
+        }
+      }
+
+      return result;
+    } finally {
+      await page.close().catch(() => null);
     }
-
-    result.success = result.errors.length === 0 && result.uploaded.length > 0;
-
-    // After successful upload, refresh the local FamilySearch cache
-    // so the UI shows the updated data without requiring a manual download
-    if (result.uploaded.length > 0) {
-      logger.sync('upload', `Refreshing FamilySearch cache after uploading ${result.uploaded.length} field(s)...`);
-      const refreshResult = await familySearchRefreshService.refreshPerson(dbId, personId).catch(err => {
-        logger.warn('upload', `Failed to refresh cache after upload: ${err.message}`);
-        return null;
-      });
-      if (refreshResult?.success) {
-        logger.ok('upload', 'FamilySearch cache refreshed successfully');
-        result.refreshed = true;
-      }
-    }
-
-    return result;
   },
 
   /**
@@ -573,7 +557,7 @@ export const familySearchUploadService = {
    */
   async handleLoginIfNeeded(page: Page): Promise<string | null> {
     const url = page.url();
-    logger.auth('upload', `Checking if login needed, current URL: ${url}`);
+    logger.auth('upload', `Checking if login needed, current URL: ${urlForLog(url)}`);
 
     const isLoginPage = url.includes('ident.familysearch.org') ||
       url.includes('/identity/login') ||
@@ -584,6 +568,9 @@ export const familySearchUploadService = {
       logger.auth('upload', 'Not on login page, no login needed');
       return null;
     }
+
+    const autoLoginError = providerService.getAutoLoginError('familysearch');
+    if (autoLoginError) throw new Error(autoLoginError);
 
     logger.auth('upload', '🔐 Login page detected, looking for Google button...');
 
@@ -600,29 +587,29 @@ export const familySearchUploadService = {
 
     logger.auth('upload', '🖱️ Clicking Continue with Google button...');
     await googleButton.click();
-    logger.auth('upload', `After click, URL: ${page.url()}`);
+    logger.auth('upload', `After click, URL: ${urlForLog(page.url())}`);
 
     // Wait for Google OAuth flow to complete and redirect back to FamilySearch
     // Google may auto-login if session is active, or show account picker
     logger.auth('upload', 'Waiting for OAuth redirect back to familysearch.org/tree/ (30s timeout)...');
     await page.waitForURL(url => url.toString().includes('familysearch.org/tree/'), { timeout: 30000 })
       .catch(() => {
-        logger.auth('upload', `OAuth redirect wait timed out, current URL: ${page.url()}`);
+        logger.auth('upload', `OAuth redirect wait timed out, current URL: ${urlForLog(page.url())}`);
       });
 
-    logger.auth('upload', `After OAuth wait, URL: ${page.url()}`);
+    logger.auth('upload', `After OAuth wait, URL: ${urlForLog(page.url())}`);
 
     // Wait for page to be interactive (no fixed delays - callers wait for elements)
     await page.waitForLoadState('domcontentloaded', { timeout: 10000 }).catch(() => null);
-    logger.auth('upload', `After domcontentloaded, URL: ${page.url()}`);
+    logger.auth('upload', `After domcontentloaded, URL: ${urlForLog(page.url())}`);
 
     const finalUrl = page.url();
     if (finalUrl.includes('ident.familysearch.org') || finalUrl.includes('/identity/login')) {
-      logger.error('upload', `❌ Still on login page after OAuth: ${finalUrl}`);
+      logger.error('upload', `❌ Still on login page after OAuth: ${urlForLog(finalUrl)}`);
       return null;
     }
 
-    logger.ok('upload', `✅ Successfully logged in via Google, final URL: ${finalUrl}`);
+    logger.ok('upload', `✅ Successfully logged in via Google, final URL: ${urlForLog(finalUrl)}`);
     return finalUrl;
   },
 
@@ -633,9 +620,9 @@ export const familySearchUploadService = {
   async uploadPhoto(page: Page, fsId: string, photoPath: string): Promise<{ success: boolean; error?: string; photoSynced?: boolean }> {
     // Navigate to person details page
     const detailsUrl = `https://www.familysearch.org/tree/person/details/${fsId}`;
-    logger.photo('upload', `Navigating to ${detailsUrl}`);
+    logger.photo('upload', `Navigating to ${urlForLog(detailsUrl)}`);
     await page.goto(detailsUrl, { waitUntil: 'domcontentloaded' });
-    logger.photo('upload', `After navigation, URL: ${page.url()}`);
+    logger.photo('upload', `After navigation, URL: ${urlForLog(page.url())}`);
 
     // Wait for URL to stabilize - either stays on details or redirects to login
     logger.photo('upload', 'Waiting for URL to stabilize (details or login)...');
@@ -643,25 +630,25 @@ export const familySearchUploadService = {
       url => url.toString().includes('/details/') || url.toString().includes('ident.familysearch.org'),
       { timeout: 10000 }
     ).catch(() => null);
-    logger.photo('upload', `URL stabilized at: ${page.url()}`);
+    logger.photo('upload', `URL stabilized at: ${urlForLog(page.url())}`);
 
     // Handle login if redirected
     const postLoginUrl = await this.handleLoginIfNeeded(page);
     if (postLoginUrl !== null) {
-      logger.photo('upload', `Post-login URL: ${postLoginUrl}`);
+      logger.photo('upload', `Post-login URL: ${urlForLog(postLoginUrl)}`);
       // Only re-navigate if OAuth didn't land us on the details page
       if (!postLoginUrl.includes(`/details/${fsId}`)) {
-        logger.photo('upload', `Re-navigating to details page: ${detailsUrl}`);
+        logger.photo('upload', `Re-navigating to details page: ${urlForLog(detailsUrl)}`);
         await page.goto(detailsUrl, { waitUntil: 'domcontentloaded' });
-        logger.photo('upload', `After re-navigation, URL: ${page.url()}`);
+        logger.photo('upload', `After re-navigation, URL: ${urlForLog(page.url())}`);
       }
     }
 
     const currentUrl = page.url();
-    logger.photo('upload', `Final URL check: ${currentUrl}`);
-    if (currentUrl.includes('ident.familysearch.org') || currentUrl.includes('/signin') || currentUrl.includes('/identity/login')) {
-      logger.error('upload', `Still on login page: ${currentUrl}`);
-      return { success: false, error: 'Not logged in to FamilySearch' };
+    logger.photo('upload', `Final URL check: ${urlForLog(currentUrl)}`);
+    if (isFamilySearchAuthUrl(currentUrl) || currentUrl.includes('/identity/login')) {
+      logger.error('upload', `Still on login page: ${urlForLog(currentUrl)}`);
+      return { success: false, error: 'Not logged in to FamilySearch. Log in on the Providers page.' };
     }
     logger.photo('upload', 'Authenticated, ready to upload photo');
 
@@ -760,24 +747,19 @@ export const familySearchUploadService = {
     // Cache the uploaded photo locally as the FamilySearch photo
     // Extract canonical ID from photoPath (e.g., /path/to/photos/CANONICAL_ID-ancestry.jpg)
     const photoFilename = basename(photoPath);
-    const canonicalId = photoFilename.replace(/(-ancestry|-wikitree|-wiki|-familysearch|-linkedin)?\.(jpg|png)$/i, '');
+    const extension = extname(photoFilename);
+    const canonicalId = basename(photoFilename, extension).replace(/-(ancestry|wikitree|wiki|familysearch|linkedin)$/i, '');
     const photosDir = join(DATA_DIR, 'photos');
-    const ext = photoPath.toLowerCase().endsWith('.png') ? 'png' : 'jpg';
+    const ext = extension.slice(1).toLowerCase() as PhotoExtension;
     const fsPhotoPath = join(photosDir, `${canonicalId}-familysearch.${ext}`);
 
-    // Create symlink to the source photo (or copy if symlink fails)
-    // This avoids re-downloading the photo we just uploaded
-    if (existsSync(fsPhotoPath)) {
-      // Check if it's a symlink pointing elsewhere or a different file
-      const stats = statSync(fsPhotoPath, { throwIfNoEntry: false });
-      if (stats) {
-        unlinkSync(fsPhotoPath);
-      }
-    }
+    // Remove any previous entry, including a link whose source was deleted.
+    rmSync(fsPhotoPath, { force: true });
 
     // Use relative path for symlink so it's portable
     const relativeSource = relative(dirname(fsPhotoPath), photoPath);
     symlinkSync(relativeSource, fsPhotoPath);
+    removeOtherPhotoExtension(canonicalId, 'familysearch', ext, photosDir);
     logger.photo('upload', `📎 Symlinked ${fsPhotoPath} → ${relativeSource}`);
 
     return { success: true, photoSynced: true };
@@ -938,23 +920,42 @@ export const familySearchUploadService = {
       return { success: false, error: `Could not find ${eventLabel} ${fieldType} input field in the edit dialog` };
     }
 
-    logger.browser('upload', `Filling ${eventLabel} ${fieldType}: "${value}"`);
+    logger.browser('upload', `Filling ${eventLabel} ${fieldType}`);
     await input.fill(value);
     await page.waitForTimeout(1000); // Wait for autocomplete dropdown to appear
 
-    // FamilySearch shows an autocomplete dropdown with suggestions
-    // We need to click the first option to confirm the standardized value
-    // The dropdown is typically a listbox with option elements
-    // FamilySearch uses data-testid="suggestion-0" for the first suggestion
-    const autocompleteOption = await page.$(
-      '[data-testid="suggestion-0"], ' +
-      '[role="listbox"] [role="option"]:first-child, ' +
-      '[role="listbox"] option:first-child, ' +
-      'ul[role="listbox"] li:first-child'
-    );
+    let autocompleteOption;
+    if (fieldType === 'place') {
+      const suggestions = await page.getByTestId(/^suggestion-\d+$/)
+        .or(page.locator('[role="listbox"] [role="option"], [role="listbox"] option, ul[role="listbox"] li'))
+        .filter({ visible: true })
+        .elementHandles();
+      if (suggestions.length > 0) {
+        const placeParts = (place: string) => place.split(',')
+          .map(part => part.trim().replace(/\.$/, '').toLowerCase())
+          .filter(Boolean);
+        const requestedParts = placeParts(value);
+        const labels = await Promise.all(suggestions.map(suggestion => suggestion.innerText()));
+        const match = labels.findIndex(label => {
+          const suggestedParts = placeParts(label);
+          return requestedParts.length > 0 && requestedParts.every(part => suggestedParts.includes(part));
+        });
+        if (match === -1) {
+          return { success: false, error: `FamilySearch has no matching place for "${value}". Choose the place on FamilySearch.` };
+        }
+        autocompleteOption = suggestions[match];
+      }
+    } else {
+      autocompleteOption = await page.$(
+        '[data-testid="suggestion-0"], ' +
+        '[role="listbox"] [role="option"]:first-child, ' +
+        '[role="listbox"] option:first-child, ' +
+        'ul[role="listbox"] li:first-child'
+      );
+    }
 
     if (autocompleteOption) {
-      logger.browser('upload', 'Clicking first autocomplete suggestion...');
+      logger.browser('upload', 'Clicking autocomplete suggestion...');
       await autocompleteOption.click();
       await page.waitForTimeout(500);
     } else {
