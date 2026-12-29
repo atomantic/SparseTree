@@ -855,6 +855,12 @@ export interface AuditChange {
   appliedAt: string;
 }
 
+export interface AuditCounts {
+  openIssues: number;
+  acceptedIssues: number;
+  changes: number;
+}
+
 export interface AuditProgress {
   type: 'started' | 'progress' | 'generation_complete' | 'completed' | 'paused' | 'error' | 'cancelled';
   runId: string;

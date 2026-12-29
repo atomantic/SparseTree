@@ -162,7 +162,7 @@ export function createAuditorService(store: AuditStore = postgresService) {
     runAudit, startBackgroundAudit, auditPath, ...mutations,
     pauseAudit: persistence.pauseAudit, cancelAudit: persistence.cancelAudit,
     getRun: persistence.getRun, getRunsByDb: persistence.getRunsByDb, getRunSummary: persistence.getRunSummary,
-    getIssues: persistence.getIssues, getIssue: persistence.getIssue, getIssueOverlay: persistence.getIssueOverlay,
+    getIssues: persistence.getIssues, getCounts: persistence.getCounts, getIssue: persistence.getIssue, getIssueOverlay: persistence.getIssueOverlay,
     isRunning: () => activeOwner !== null, getActiveRunId: () => activeRunId, DEFAULT_CONFIG, eventBus,
   };
 }

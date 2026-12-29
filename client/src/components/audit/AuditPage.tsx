@@ -25,6 +25,7 @@ import type {
   AuditRun,
   AuditIssue,
   AuditChange,
+  AuditCounts,
   AuditProgress,
   AuditSummary,
   AuditRunConfig,
@@ -113,6 +114,8 @@ export function AuditPage() {
   // Changes state
   const [changes, setChanges] = useState<AuditChange[]>([]);
   const [changesLoading, setChangesLoading] = useState(false);
+  const [counts, setCounts] = useState<AuditCounts | null>(null);
+  const countsRequestRef = useRef(0);
 
   // Runs state
   const [runs, setRuns] = useState<AuditRun[]>([]);
@@ -124,6 +127,20 @@ export function AuditPage() {
   // Config state
   const [showConfig, setShowConfig] = useState(false);
   const [depthLimit, setDepthLimit] = useState<number | null>(null);
+
+  const loadCounts = useCallback(() => {
+    if (!dbId) return;
+    const requestId = ++countsRequestRef.current;
+    api.getAuditCounts(dbId).then(nextCounts => {
+      if (requestId === countsRequestRef.current) setCounts(nextCounts);
+    })
+      .catch(err => toast.error(`Failed to load audit counts: ${err.message}`));
+  }, [dbId]);
+
+  useEffect(() => {
+    setCounts(null);
+    loadCounts();
+  }, [loadCounts]);
 
   // Load database info
   useEffect(() => {
@@ -219,6 +236,7 @@ export function AuditPage() {
         eventSourceRef.current = null;
         loadIssues();
         loadRuns();
+        loadCounts();
         if (data.type === 'completed') toast.success(`Audit complete: ${data.issuesFound} new issues`);
         if (data.type === 'error') toast.error(`Audit error: ${data.message}`);
         if (data.type === 'paused') toast('Audit paused');
@@ -230,7 +248,7 @@ export function AuditPage() {
       es.close();
       eventSourceRef.current = null;
     };
-  }, [dbId, loadIssues, loadRuns]);
+  }, [dbId, loadCounts, loadIssues, loadRuns]);
 
   const startAudit = useCallback(() => {
     if (!dbId) return;
@@ -284,9 +302,10 @@ export function AuditPage() {
         toast.success(`${issueIds.length} issue(s) accepted`);
         setSelectedIssueIds(new Set());
         loadIssues();
+        loadCounts();
       })
       .catch(err => toast.error(`Failed to accept: ${err.message}`));
-  }, [dbId, loadIssues]);
+  }, [dbId, loadCounts, loadIssues]);
 
   const rejectIssues = useCallback((issueIds: string[]) => {
     if (!dbId) return;
@@ -298,9 +317,10 @@ export function AuditPage() {
         toast.success(`${issueIds.length} issue(s) rejected`);
         setSelectedIssueIds(new Set());
         loadIssues();
+        loadCounts();
       })
       .catch(err => toast.error(`Failed to reject: ${err.message}`));
-  }, [dbId, loadIssues]);
+  }, [dbId, loadCounts, loadIssues]);
 
   const undoChange = useCallback((changeId: string) => {
     if (!dbId) return;
@@ -309,9 +329,10 @@ export function AuditPage() {
         toast.success('Change undone');
         loadChanges();
         loadIssues();
+        loadCounts();
       })
       .catch(err => toast.error(`Failed to undo: ${err.message}`));
-  }, [dbId, loadChanges, loadIssues]);
+  }, [dbId, loadChanges, loadCounts, loadIssues]);
 
   const toggleIssueSelection = (issueId: string) => {
     setSelectedIssueIds(prev => {
@@ -461,19 +482,19 @@ export function AuditPage() {
           />
           <SummaryCard
             label="Open Issues"
-            value={issues.filter(i => i.status === 'open').length}
+            value={counts?.openIssues ?? '—'}
             color="text-app-warning dark:text-yellow-400"
             onClick={() => { setIssueFilter({ status: 'open' }); setActiveTab('issues'); }}
           />
           <SummaryCard
             label="Accepted"
-            value={issues.filter(i => i.status === 'accepted').length}
+            value={counts?.acceptedIssues ?? '—'}
             color="text-app-success dark:text-green-400"
             onClick={() => { setIssueFilter({ status: 'accepted' }); setActiveTab('issues'); }}
           />
           <SummaryCard
             label="Changes Applied"
-            value={changes.length}
+            value={counts?.changes ?? '—'}
             color="text-app-accent"
             onClick={() => setActiveTab('changes')}
           />
@@ -567,7 +588,7 @@ export function AuditPage() {
 
 function SummaryCard({ label, value, color, onClick }: {
   label: string;
-  value: number;
+  value: number | string;
   color?: string;
   onClick?: () => void;
 }) {
