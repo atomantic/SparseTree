@@ -327,10 +327,11 @@ export async function linkWikipedia(personId: string, wikipediaUrl: string): Pro
   const wikiData = await scrapeWikipedia(wikipediaUrl);
   logger.ok('augment', `Scraped Wikipedia for ${personId}`);
 
-  return augmentationService.setPlatformLink(personId, 'wikipedia', {
-    url: wikipediaUrl,
+  return augmentationService.addPlatform(personId, 'wikipedia', wikipediaUrl, undefined, {
+    replaceLink: true,
     photoUrl: wikiData.photoUrl,
-  }, wikiData.description);
+    description: wikiData.description,
+  });
 }
 
 export async function linkAncestry(personId: string, ancestryUrl: string): Promise<PersonAugmentation> {
@@ -404,9 +405,8 @@ export async function linkAncestry(personId: string, ancestryUrl: string): Promi
     await augmentationService.addPlatform(parent.personId, 'ancestry', parent.url!, parent.externalId, { registerIdentity: false });
   }
 
-  return augmentationService.setPlatformLink(personId, 'ancestry', {
-    url: ancestryUrl,
-    externalId: parsed.ancestryPersonId,
+  return augmentationService.addPlatform(personId, 'ancestry', ancestryUrl, parsed.ancestryPersonId, {
+    replaceLink: true,
     photoUrl: photoUrl || undefined,
   });
 }
@@ -422,11 +422,12 @@ export async function linkLinkedIn(personId: string, linkedInUrl: string): Promi
   const linkedInData = await scrapeLinkedIn(linkedInUrl);
   logger.ok('augment', `Scraped LinkedIn for ${personId}`);
 
-  return augmentationService.setPlatformLink(personId, 'linkedin', {
-    url: linkedInUrl,
-    externalId: profileId,
+  return augmentationService.addPlatform(personId, 'linkedin', linkedInUrl, profileId, {
+    replaceLink: true,
+    registerIdentity: false,
     photoUrl: linkedInData.photoUrl,
-  }, linkedInData.headline);
+    description: linkedInData.headline,
+  });
 }
 
 export async function linkWikiTree(personId: string, wikiTreeUrl: string): Promise<PersonAugmentation> {
@@ -440,9 +441,9 @@ export async function linkWikiTree(personId: string, wikiTreeUrl: string): Promi
   const wikiTreeData = await scrapeWikiTree(wikiTreeUrl);
   logger.ok('augment', `Scraped WikiTree for ${personId}`);
 
-  return augmentationService.setPlatformLink(personId, 'wikitree', {
-    url: wikiTreeUrl,
-    externalId: wikiTreeId,
+  return augmentationService.addPlatform(personId, 'wikitree', wikiTreeUrl, wikiTreeId, {
+    replaceLink: true,
     photoUrl: wikiTreeData.photoUrl,
-  }, wikiTreeData.description);
+    description: wikiTreeData.description,
+  });
 }

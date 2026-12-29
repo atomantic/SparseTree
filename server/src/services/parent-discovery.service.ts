@@ -247,27 +247,4 @@ export const parentDiscoveryService = {
 
     return result;
   },
-
-  /**
-   * Check if a person's parents need discovery for a given provider.
-   * Returns true if the person is linked to the provider but at least one
-   * parent exists locally without a corresponding provider link.
-   */
-  async checkParentsNeedDiscovery(canonicalId: string, provider: BuiltInProvider): Promise<boolean> {
-    // Get this person's parents
-    const parentEdges = await postgresService.queryAll<{ parent_id: string }>(
-      `SELECT parent_id FROM parent_edge WHERE child_id = @childId`,
-      { childId: canonicalId }
-    );
-
-    if (parentEdges.length === 0) return false;
-
-    // Check if any parent lacks the provider's external ID
-    for (const edge of parentEdges) {
-      const extId = await idMappingService.getExternalId(edge.parent_id, provider);
-      if (!extId) return true;
-    }
-
-    return false;
-  },
 };

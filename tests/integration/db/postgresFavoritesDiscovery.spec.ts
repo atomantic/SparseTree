@@ -45,6 +45,16 @@ const PERSON_B = '00000000000000000000000002';
 const PERSON_C = '00000000000000000000000003';
 const DB_A = 'family-one';
 const DB_B = 'family-two';
+const LEGACY_BACKFILL_MARKER = 'postgres_003_favorites_backfill';
+const legacyFavorite = {
+  isFavorite: true, whyInteresting: 'Saved in JSON', tags: ['ancestor'], addedAt: '2026-09-27T05:00:00.000Z',
+};
+
+async function writeFavoriteBackup(folder: string, personId: string) {
+  const directory = path.join(fixture.directory, 'favorites', folder);
+  await mkdir(directory, { recursive: true });
+  await writeFile(path.join(directory, `${personId}.json`), JSON.stringify(legacyFavorite));
+}
 
 describePostgres('PostgreSQL favorites and discovery parity', () => {
   const schema = `sparsetree_favorites_discovery_${process.pid}_${Date.now()}`;
@@ -59,14 +69,15 @@ describePostgres('PostgreSQL favorites and discovery parity', () => {
     pool.on('error', () => {});
     store = createPostgresService({ pool });
     await store.initDb();
-    await store.run('INSERT INTO migration (name) VALUES (@name) ON CONFLICT (name) DO NOTHING', {
-      name: 'postgres_003_favorites_backfill',
-    });
     fixture.active = true;
   });
 
   beforeEach(async () => {
     await store.run('TRUNCATE person, database_info CASCADE');
+    await store.run('DELETE FROM migration WHERE name = @name OR name LIKE @prefix', {
+      name: LEGACY_BACKFILL_MARKER,
+      prefix: `${LEGACY_BACKFILL_MARKER}:%`,
+    });
     await rm(fixture.directory, { recursive: true, force: true });
     await mkdir(fixture.directory, { recursive: true });
     for (const [id, externalId, name] of [
@@ -107,6 +118,59 @@ describePostgres('PostgreSQL favorites and discovery parity', () => {
       await admin.end();
     }
     await rm(fixture.directory, { recursive: true, force: true });
+  });
+
+  it('imports favorites as their trees arrive in PostgreSQL between reads', async () => {
+    await store.run('DELETE FROM database_info WHERE db_id = @dbId', { dbId: DB_B });
+    await writeFavoriteBackup('FS-A', 'FS-C');
+    await writeFavoriteBackup(DB_A, PERSON_A);
+    await writeFavoriteBackup('FS-B', 'FS-C');
+
+    const first = await favoritesService.listDbFavorites(DB_A);
+    expect(first.favorites).toEqual(expect.arrayContaining([
+      expect.objectContaining({ personId: PERSON_A, favorite: legacyFavorite }),
+      expect.objectContaining({ personId: PERSON_C, favorite: legacyFavorite }),
+    ]));
+    expect(first.total).toBe(2);
+    expect(await store.queryOne('SELECT name FROM migration WHERE name = @name', {
+      name: `${LEGACY_BACKFILL_MARKER}:${DB_B}`,
+    })).toBeFalsy();
+
+    await store.run('INSERT INTO database_info (db_id, root_id) VALUES (@dbId, @root)', { dbId: DB_B, root: PERSON_B });
+    await expect(favoritesService.listDbFavorites(DB_B)).resolves.toMatchObject({
+      total: 1,
+      favorites: [{ personId: PERSON_C, favorite: legacyFavorite }],
+    });
+
+    await expect(favoritesService.removeDbFavorite(DB_A, PERSON_C)).resolves.toBe(true);
+    // Keep a copy under another alias to exercise SQL marker lookup on an uncached folder.
+    await writeFavoriteBackup(PERSON_A, PERSON_C);
+    await expect(favoritesService.getDbFavorite(DB_A, PERSON_C)).resolves.toBeNull();
+  });
+
+  it('only imports trees created after the legacy global marker', async () => {
+    await store.run(`INSERT INTO migration (name, applied_at) VALUES (@name, '2026-09-27T05:00:00Z')`, {
+      name: LEGACY_BACKFILL_MARKER,
+    });
+    await store.run(`UPDATE database_info SET created_at = '2026-09-27T05:00:00Z' WHERE db_id = @dbId`, { dbId: DB_A });
+    await store.run(`UPDATE database_info SET created_at = '2026-09-27T05:00:00.000001Z' WHERE db_id = @dbId`, { dbId: DB_B });
+    await store.run(
+      "INSERT INTO external_identity (person_id, source, external_id) VALUES (@personId, 'familysearch', 'FS-A-LEGACY')",
+      { personId: PERSON_A },
+    );
+    await writeFavoriteBackup('FS-A-LEGACY', PERSON_A);
+    await writeFavoriteBackup('FS-A-LEGACY', PERSON_C);
+    await writeFavoriteBackup(DB_B, PERSON_B);
+    await store.run(
+      'INSERT INTO favorite (db_id, person_id, why_interesting) VALUES (@dbId, @personId, @why)',
+      { dbId: DB_A, personId: PERSON_C, why: 'Edited in PostgreSQL' },
+    );
+
+    await expect(favoritesService.listDbFavorites(DB_A)).resolves.toMatchObject({
+      total: 1,
+      favorites: [{ personId: PERSON_C, favorite: { whyInteresting: 'Edited in PostgreSQL' } }],
+    });
+    await expect(favoritesService.getDbFavorite(DB_B, PERSON_B)).resolves.toEqual(legacyFavorite);
   });
 
   it('upserts concurrent scoped favorites across aliases with native JSONB and empty/null parity', async () => {

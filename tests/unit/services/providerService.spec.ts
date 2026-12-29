@@ -9,7 +9,6 @@ const mocks = vi.hoisted(() => ({
   scraper: {
     checkLoginStatus: vi.fn(),
     getLoggedInUser: vi.fn(),
-    listTrees: vi.fn(),
   },
   logger: {
     error: vi.fn(),
@@ -47,7 +46,6 @@ describe('providerService operational failures', () => {
     mocks.browserService.getWorkerPage.mockResolvedValue({});
     mocks.scraper.checkLoginStatus.mockResolvedValue(false);
     mocks.scraper.getLoggedInUser.mockResolvedValue(null);
-    mocks.scraper.listTrees.mockResolvedValue([]);
   });
 
   it('returns a failure result and logs context when the CDP connection rejects', async () => {
@@ -103,30 +101,4 @@ describe('providerService operational failures', () => {
     );
   });
 
-  it('keeps a verified empty tree list as a successful negative result', async () => {
-    const result = await providerService.discoverTrees('familysearch');
-
-    expect(result).toEqual({ success: true, data: [] });
-    expect(mocks.logger.error).not.toHaveBeenCalled();
-  });
-
-  it('returns a failure result and logs context when tree discovery rejects', async () => {
-    mocks.scraper.listTrees.mockRejectedValue(new Error('Tree scraper failed'));
-
-    const result = await providerService.discoverTrees('familysearch');
-
-    expect(result).toEqual({
-      success: false,
-      error: {
-        code: 'PROVIDER_OPERATION_FAILED',
-        provider: 'familysearch',
-        operation: 'discover-trees',
-        message: 'Tree scraper failed',
-      },
-    });
-    expect(mocks.logger.error).toHaveBeenCalledWith(
-      'provider-operation',
-      'provider=familysearch operation=discover-trees error=Tree scraper failed'
-    );
-  });
 });

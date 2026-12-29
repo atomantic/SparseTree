@@ -168,6 +168,7 @@ async function processHint(page: Page, hintIndex: number, signal?: AbortSignal):
 async function processPersonHints(
   personId: string,
   signal?: AbortSignal,
+  { sessionChecked = false }: { sessionChecked?: boolean } = {},
 ): Promise<AncestryHintResult> {
   // Get augmentation to find Ancestry URL
   const augmentation = await augmentationService.getAugmentation(personId);
@@ -215,12 +216,14 @@ async function processPersonHints(
     return result;
   }
 
-  // Check authentication
-  signal?.throwIfAborted();
-  const authResult = await providerService.ensureAuthenticated('ancestry');
-  if (!authResult.authenticated) {
-    result.errors.push(authResult.error || 'Not authenticated with Ancestry');
-    return result;
+  // Bulk updates own the session check so a failed login stops the run.
+  if (!sessionChecked) {
+    signal?.throwIfAborted();
+    const authResult = await providerService.ensureAuthenticated('ancestry');
+    if (!authResult.authenticated) {
+      result.errors.push(authResult.error || 'Not authenticated with Ancestry');
+      return result;
+    }
   }
 
   // Navigate to the hints page with free hints filter

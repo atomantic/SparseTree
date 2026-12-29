@@ -158,6 +158,8 @@
 
 ## Changed
 
+- **[issue-406] Reuse one provider link updater** — Wikipedia, Ancestry, LinkedIn, and WikiTree share platform metadata updates. Missing scrape data preserves saved photos and descriptions, and provider identity registration stays consistent.
+
 - Person pages load family members and photo availability in a single request and refresh them after relationship and photo changes.
 - Update Yargs to 18.2.1, Vite to 8.4.2, and Lucide React to 1.89.0.
 - Update Vite to 8.3.8 and Lucide React to 1.72.0 for current build fixes and icons.
@@ -188,7 +190,11 @@
 
 ## Fixed
 
-- **[issue-362] Horizontal pedigree reset** — Reset view uses the unscaled tree dimensions so repeated resets and resets after manual zoom return to the same centered view.
+- **[issue-460] Keep Ancestry upload comparisons current** — Successful uploads update the local comparison. Equivalent date formats match, and replacement photos are optional.
+
+- **[issue-448] Import favorites after each tree rebuild** — Trees added to PostgreSQL later pick up their saved favorites, notes, and tags without a server restart. Removed favorites stay removed.
+
+- **[issue-437] Show failures during Ancestry Update** — Failed hint and download steps show their reasons and count toward the final result. The update stops with instructions to sign in when it cannot restore the Ancestry session.
 
 - **[issue-434] Keep saved profiles when provider downloads fail** — Failed Ancestry and WikiTree downloads show the reason and preserve saved facts and photos.
 
@@ -221,6 +227,8 @@
 - **[issue-329] Higher-contrast text in both themes** — Dates, places, status labels, placeholders, and primary button labels are easier to read.
 - **[issue-334] Keyboard focus stays in the ancestry tree** — Vertical ancestor toggles retain focus when showing or hiding a branch. Horizontal ancestor loading keeps focus on the same person, and zooming preserves focus in both views.
 - **[issue-344] New roots include their ancestors** — Making a person a root now populates search, person lists, and statistics for the new tree. Calculate generations repairs older trees with missing memberships.
+
+- **[issue-362] Horizontal pedigree reset** — Reset view uses the unscaled tree dimensions so repeated resets and resets after manual zoom return to the same centered view.
 
 - Provider badges and comparison labels now use consistent colors across the app, with higher-contrast text in the light theme.
 - The tree auditor now checks mismatched provider names, missing local parents, and likely duplicates that share a close relative. Stale provider records are listed in the Integrity page.
@@ -300,6 +308,8 @@
 - SSRF guard on browser navigation: `browserService.navigateTo()` (and the `POST /api/browser/navigate` route) now reject any URL outside an allowlist of genealogy domains (`familysearch.org`, `ancestry.com`, `wikitree.com`, `23andme.com`, `wikipedia.org`, `wikimedia.org`, `linkedin.com`, `findagrave.com`, `geni.com` and their subdomains). Previously the authenticated CDP browser could be driven to arbitrary request-supplied URLs (cloud metadata endpoints, internal services). The guard validates the request-supplied URL; it intentionally does not chase redirect hops, since allowlisted genealogy sites legitimately redirect off-domain during auth (e.g. FamilySearch → Google SSO) — acceptable for a single-user private-network deployment. Allowlist + `isAllowedNavigationUrl()` live in `server/src/utils/validation.ts` with unit coverage in `tests/unit/utils/validation.spec.ts`.
 
 ## Removed
+
+- **[issue-401] Remove unused provider readers and routes** — Deleted the obsolete FamilySearch person reader, provider tree and scrape endpoints, photo existence routes, and unused scraper helpers. Ancestry now always uses its working page-side vital reader.
 
 - **[issue-389] Remove unused whole-tree scraper API** — Provider scrapers now expose single-person downloads only; goals and provider docs describe supported imports and uploads.
 

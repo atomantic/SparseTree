@@ -420,8 +420,9 @@ describePostgres('PostgreSQL relationship and identity services', () => {
     expect(await store.queryOne('SELECT COUNT(*)::int AS count FROM person')).toEqual({ count: 3 });
     expect(await store.queryAll('SELECT parent_id FROM parent_edge WHERE child_id = @root ORDER BY parent_role', { root }))
       .toEqual([{ parent_id: father }, { parent_id: mother }]);
-    expect(addPlatform).toHaveBeenCalledExactlyOnceWith(father, 'ancestry',
-      'https://www.ancestry.com/family-tree/person/tree/123/person/789/facts', '789', { registerIdentity: false });
+    expect(addPlatform.mock.calls.filter(([personId]) => personId !== root)).toEqual([
+      [father, 'ancestry', 'https://www.ancestry.com/family-tree/person/tree/123/person/789/facts', '789', { registerIdentity: false }],
+    ]);
   });
 
   it('preserves provider IDs already assigned to either the known parent or another person', async () => {
