@@ -261,15 +261,4 @@ export const familySearchRefreshService = {
     const person = json2person(fetchResult.data);
     return person?.name || null;
   },
-
-  /**
-   * Check when person data was last refreshed (based on file modification time)
-   */
-  getLastRefreshed(fsId: string): Date | null {
-    const jsonPath = resolveInside(FS_CACHE_DIR, `${requireFileId(fsId)}.json`);
-    if (!fs.existsSync(jsonPath)) return null;
-
-    const stats = fs.statSync(jsonPath);
-    return stats.mtime;
-  },
 };

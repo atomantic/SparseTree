@@ -247,46 +247,6 @@ export function createAugmentationService(
       return data;
     },
 
-    /** Replace the scraped profile metadata and its registered identity together. */
-    async setPlatformLink(
-      personId: string,
-      platform: EditablePlatform,
-      profile: Omit<PlatformReference, 'platform' | 'linkedAt'>,
-      description?: string,
-    ): Promise<PersonAugmentation> {
-      const { url, externalId } = profile;
-      return this.updateAugmentation(personId, data => {
-        const link = { ...profile, platform, linkedAt: new Date().toISOString() };
-        const index = data.platforms.findIndex(item => item.platform === platform);
-        const previous = data.platforms[index];
-        const sameLink = previous?.url === url && previous.externalId === externalId;
-
-        if (sameLink) {
-          link.verified = previous.verified;
-          link.photoUrl ??= previous.photoUrl;
-        }
-        if (previous) data.platforms[index] = link;
-        else data.platforms.push(link);
-
-        const descriptionIndex = data.descriptions.findIndex(item => item.source === platform);
-        if (description) {
-          const newDescription = { source: platform, text: description, language: 'en' };
-          if (descriptionIndex === -1) data.descriptions.push(newDescription);
-          else data.descriptions[descriptionIndex] = newDescription;
-        } else if (!sameLink) {
-          data.descriptions = data.descriptions.filter(item => item.source !== platform);
-        }
-      }, async (tx, canonical) => {
-        if ((platform !== 'ancestry' && platform !== 'wikitree') || !externalId) return;
-        await tx.run(
-          `DELETE FROM external_identity
-           WHERE person_id = @canonical AND source = @platform AND external_id <> @externalId`,
-          { canonical, platform, externalId },
-        );
-        await idMappingService.registerExternalId(canonical, platform, externalId, { url }, tx);
-      });
-    },
-
     async removePlatformLink(personId: string, platform: EditablePlatform): Promise<PersonAugmentation> {
       return this.updateAugmentation(personId, data => {
         data.platforms = data.platforms.filter(item => item.platform !== platform);
@@ -302,29 +262,56 @@ export function createAugmentationService(
     /**
      * Add or update a platform reference
      */
-    async addPlatform(personId: string, platform: PlatformType, url: string, externalId?: string, options?: { registerIdentity?: boolean }): Promise<PersonAugmentation> {
-      if (options?.registerIdentity !== false) {
+    async addPlatform(
+      personId: string,
+      platform: PlatformType,
+      url: string,
+      externalId?: string,
+      options?: { registerIdentity?: boolean; replaceLink?: boolean; photoUrl?: string; description?: string },
+    ): Promise<PersonAugmentation> {
+      const transactionalIdentity = options?.replaceLink && options.registerIdentity !== false
+        && (platform === 'ancestry' || platform === 'wikitree') && !!externalId;
+      if (options?.registerIdentity !== false && !transactionalIdentity) {
         await registerExternalIdentityIfEnabled(personId, platform, externalId, url);
       }
+      const updateIdentity = transactionalIdentity ? async (tx: IdentityTransaction, canonical: string) => {
+        await tx.run(
+          `DELETE FROM external_identity
+           WHERE person_id = @canonical AND source = @platform AND external_id <> @externalId`,
+          { canonical, platform, externalId },
+        );
+        await idMappingService.registerExternalId(canonical, platform, externalId!, { url }, tx);
+      } : undefined;
       return this.updateAugmentation(personId, existing => {
-        // Check if platform already linked
         const existingPlatform = existing.platforms.find(p => p.platform === platform);
         if (existingPlatform) {
+          if (options?.replaceLink && (existingPlatform.url !== url || existingPlatform.externalId !== externalId)) {
+            delete existingPlatform.verified;
+          }
           existingPlatform.url = url;
-          if (externalId) existingPlatform.externalId = externalId;
+          if (externalId || options?.replaceLink) existingPlatform.externalId = externalId;
+          existingPlatform.photoUrl = options?.photoUrl ?? existingPlatform.photoUrl;
           existingPlatform.linkedAt = new Date().toISOString();
         } else {
           existing.platforms.push({
             platform,
             url,
             externalId,
+            photoUrl: options?.photoUrl,
             linkedAt: new Date().toISOString(),
+          });
+        }
 
-      });
-      }
-
-
-      });
+        if (options?.description) {
+          const description = existing.descriptions.find(item => item.source === platform);
+          if (description) {
+            description.text = options.description;
+            description.language = 'en';
+          } else {
+            existing.descriptions.push({ source: platform, text: options.description, language: 'en' });
+          }
+        }
+      }, updateIdentity);
     },
 
     /**

@@ -89,16 +89,7 @@ export interface ProviderSessionStatus {
   userName?: string;
 }
 
-// Tree information from a provider
-export interface ProviderTreeInfo {
-  provider: BuiltInProvider;
-  treeId: string;
-  treeName: string;
-  personCount?: number;
-  rootPersonId?: string;
-}
-
-export type ProviderOperation = 'check-session' | 'discover-trees';
+export type ProviderOperation = 'check-session';
 
 export interface ProviderOperationFailure {
   code: 'PROVIDER_OPERATION_FAILED';

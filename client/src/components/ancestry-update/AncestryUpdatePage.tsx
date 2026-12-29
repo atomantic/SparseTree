@@ -168,7 +168,11 @@ export function AncestryUpdatePage() {
         eventSourceRef.current = null;
 
         if (data.type === 'completed') {
-          toast.success(`Update complete: ${data.stats.hintsProcessed} hints processed`);
+          if (data.stats.errors > 0) {
+            toast.error(data.message);
+          } else {
+            toast.success(`Update complete: ${data.stats.hintsProcessed} hints processed`);
+          }
         } else if (data.type === 'cancelled') {
           toast('Update cancelled');
         } else {
@@ -191,6 +195,8 @@ export function AncestryUpdatePage() {
       .then(() => toast('Cancellation requested...'))
       .catch(err => toast.error(`Failed to cancel: ${err.message}`));
   };
+
+  const errors = progress?.stats.errors ?? 0;
 
   // Calculate progress percentage
   const progressPercent = progress && progress.queueSize > 0
@@ -323,7 +329,7 @@ export function AncestryUpdatePage() {
           <h2 className="text-lg font-semibold text-app-text mb-4">Progress</h2>
 
           {/* Stats Row */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-4">
             <div className="bg-app-bg rounded-lg p-3">
               <div className="text-2xl font-bold text-app-text">
                 {progress?.processedCount ?? 0}/{progress?.queueSize ?? 0}
@@ -348,6 +354,12 @@ export function AncestryUpdatePage() {
               </div>
               <div className="text-sm text-app-text-muted">Skipped</div>
             </div>
+            <div className="bg-app-bg rounded-lg p-3">
+              <div className={`text-2xl font-bold ${errors > 0 ? 'text-app-error' : 'text-app-text'}`}>
+                {errors}
+              </div>
+              <div className="text-sm text-app-text-muted">Errors</div>
+            </div>
           </div>
 
           {/* Progress Bar */}
@@ -363,7 +375,7 @@ export function AncestryUpdatePage() {
             <div className="w-full bg-app-bg rounded-full h-3 overflow-hidden">
               <div
                 className={`h-full transition-all duration-300 ${
-                  progress?.type === 'error' ? 'bg-app-error' :
+                  (progress?.type === 'error' || (progress?.type === 'completed' && errors > 0)) ? 'bg-app-error' :
                   progress?.type === 'completed' ? 'bg-green-500' :
                   'bg-app-accent'
                 }`}

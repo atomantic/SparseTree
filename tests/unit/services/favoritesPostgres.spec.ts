@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   run: vi.fn(),
   transaction: vi.fn(),
   transactionRun: vi.fn(),
+  transactionQueryOne: vi.fn(),
   isPostgresEnabled: vi.fn(),
   resolveDbId: vi.fn(),
   getAugmentation: vi.fn(),
@@ -50,9 +51,14 @@ describe('PostgreSQL-backed database favorites', () => {
     mocks.resolveDbId.mockResolvedValue('db-canonical');
     mocks.getAugmentation.mockResolvedValue(null);
     vi.spyOn(fs, 'existsSync').mockReturnValue(false);
-    mocks.transaction.mockImplementation(async (work: (tx: { run: typeof mocks.transactionRun }) => Promise<void>) =>
-      work({ run: mocks.transactionRun })
+    mocks.transaction.mockImplementation(async (work) =>
+      work({ queryOne: mocks.transactionQueryOne, run: mocks.transactionRun })
     );
+    mocks.transactionQueryOne.mockImplementation(async (sql: string) => {
+      if (sql.includes('FROM database_info')) return { legacy_covered: false };
+      if (sql.includes('INSERT INTO migration')) return { name: 'seed marker' };
+      return { person_id: 'person-canonical' };
+    });
     mocks.queryOne.mockImplementation(async (sql: string) => {
       if (sql.includes('SELECT person_id FROM person')) return { person_id: 'person-canonical' };
       if (sql.includes('INSERT INTO favorite')) {
@@ -79,7 +85,7 @@ describe('PostgreSQL-backed database favorites', () => {
 
   afterEach(() => vi.restoreAllMocks());
 
-  it('seeds JSON backups once, without overwriting PostgreSQL favorites', async () => {
+  it('keeps a removal after restart even if a JSON backup is still present', async () => {
     vi.mocked(fs.existsSync).mockReturnValue(true);
     vi.spyOn(fs, 'readdirSync').mockImplementation((directory) =>
       (String(directory).endsWith('/favorites') ? ['db-alias'] : ['FS-PERSON.json']) as never
@@ -107,10 +113,26 @@ describe('PostgreSQL-backed database favorites', () => {
         addedAt: '2026-09-26T08:00:00.000Z',
       }),
     );
-    expect(mocks.transactionRun).toHaveBeenCalledWith(
+    expect(mocks.transactionQueryOne).toHaveBeenCalledWith(
       expect.stringContaining('INSERT INTO migration'),
-      { name: 'postgres_003_favorites_backfill' },
+      { name: 'postgres_003_favorites_backfill:db-canonical' },
     );
+
+    vi.spyOn(fs, 'unlinkSync').mockImplementation(() => undefined);
+    expect(await favoritesService.removeDbFavorite('db-canonical', 'FS-PERSON')).toBe(true);
+    mocks.transactionRun.mockClear();
+    mocks.transactionQueryOne.mockImplementation(async (sql: string) =>
+      sql.includes('FROM database_info') ? { legacy_covered: false } : undefined
+    );
+    mocks.queryOne.mockImplementation(async (sql: string) =>
+      sql.includes('SELECT person_id FROM person') ? { person_id: 'person-canonical' } : undefined
+    );
+    vi.resetModules();
+    ({ favoritesService } = await import('../../../server/src/services/favorites.service.js'));
+
+    await expect(favoritesService.getDbFavorite('db-alias', 'FS-PERSON')).resolves.toBeNull();
+    expect(mocks.transaction).toHaveBeenCalledTimes(2);
+    expect(mocks.transactionRun).not.toHaveBeenCalled();
   });
 
   it('resolves database and FamilySearch identifiers when reading a favorite', async () => {

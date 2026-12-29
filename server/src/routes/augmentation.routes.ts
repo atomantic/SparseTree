@@ -6,11 +6,11 @@ import type { PlatformType } from '@fsf/shared';
 import { augmentationService } from '../services/augmentation.service.js';
 import { linkWikipedia, linkAncestry, linkWikiTree, linkLinkedIn } from '../services/platform-linking.service.js';
 import {
-  getWikiPhotoPath, hasWikiPhoto,
-  getAncestryPhotoPath, hasAncestryPhoto,
-  getWikiTreePhotoPath, hasWikiTreePhoto,
-  getFamilySearchPhotoPath, hasFamilySearchPhoto,
-  getLinkedInPhotoPath, hasLinkedInPhoto,
+  getWikiPhotoPath,
+  getAncestryPhotoPath,
+  getWikiTreePhotoPath,
+  getFamilySearchPhotoPath,
+  getLinkedInPhotoPath,
   fetchPhotoFromPlatform,
 } from '../services/augmentation-photo.service.js';
 import { logger } from '../lib/logger.js';
@@ -46,19 +46,6 @@ function servePhoto(getPath: (id: string) => string | null, label: string) {
       }
     });
     stream.pipe(res);
-  };
-}
-
-/**
- * Factory for photo-exists check handlers.
- * All providers use the same pattern: sanitize ID, check existence, return JSON.
- */
-function checkPhotoExists(hasPhoto: (id: string) => boolean) {
-  return async (req: Request<{ personId: string }>, res: Response) => {
-    const personId = sanitizePersonId(req.params.personId);
-    const exists = hasPhoto(personId);
-    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-    res.json({ success: true, data: { exists } });
   };
 }
 
@@ -123,17 +110,11 @@ router.put('/:personId', async (req: Request<{ personId: string }>, res: Respons
 // Serve Wikipedia photo
 router.get('/:personId/wiki-photo', servePhoto(id => getWikiPhotoPath(id), 'Wiki'));
 
-// Check if wiki photo exists
-router.get('/:personId/wiki-photo/exists', checkPhotoExists(id => hasWikiPhoto(id)));
-
 // Link an Ancestry profile to a person
 router.post('/:personId/ancestry', linkPlatform('ancestry.com', 'Ancestry', (id, url) => linkAncestry(id, url)));
 
 // Serve Ancestry photo
 router.get('/:personId/ancestry-photo', servePhoto(id => getAncestryPhotoPath(id), 'Ancestry'));
-
-// Check if ancestry photo exists
-router.get('/:personId/ancestry-photo/exists', checkPhotoExists(id => hasAncestryPhoto(id)));
 
 // Link a WikiTree profile to a person
 router.post('/:personId/wikitree', linkPlatform('wikitree.com', 'WikiTree', (id, url) => linkWikiTree(id, url)));
@@ -141,23 +122,14 @@ router.post('/:personId/wikitree', linkPlatform('wikitree.com', 'WikiTree', (id,
 // Serve WikiTree photo
 router.get('/:personId/wikitree-photo', servePhoto(id => getWikiTreePhotoPath(id), 'WikiTree'));
 
-// Check if wikitree photo exists
-router.get('/:personId/wikitree-photo/exists', checkPhotoExists(id => hasWikiTreePhoto(id)));
-
 // Serve FamilySearch photo
 router.get('/:personId/familysearch-photo', servePhoto(id => getFamilySearchPhotoPath(id), 'FamilySearch'));
-
-// Check if FamilySearch photo exists
-router.get('/:personId/familysearch-photo/exists', checkPhotoExists(id => hasFamilySearchPhoto(id)));
 
 // Link a LinkedIn profile to a person
 router.post('/:personId/linkedin', linkPlatform('linkedin.com', 'LinkedIn', (id, url) => linkLinkedIn(id, url)));
 
 // Serve LinkedIn photo
 router.get('/:personId/linkedin-photo', servePhoto(id => getLinkedInPhotoPath(id), 'LinkedIn'));
-
-// Check if LinkedIn photo exists
-router.get('/:personId/linkedin-photo/exists', checkPhotoExists(id => hasLinkedInPhoto(id)));
 
 // Fetch and download photo from a linked platform
 router.post('/:personId/fetch-photo/:platform', async (req: Request<{ personId: string; platform: string }>, res: Response) => {

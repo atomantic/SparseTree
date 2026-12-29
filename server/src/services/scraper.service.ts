@@ -6,7 +6,7 @@ import { providerService } from './provider.service.js';
 import { checkForRedirect, type RedirectInfo } from './familysearch-redirect.service.js';
 import { isPlaceholderImage } from './scrapers/base.scraper.js';
 import { logger, urlForLog } from '../lib/logger.js';
-import { BROWSER_PHOTO_SOURCES, findLocalPhoto, hasLocalPhoto, PHOTOS_DIR, SCRAPE_DIR, requireFileId, resolveInside } from '../utils/paths.js';
+import { BROWSER_PHOTO_SOURCES, findLocalPhoto, PHOTOS_DIR, SCRAPE_DIR, requireFileId, resolveInside } from '../utils/paths.js';
 import { downloadImage } from '../utils/downloadImage.js';
 import { sanitizePersonId } from '../utils/validation.js';
 
@@ -181,11 +181,6 @@ export const scraperService = {
 
   hasPhoto(personId: string): boolean {
     return this.getPhotoPath(personId) !== null;
-  },
-
-  /** Check if a FamilySearch-specific photo exists */
-  hasFsPhoto(personId: string): boolean {
-    return hasLocalPhoto(sanitizePersonId(personId), 'familysearch', PHOTOS_DIR);
   },
 
   getPhotoPath(personId: string): string | null {
@@ -455,12 +450,4 @@ export const scraperService = {
 
     return data;
   },
-
-  getPhotoUrl(personId: string): string | null {
-    const photoPath = this.getPhotoPath(personId);
-    if (photoPath) {
-      return `/api/photos/${personId}`;
-    }
-    return null;
-  }
 };

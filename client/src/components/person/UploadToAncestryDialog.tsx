@@ -26,7 +26,7 @@ export function UploadToAncestryDialog({ dbId, personId, onClose }: UploadToAnce
     loadComparison();
   }, [dbId, personId]);
 
-  const loadComparison = async () => {
+  const loadComparison = async (retryFields?: ReadonlySet<string>) => {
     setLoading(true);
     setError(null);
 
@@ -42,12 +42,13 @@ export function UploadToAncestryDialog({ dbId, personId, onClose }: UploadToAnce
       // Pre-select fields that have differences
       const preSelected = new Set<string>();
       for (const diff of result.differences || []) {
-        if (diff.canUpload && diff.localValue) {
+        if (diff.canUpload && diff.localValue && (!retryFields || retryFields.has(diff.field))) {
           preSelected.add(diff.field);
         }
       }
-      // Pre-select photo if it differs
-      if (result.photo?.localPhotoUrl && result.photo?.photoDiffers) {
+      // Leave replacement photos unselected.
+      if (result.photo?.localPhotoUrl && result.photo.photoDiffers &&
+          (retryFields ? retryFields.has('photo') : !result.photo.fsHasPhoto)) {
         preSelected.add('photo');
       }
       setSelectedFields(preSelected);
@@ -88,6 +89,11 @@ export function UploadToAncestryDialog({ dbId, personId, onClose }: UploadToAnce
         const details = result.errors.map(({ field, error }) => field === '*' ? error : `${field}: ${error}`).join('\n');
         const summary = result.uploaded.length ? `Uploaded ${result.uploaded.length} field(s). Some changes failed.` : 'Upload failed.';
         setUploadError(details ? `${summary}\n${details}` : summary);
+        if (result.uploaded.length > 0) {
+          const retryFields = new Set(selectedFields);
+          for (const field of result.uploaded) retryFields.delete(field);
+          await loadComparison(retryFields);
+        }
       }
     }
 

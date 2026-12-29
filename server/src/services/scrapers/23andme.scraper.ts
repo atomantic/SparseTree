@@ -1,5 +1,5 @@
 import { Page } from 'playwright';
-import type { ProviderTreeInfo, ScrapedPersonData } from '@fsf/shared';
+import type { ScrapedPersonData } from '@fsf/shared';
 import type { ProviderScraper, LoginSelectors } from './base.scraper.js';
 import { PROVIDER_DEFAULTS, performLoginWithSelectors } from './base.scraper.js';
 
@@ -9,7 +9,6 @@ const LOGIN_SELECTORS: LoginSelectors = {
   usernameInput: 'input[name="email"], input[type="email"]',
   passwordInput: 'input[name="password"], input[type="password"]',
   submitButton: 'button[type="submit"]',
-  successIndicator: '[data-test="user-menu"], .user-avatar, .profile-menu',
   errorIndicator: '.error, .error-message, [data-test="error-message"]'
 };
 
@@ -18,10 +17,7 @@ const LOGIN_SELECTORS: LoginSelectors = {
  */
 export const twentyThreeAndMeScraper: ProviderScraper = {
   provider: '23andme',
-  displayName: PROVIDER_INFO.displayName,
   loginUrl: PROVIDER_INFO.loginUrl,
-  treeUrlPattern: PROVIDER_INFO.treeUrlPattern,
-  loginSelectors: LOGIN_SELECTORS,
 
   async checkLoginStatus(page: Page): Promise<boolean> {
     const url = page.url();
@@ -62,17 +58,6 @@ export const twentyThreeAndMeScraper: ProviderScraper = {
     ).catch(() => undefined);
 
     return { name, userId: undefined };
-  },
-
-  async listTrees(_page: Page): Promise<ProviderTreeInfo[]> {
-    // 23andMe has a single family tree per account
-    return [{
-      provider: '23andme',
-      treeId: 'default',
-      treeName: '23andMe Family Tree',
-      personCount: undefined,
-      rootPersonId: undefined
-    }];
   },
 
   async scrapePersonById(page: Page, externalId: string): Promise<ScrapedPersonData> {
@@ -138,14 +123,6 @@ export const twentyThreeAndMeScraper: ProviderScraper = {
     }
 
     return data;
-  },
-
-  getPersonUrl(externalId: string): string {
-    return `https://you.23andme.com/family/tree/#${externalId}`;
-  },
-
-  getPersonEditUrl(externalId: string): string {
-    return `https://you.23andme.com/family/tree/#${externalId}`;
   },
 
   async performLogin(page: Page, username: string, password: string): Promise<boolean> {
