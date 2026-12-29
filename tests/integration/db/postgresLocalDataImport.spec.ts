@@ -1,9 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Pool } from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPostgresService } from '../../../server/src/db/postgres.service.js';
 import { importPostgresLocalData, LOCAL_DATA_IMPORT_MIGRATION } from '../../../server/src/lib/postgres-local-data-import.js';
 
@@ -160,6 +160,50 @@ describePostgres('explicit SQLite local-data import into PostgreSQL', () => {
     expect(await store.queryOne("SELECT is_unusual_death FROM person WHERE person_id = 'new-root'")).toEqual({ is_unusual_death: true });
     expect(await store.queryOne('SELECT keyword FROM unusual_death_keyword')).toEqual({ keyword: 'fixture asteroid' });
     expect(await store.queryOne('SELECT lat, lng FROM place_geocode')).toEqual({ lat: 1.25, lng: 2.5 });
+  });
+
+  it('imports a snapshot with over 128 MiB of unused provider facts', async () => {
+    // ASCII padding alone exceeds the old JSON output limit. SQLite builds the
+    // fixture without allocating a large string in the test process.
+    modifyLegacy(`WITH RECURSIVE sequence(n) AS (
+        VALUES (1) UNION ALL SELECT n + 1 FROM sequence WHERE n < 129
+      )
+      INSERT INTO claim(claim_id, person_id, predicate, value_text, source)
+      SELECT 'unused-' || n, 'old-person', 'bio', printf('%1048576s', 'x'), 'familysearch' FROM sequence;
+      INSERT INTO vital_event(id, person_id, event_type, source) VALUES (99, 'old-other', 'burial', 'familysearch');
+      INSERT INTO parent_edge(child_id, parent_id, source) VALUES ('old-root', 'old-other', 'familysearch');
+      INSERT INTO spouse_edge(person1_id, person2_id, source) VALUES ('old-person', 'old-other', 'familysearch');`);
+    const exporter = path.resolve(import.meta.dirname, '../../../scripts/export-legacy-local-data.py');
+    const output = spawnSync('python3', [exporter, filename], { encoding: 'utf8', maxBuffer: 64 * 1024 });
+    expect(output.error ?? output.stderr).toBe('');
+    expect(output.status).toBe(0);
+    expect(JSON.parse(output.stdout)).toMatchObject({
+      vital_event: [{ id: 41 }, { id: 42 }],
+      claim: [{ claim_id: 'old-provider' }, { claim_id: 'old-local' }, { claim_id: 'old-missing-provider' }],
+      parent_edge: [{ source: 'local' }],
+      spouse_edge: [{ source: 'local' }],
+    });
+
+    const result = await importPostgresLocalData(filename, { store });
+    expect(result.skipped).toEqual([]);
+    expect(result.imported).toMatchObject({ local_override: 6, favorite: 1, discovery_dismissed: 1 });
+  }, 20_000);
+
+  it('names the cause when the legacy snapshot is missing or damaged', async () => {
+    const missing = path.join(directory, 'missing.sqlite');
+    await expect(importPostgresLocalData(missing, { store })).rejects.toThrow(/No such file.*missing\.sqlite/);
+    await writeFile(filename, 'This file is not SQLite.'.repeat(10));
+    await expect(importPostgresLocalData(filename, { store })).rejects.toThrow('file is not a database');
+    await assertRolledBack();
+  });
+
+  it('gives an installation hint when python3 cannot be found', async () => {
+    vi.stubEnv('PATH', directory);
+    try {
+      await expect(importPostgresLocalData(filename, { store })).rejects.toThrow('Could not find python3. Install Python 3');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('keeps PostgreSQL conflicts and the existing primary photo', async () => {

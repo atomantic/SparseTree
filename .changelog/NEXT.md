@@ -193,6 +193,8 @@
 
 ## Fixed
 
+- **[issue-443] Import local edits from large SQLite trees** — The PostgreSQL importer skips unused provider records, keeps edited provider facts, and reports why a legacy snapshot could not be read.
+
 - **[issue-460] Keep Ancestry upload comparisons current** — Successful uploads update the local comparison. Equivalent date formats match, and replacement photos are optional.
 
 - **[issue-448] Import favorites after each tree rebuild** — Trees added to PostgreSQL later pick up their saved favorites, notes, and tags without a server restart. Removed favorites stay removed.
