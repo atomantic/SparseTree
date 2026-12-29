@@ -1,5 +1,7 @@
 # Unreleased Changes
 
+- **[issue-397] Show causes of death for imported GEDCOM trees** — Death searches now resolve a tree's root person ID to its stored database ID, so GEDCOM tree membership is applied correctly.
+
 - **[issue-330] Improve status text contrast in light theme** — Audit, integrity, ancestry update, provider comparison, edit, and favorite labels use theme-aware or paired light/dark text colors.
 
 - **[issue-387] Show and retry places the map could not find** — Migration maps list failed place names and let users reset them for another geocoding attempt.

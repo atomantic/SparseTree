@@ -1,16 +1,20 @@
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { Pool } from 'pg';
+import express from 'express';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Database } from '@fsf/shared';
 import { createApp } from '../../../server/src/app.js';
-import { createPostgresService } from '../../../server/src/db/postgres.service.js';
+import { createPostgresService, postgresService } from '../../../server/src/db/postgres.service.js';
 import { createPostgresWriter, postgresWriter } from '../../../server/src/lib/postgres-writer.js';
 import { createDatabaseService, databaseService } from '../../../server/src/services/database.service.js';
 import { createJsonDatabase } from '../../../server/src/services/json-database.js';
 import { createPostgresDatabase } from '../../../server/src/services/postgres-database.js';
 import { gedcomService } from '../../../server/src/services/gedcom.service.js';
+import { createDeathsService, deathsService } from '../../../server/src/services/deaths.service.js';
+import { deathsRouter } from '../../../server/src/routes/deaths.routes.js';
+import { createFavoritesRouter } from '../../../server/src/routes/favorites.routes.js';
 
 const fixture = vi.hoisted(() => ({ directory: '' }));
 
@@ -198,5 +202,89 @@ describePostgres('GEDCOM import and export against PostgreSQL', () => {
       { person_id: second.rootId, external_id: 'tree-two:1', source: 'gedcom' },
     ]);
     expect(new Set(identities.map(row => row.person_id)).size).toBe(2);
+  });
+
+  it('lists GEDCOM deaths by either the root person id or stored database id', async () => {
+    const imported = await gedcomService.importGedcom(`0 HEAD
+1 GEDC
+2 VERS 5.5.1
+2 FORM LINEAGE-LINKED
+1 CHAR UTF-8
+0 @I1@ INDI
+1 NAME Alice /One/
+1 DEAT
+2 DATE 1 JAN 1900
+2 CAUS Accident
+0 TRLR
+`, 'Death Tree');
+    await store.run(
+      `INSERT INTO claim (claim_id, person_id, predicate, value_text)
+       VALUES ('gedcom-death-cause', @personId, 'causeOfDeath', 'Accident')`,
+      { personId: imported.rootId },
+    );
+
+    const deaths = createDeathsService(store);
+    const byRoot = await deaths.listDeaths({ dbId: imported.rootId });
+    const byStoredId = await deaths.listDeaths({ dbId: imported.dbId });
+
+    expect(imported.dbId).toBe('death-tree');
+    expect(byRoot).toEqual(byStoredId);
+    expect(byRoot.items).toEqual([expect.objectContaining({
+      personId: imported.rootId,
+      displayName: 'Alice /One/',
+      cause: 'Accident',
+    })]);
+
+    const familySearch = await writer.rebuildDatabase({ rootExternalId: 'FS-ROOT', database: {
+      'FS-ROOT': { name: 'FamilySearch Example', gender: 'female', living: false, parents: [], children: [], spouses: [], death: { date: '1901' } },
+    } });
+    const familySearchDbId = (await store.queryOne<{ db_id: string }>(
+      'SELECT db_id FROM database_info WHERE root_id = @rootId', { rootId: familySearch.rootPersonId },
+    ))!.db_id;
+    await store.run(
+      `INSERT INTO claim (claim_id, person_id, predicate, value_text)
+       VALUES ('fs-death-cause', @personId, 'causeOfDeath', 'Illness')`,
+      { personId: familySearch.rootPersonId },
+    );
+    const familySearchByRoot = await deaths.listDeaths({ dbId: familySearch.rootPersonId });
+    const familySearchByStoredId = await deaths.listDeaths({ dbId: familySearchDbId });
+    expect(familySearch.rootPersonId).toBe(familySearchDbId);
+    expect(familySearchByRoot).toEqual(familySearchByStoredId);
+
+    const unfiltered = await deaths.listDeaths();
+    expect(unfiltered.items.map(item => item.personId)).toEqual(expect.arrayContaining([
+      imported.rootId,
+      familySearch.rootPersonId,
+    ]));
+    await deaths.addKeyword('accident');
+
+    vi.spyOn(databaseService, 'getDatabaseInfo').mockImplementation(service.getDatabaseInfo);
+    vi.spyOn(postgresService, 'queryOne').mockImplementation(store.queryOne);
+    vi.spyOn(postgresService, 'queryAll').mockImplementation(store.queryAll);
+    vi.spyOn(deathsService, 'listDeaths').mockImplementation(deaths.listDeaths);
+
+    const app = express().use('/api/deaths', deathsRouter).use('/api/favorites', createFavoritesRouter());
+    const listDeaths = (dbId: string) => request(app).get('/api/deaths').query({ dbId }).expect(200);
+    const sparseTree = (dbId: string) => request(app)
+      .get(`/api/favorites/db/${dbId}/sparse-tree`)
+      .query({ source: 'unusual-deaths' })
+      .expect(200);
+    const [deathsByRoot, deathsById, sparseByRoot, sparseById] = await Promise.all([
+      listDeaths(imported.rootId),
+      listDeaths(imported.dbId),
+      sparseTree(imported.rootId),
+      sparseTree(imported.dbId),
+    ]);
+
+    expect(deathsByRoot.body.data).toEqual(deathsById.body.data);
+    expect(deathsByRoot.body.data.items).toEqual([expect.objectContaining({
+      personId: imported.rootId,
+      cause: 'Accident',
+    })]);
+    expect(sparseByRoot.body.data).toEqual(sparseById.body.data);
+    expect(sparseByRoot.body.data).toMatchObject({
+      totalFavorites: 1,
+      root: { id: imported.rootId, whyInteresting: 'Accident' },
+    });
   });
 });
