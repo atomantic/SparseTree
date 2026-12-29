@@ -203,25 +203,6 @@ export function createAuditPersistence(store: AuditStore) {
     )).map(rowToIssue);
   };
 
-  const getCounts = async (dbId: string) => {
-    const row = await store.queryOne<{ open_issues: number; accepted_issues: number; changes: number }>(
-      `SELECT
-         COUNT(*) FILTER (WHERE ai.status = 'open')::integer AS open_issues,
-         COUNT(*) FILTER (WHERE ai.status = 'accepted')::integer AS accepted_issues,
-         (SELECT COUNT(*)::integer FROM audit_change ac
-          JOIN audit_issue changed_issue ON changed_issue.issue_id = ac.issue_id
-          JOIN audit_run changed_run ON changed_run.run_id = changed_issue.run_id
-          WHERE changed_run.db_id = @dbId) AS changes
-       FROM audit_issue ai JOIN audit_run ar ON ai.run_id = ar.run_id
-       WHERE ar.db_id = @dbId`, { dbId: await dbKey(dbId) },
-    );
-    return {
-      openIssues: row?.open_issues ?? 0,
-      acceptedIssues: row?.accepted_issues ?? 0,
-      changes: row?.changes ?? 0,
-    };
-  };
-
   const getIssue = async (issueId: string) => {
     const row = await store.queryOne<IssueRow>(
       `SELECT ai.*, p.display_name FROM audit_issue ai LEFT JOIN person p ON ai.person_id = p.person_id
@@ -265,5 +246,5 @@ export function createAuditPersistence(store: AuditStore) {
     };
   };
 
-  return { acquireWorker, recoverAtStartup, dbKey, getRun, getRunsByDb, claimRun, checkpoint, pauseAudit, cancelAudit, releaseRun, getIssues, getCounts, getIssue, getRunSummary, getIssueOverlay };
+  return { acquireWorker, recoverAtStartup, dbKey, getRun, getRunsByDb, claimRun, checkpoint, pauseAudit, cancelAudit, releaseRun, getIssues, getIssue, getRunSummary, getIssueOverlay };
 }

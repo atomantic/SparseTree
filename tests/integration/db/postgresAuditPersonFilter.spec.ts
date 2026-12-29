@@ -1,6 +1,7 @@
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createPostgresService } from '../../../server/src/db/postgres.service.js';
+import { createAuditorService } from '../../../server/src/services/auditor-agent.service.js';
 import { createAuditPersistence } from '../../../server/src/services/audit-persistence.js';
 
 const connectionString = process.env.SPARSETREE_TEST_DATABASE_URL;
@@ -32,7 +33,7 @@ describePostgres('audit issue person filter', () => {
   });
 
   it('counts findings beyond the list limit and scopes applied changes to the tree', async () => {
-    const audit = createAuditPersistence(store);
+    const audit = createAuditorService(store);
     await expect(audit.getCounts('db')).resolves.toEqual({ openIssues: 502, acceptedIssues: 0, changes: 0 });
 
     await store.run(`
