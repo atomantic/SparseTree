@@ -1,5 +1,7 @@
 # Unreleased Changes
 
+- **[issue-348] Provider photo replacements show the new image** — Choosing or refreshing a provider photo removes the stale primary or provider cache file with the other extension only after the replacement succeeds.
+
 - **[issue-417] Show newly loaded ancestors in Columns view** — Expanding a branch reveals new generations and updates the loaded depth. The visible-generation controls can hide and restore columns.
 
 - **[issue-427] Search pagination keeps submitted filters** — Next and Previous keep browsing the same results while you edit the fields. Search and Enter apply the edits from page 1.
