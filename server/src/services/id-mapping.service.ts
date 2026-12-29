@@ -86,12 +86,37 @@ export function createIdMappingService(store: Store = postgresService) {
     return (result.rowCount ?? 0) > 0;
   };
 
+  const lockExternalId = (source: string, externalId: string, tx: IdentityTransaction) =>
+    tx.run('SELECT pg_advisory_xact_lock(hashtextextended(@identity, 0))', { identity: JSON.stringify([source, externalId]) });
+
+  const registerMissingExternalId = async (
+    personId: string, source: string, externalId: string, url?: string, tx?: IdentityTransaction,
+  ): Promise<boolean> => {
+    const insert = async (inner: IdentityTransaction) => {
+      await lockExternalId(source, externalId, inner);
+      // Different children can share the same local parent.
+      await inner.run('SELECT pg_advisory_xact_lock(hashtextextended(@personSource, 0))',
+        { personSource: JSON.stringify(['person-source', personId, source]) });
+      const result = await inner.run(
+        `INSERT INTO external_identity (person_id, source, external_id, url, last_seen_at)
+         SELECT @personId, @source, @externalId, @url, CURRENT_TIMESTAMP
+         WHERE NOT EXISTS (
+           SELECT 1 FROM external_identity WHERE person_id = @personId AND source = @source
+         )
+         ON CONFLICT (source, external_id) DO NOTHING`,
+        { personId, source, externalId, url: url ?? null },
+      );
+      return (result.rowCount ?? 0) > 0;
+    };
+    return tx ? insert(tx) : store.transaction(insert);
+  };
+
   const getOrCreateCanonicalId = async (
     source: string, externalId: string, displayName: string, options?: PersonOptions, tx?: IdentityTransaction,
   ): Promise<string> => {
     const findOrCreate = async (inner: IdentityTransaction) => {
       // Serialize the absent-row case so concurrent imports cannot create orphans.
-      await inner.run('SELECT pg_advisory_xact_lock(hashtextextended(@identity, 0))', { identity: JSON.stringify([source, externalId]) });
+      await lockExternalId(source, externalId, inner);
       return await getCanonicalId(source, externalId, inner)
         ?? createPerson(displayName, source, externalId, options, inner);
     };
@@ -128,7 +153,7 @@ export function createIdMappingService(store: Store = postgresService) {
   };
 
   return { getCanonicalId, getExternalIds, getExternalId, createPerson, createPersonStub,
-    registerExternalId, removeExternalId, getOrCreateCanonicalId, resolveId, batchGetCanonicalIds, getAllExternalIds };
+    registerExternalId, registerMissingExternalId, removeExternalId, getOrCreateCanonicalId, resolveId, batchGetCanonicalIds, getAllExternalIds };
 }
 
 export const idMappingService = createIdMappingService();

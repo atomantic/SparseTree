@@ -51,7 +51,8 @@ function providerValueColor(status: ComparisonStatus): string {
   return 'text-app-text';
 }
 
-function canApplyProviderStatus(status: ComparisonStatus): boolean {
+function canApplyProviderStatus(fieldName: string, status: ComparisonStatus): boolean {
+  if (fieldName === 'fatherName' || fieldName === 'motherName') return status === 'missing_local';
   return status === 'different' || status === 'missing_local' || status === 'more_detail';
 }
 
@@ -417,7 +418,7 @@ function MobileProviderCards({
     if (!pv.value && !localValue) return null;
 
     const isDifferent = pv.status === 'different';
-    const canUse = showUseButton && canApplyProviderStatus(pv.status) && pv.value;
+    const canUse = showUseButton && canApplyProviderStatus(fieldName, pv.status) && pv.value;
     const fieldKey = `${fieldName}-${provider}`;
     const isApplying = applyingField === fieldKey;
     const localUrl = getLocalUrl(fieldName);
@@ -737,7 +738,7 @@ export function ProviderDataTable({
     const fieldKey = `${fieldName}-${provider}`;
     const isApplying = applyingField === fieldKey;
 
-    const canUse = showUseButton && canApplyProviderStatus(pv.status) && pv.value;
+    const canUse = showUseButton && canApplyProviderStatus(fieldName, pv.status) && pv.value;
 
     return (
       <div className="flex flex-col gap-0.5">

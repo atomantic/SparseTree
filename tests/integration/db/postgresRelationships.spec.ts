@@ -20,11 +20,11 @@ import { ancestryUpdateService } from '../../../server/src/services/ancestry-upd
 import { personService } from '../../../server/src/services/person.service.js';
 import { addProviderMapping, removeProviderMapping } from '../../../server/src/services/provider-mapping.service.js';
 import { browserService } from '../../../server/src/services/browser.service.js';
-import { linkAncestry } from '../../../server/src/services/platform-linking.service.js';
 import { getScraper } from '../../../server/src/services/scrapers/index.js';
 import * as providerCache from '../../../server/src/utils/providerCache.js';
 import { exportRoutes } from '../../../server/src/routes/export.routes.js';
 import { personRoutes } from '../../../server/src/routes/person.routes.js';
+import { augmentationRouter } from '../../../server/src/routes/augmentation.routes.js';
 import { pathRoutes } from '../../../server/src/routes/path.routes.js';
 import { mapRouter } from '../../../server/src/routes/map.routes.js';
 import { integrityRouter } from '../../../server/src/routes/integrity.routes.js';
@@ -67,7 +67,7 @@ describePostgres('PostgreSQL relationship and identity services', () => {
     root = rebuilt.rootPersonId;
     father = rebuilt.personIds.get('FATHER-152')!;
     mother = rebuilt.personIds.get('MOTHER-152')!;
-    for (const key of ['queryAll', 'queryOne', 'run', 'transaction', 'isConfigured'] as const) {
+    for (const key of ['queryAll', 'queryOne', 'run', 'transaction', 'isConfigured', 'initDb', 'isAvailable'] as const) {
       vi.spyOn(postgresService, key).mockImplementation(store[key] as never);
     }
     const reads = createPostgresDatabase(store);
@@ -94,6 +94,7 @@ describePostgres('PostgreSQL relationship and identity services', () => {
     const server = express();
     server.use(express.json());
     server.use('/api/persons', personRoutes);
+    server.use('/api/augment', augmentationRouter);
     server.use('/api/export', exportRoutes);
     server.use('/api/path', pathRoutes);
     server.use('/api/map', mapRouter);
@@ -193,7 +194,7 @@ describePostgres('PostgreSQL relationship and identity services', () => {
 
   it('atomically imports parents and rolls back their identities for a missing child', async () => {
     const relationships = createRelationshipService(store);
-    const imported = await relationships.linkProviderParents(root, 'ancestry', [
+    const imported = await relationships.linkProviderParents(father, 'ancestry', [
       { externalId: 'a-father', role: 'father', name: 'Imported Father' },
       { externalId: 'a-mother', role: 'mother', name: 'Imported Mother' },
     ]);
@@ -225,8 +226,8 @@ describePostgres('PostgreSQL relationship and identity services', () => {
     const endpoint = `/api/persons/${root}/${father}/use-parent`;
     const applied = await request(server).post(endpoint).send({ parentType: 'father', provider }).expect(200);
     const parentId = applied.body.data.parentId;
-    const retried = await request(server).post(endpoint).send({ parentType: 'father', provider }).expect(200);
-    expect(retried.body.data.parentId).toBe(parentId);
+    const retried = await request(server).post(endpoint).send({ parentType: 'father', provider }).expect(409);
+    expect(retried.body).toEqual({ success: false, error: 'This person already has a father' });
     expect(await store.queryAll('SELECT db_id, generation FROM database_membership WHERE person_id = @parentId ORDER BY generation', { parentId }))
       .toEqual([{ db_id: 'second-tree', generation: 1 }, { db_id: root, generation: 2 }]);
     expect(await store.queryAll('SELECT person_count FROM database_info ORDER BY person_count'))
@@ -244,29 +245,104 @@ describePostgres('PostgreSQL relationship and identity services', () => {
       .send({ relationshipType: 'father', newPerson: { name: 'Next Generation' } }).expect(200);
   });
 
-  it('adds parents to the tree when linking an Ancestry profile', async () => {
-    const url = 'https://www.ancestry.com/family-tree/person/tree/123/person/456/facts';
+  it('rejects using a cached parent for an occupied role without assigning a provider ID', async () => {
+    const provider = 'ancestry';
+    const externalId = '456';
+    const sourceUrl = 'https://www.ancestry.com/family-tree/person/tree/123/person/456/facts';
+    const scrapedAt = '2026-12-28T00:00:00Z';
+    await identities.registerExternalId(root, provider, externalId);
+    vi.spyOn(providerCache, 'getCachedProviderData').mockReturnValue({
+      personId: root, provider, externalId, scrapedAt,
+      scrapedData: {
+        externalId, provider, scrapedAt, sourceUrl, name: 'Root Person',
+        motherExternalId: '790', motherName: 'Mother Person',
+      },
+    });
+
+    const response = await request(app()).post(`/api/persons/${root}/${root}/use-parent`)
+      .send({ parentType: 'mother', provider }).expect(409);
+    expect(response.body).toEqual({ success: false, error: 'This person already has a mother' });
+    expect(await identities.getCanonicalId(provider, '790')).toBeUndefined();
+    expect(await store.queryOne('SELECT COUNT(*)::int AS count FROM person')).toEqual({ count: 3 });
+    expect(await store.queryAll('SELECT parent_id FROM parent_edge WHERE child_id = @root ORDER BY parent_role', { root }))
+      .toEqual([{ parent_id: father }, { parent_id: mother }]);
+  });
+
+  const ancestryUrl = 'https://www.ancestry.com/family-tree/person/tree/123/person/456/facts';
+  function mockAncestryProfile(childId: string, fatherName: string, motherName: string) {
     const page = {
-      url: () => url,
+      url: () => ancestryUrl,
       $eval: vi.fn().mockResolvedValue(null),
       waitForTimeout: vi.fn().mockResolvedValue(undefined),
       close: vi.fn().mockResolvedValue(undefined),
     } as unknown as Page;
     vi.mocked(browserService.createPage).mockResolvedValue(page);
-    vi.spyOn(getScraper('ancestry'), 'extractParentIds').mockResolvedValue({ fatherId: '789', fatherName: 'Ancestry Grandfather' });
-    const augmentation = { id: father, platforms: [], photos: [], descriptions: [], updatedAt: '2026-12-28T00:00:00Z' };
-    vi.spyOn(augmentationService, 'addPlatform').mockResolvedValue(augmentation);
+    vi.spyOn(getScraper('ancestry'), 'extractParentIds').mockResolvedValue({
+      fatherId: '789', fatherName, motherId: '790', motherName,
+    });
+    const augmentation = { id: childId, platforms: [], photos: [], descriptions: [], updatedAt: '2026-12-28T00:00:00Z' };
+    const addPlatform = vi.spyOn(augmentationService, 'addPlatform').mockResolvedValue(augmentation);
     vi.spyOn(augmentationService, 'updateAugmentation').mockImplementation(async (_id, update) => {
       update(augmentation);
       return augmentation;
     });
+    return addPlatform;
+  }
 
-    await linkAncestry(father, url);
+  it('adds missing parents and tree memberships through the Ancestry link route', async () => {
+    mockAncestryProfile(father, 'Ancestry Grandfather', 'Ancestry Grandmother');
 
-    const parentId = await identities.getCanonicalId('ancestry', '789');
-    expect(await store.queryOne('SELECT generation FROM database_membership WHERE db_id = @root AND person_id = @parentId', { root, parentId }))
-      .toEqual({ generation: 2 });
-    expect(await store.queryOne('SELECT person_count FROM database_info WHERE db_id = @root', { root })).toEqual({ person_count: 4 });
+    await request(app()).post(`/api/augment/${father}/ancestry`).send({ url: ancestryUrl }).expect(200);
+
+    const grandfather = await identities.getCanonicalId('ancestry', '789');
+    const grandmother = await identities.getCanonicalId('ancestry', '790');
+    expect(await store.queryAll(`SELECT person_id, generation FROM database_membership
+      WHERE db_id = @root AND person_id IN (@grandfather, @grandmother) ORDER BY person_id`, { root, grandfather, grandmother }))
+      .toEqual([grandfather, grandmother].sort().map(person_id => ({ person_id, generation: 2 })));
+    expect(await store.queryOne('SELECT person_count FROM database_info WHERE db_id = @root', { root })).toEqual({ person_count: 5 });
+  });
+
+  it('keeps existing parents and associates only the matching name through the Ancestry link route', async () => {
+    const addPlatform = mockAncestryProfile(root, ' FÁTHER PERSON ', 'Unrelated Profile');
+
+    const server = app();
+    await request(server).post(`/api/augment/${root}/ancestry`).send({ url: ancestryUrl }).expect(200);
+    await request(server).post(`/api/augment/${root}/ancestry`).send({ url: ancestryUrl }).expect(200);
+
+    expect(await identities.getCanonicalId('ancestry', '789')).toBe(father);
+    expect(await identities.getCanonicalId('ancestry', '790')).toBeUndefined();
+    expect(await store.queryOne('SELECT COUNT(*)::int AS count FROM person')).toEqual({ count: 3 });
+    expect(await store.queryAll('SELECT parent_id FROM parent_edge WHERE child_id = @root ORDER BY parent_role', { root }))
+      .toEqual([{ parent_id: father }, { parent_id: mother }]);
+    expect(addPlatform).toHaveBeenCalledExactlyOnceWith(father, 'ancestry',
+      'https://www.ancestry.com/family-tree/person/tree/123/person/789/facts', '789', { registerIdentity: false });
+  });
+
+  it('preserves provider IDs already assigned to either the known parent or another person', async () => {
+    await identities.registerExternalId(father, 'ancestry', 'original-father');
+    await identities.registerExternalId(father, 'ancestry', '790');
+    mockAncestryProfile(root, 'Father Person', 'Mother Person');
+
+    await request(app()).post(`/api/augment/${root}/ancestry`).send({ url: ancestryUrl }).expect(200);
+
+    expect(await identities.getCanonicalId('ancestry', 'original-father')).toBe(father);
+    expect(await identities.getCanonicalId('ancestry', '789')).toBeUndefined();
+    expect(await identities.getCanonicalId('ancestry', '790')).toBe(father);
+    expect(await identities.getExternalId(mother, 'ancestry')).toBeUndefined();
+  });
+
+  it('serializes competing imports for the same role even when the child is outside a tree', async () => {
+    const child = await identities.createPersonStub('Unattached Child');
+    const relationships = createRelationshipService(store);
+
+    const results = await Promise.all(['first', 'second'].map(externalId =>
+      relationships.linkProviderParents(child, 'ancestry', [{ externalId, role: 'father', name: 'New Father' }]),
+    ));
+
+    expect(results.flat().map(result => result.status).sort()).toEqual(['created', 'skipped']);
+    expect(await store.queryOne('SELECT COUNT(*)::int AS count FROM parent_edge WHERE child_id = @child', { child }))
+      .toEqual({ count: 1 });
+    expect(await store.queryOne("SELECT COUNT(*)::int AS count FROM person WHERE display_name = 'New Father'")).toEqual({ count: 1 });
   });
 
   it('rolls back the provider parent, identity and edge when membership insertion fails', async () => {
