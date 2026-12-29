@@ -78,7 +78,9 @@ export function GeocodeProgressBar({ ungeocoded, notFoundPlaces, geocodeStats, d
     eventSourceRef.current = null;
     setIsGeocoding(false);
     setProgress(null);
-  }, []);
+    // Places found before the cancel are already saved, so show them.
+    onComplete();
+  }, [onComplete]);
 
   const retryNotFound = useCallback(async () => {
     setIsRetrying(true);
