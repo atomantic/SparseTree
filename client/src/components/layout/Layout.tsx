@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useRef } from 'react';
-import { Outlet, useLocation, useNavigationType } from 'react-router-dom';
+import { Outlet, useLocation, useNavigationType } from '../../lib/router';
 import { Loader2 } from '../../lib/icons';
 import { Sidebar } from './Sidebar';
 import { PageErrorBoundary } from '../ui/PageErrorBoundary';

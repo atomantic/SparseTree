@@ -1,5 +1,5 @@
 import { useId, useState, useMemo } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link } from '../../lib/router';
 import { ChevronDown, ChevronUp, Sparkles, ArrowUpDown, ArrowUp, ArrowDown } from '../../lib/icons';
 import type { PersonWithId, SearchParams } from '@fsf/shared';
 import { api } from '../../services/api';

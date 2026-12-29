@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, useId } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams } from '../../lib/router';
 import type { IndexerStatus } from '@fsf/shared';
 import { api } from '../../services/api';
 import { useBrowserConnection } from '../../hooks/useBrowserConnection';

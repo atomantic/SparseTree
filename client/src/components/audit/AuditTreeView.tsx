@@ -6,7 +6,7 @@
  * and severity indicators, so users can work top-down.
  */
 import { useEffect, useState, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../../lib/router';
 import {
   AlertCircle,
   AlertTriangle,

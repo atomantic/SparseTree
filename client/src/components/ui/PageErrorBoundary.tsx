@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../../lib/router';
 
 type Props = { children: ReactNode; resetKey: string };
 type State = { hasError: boolean };

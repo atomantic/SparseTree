@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../../lib/router';
 import { User } from '../../lib/icons';
 import toast from 'react-hot-toast';
 import type { PersonFamily } from '@fsf/shared';
