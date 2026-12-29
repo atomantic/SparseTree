@@ -239,6 +239,7 @@ export function MigrationMapView({ mapData, dbId, loading, onReload }: Migration
           <span className="text-app-text-muted whitespace-nowrap">{timeRange[0]}</span>
           <input
             type="range"
+            aria-label="Migration map birth year from"
             data-range="min"
             min={yearRange.min}
             max={yearRange.max}
@@ -248,6 +249,7 @@ export function MigrationMapView({ mapData, dbId, loading, onReload }: Migration
           />
           <input
             type="range"
+            aria-label="Migration map birth year to"
             data-range="max"
             min={yearRange.min}
             max={yearRange.max}

@@ -1,8 +1,12 @@
 # Unreleased Changes
 
+- **[issue-382] Register WikiTree links for parent discovery** — Linking a WikiTree profile now records its external identity, and PostgreSQL backfills previously saved WikiTree links.
+
 - **[issue-397] Show causes of death for imported GEDCOM trees** — Death searches now resolve a tree's root person ID to its stored database ID, so GEDCOM tree membership is applied correctly.
 
 - **[issue-330] Improve status text contrast in light theme** — Audit, integrity, ancestry update, provider comparison, edit, and favorite labels use theme-aware or paired light/dark text colors.
+
+- **[issue-335] Give app fields accessible names** — Form controls have accessible names that describe their purpose, and visible labels focus their fields.
 
 - **[issue-387] Show and retry places the map could not find** — Migration maps list failed place names and let users reset them for another geocoding attempt.
 
@@ -26,6 +30,8 @@
 
 - **[issue-428] Keep Causes of Death results in sync with the search** — Late responses are ignored, and typing no longer adds browser history entries.
 
+- **[issue-414] Keep the vertical tree visible when branches share ancestors** — Closing shared branches keeps the tree on screen and lets you reopen those branches.
+
 ## Privacy
 
 - **[issue-316] Personal data stays out of server logs** — Server logs now omit provider sign-in queries, saved usernames, and family details from provider and search diagnostics. Indexer output remains available in the app. Run `pm2 flush sparsetree-server` to clear existing server logs.
@@ -35,6 +41,8 @@
 - **[issue-363] Require Node.js 22.18 or newer** — Updated setup guidance, declared the root package engine requirement, and corrected the release workflow Node.js step label.
 
 ## Browser automation
+
+- **[issue-403] Report Ancestry hints that could not be saved** — Hint counts include confirmed saves, and the person page shows the first failure even when other hints were saved.
 
 - **[issue-456] Ancestry name uploads preserve known surnames** — Quick Edit uses the existing surname to split names and reports an error when the split is ambiguous.
 
@@ -118,6 +126,10 @@
 - Unlinked provider issue detail shows linked providers with checkmarks and missing provider as addition
 
 ## Fixed
+
+- **[issue-374] Keep Tree Auditor gender fixes through re-indexing** — A rebuild preserves a gender correction while provider data still reports an unknown value. A later concrete provider value can replace it.
+
+- **[issue-396] Show saved favorite notes and tags in the sparse tree** — Favorite details come from the tree’s saved favorites.
 
 - **[issue-327] Keyboard navigation in Favorites, Remove Root, and AI Discovery** — The dialogs keep keyboard focus inside, close with Escape, and return focus to their launch buttons. Favorites actions and save errors stay inside the dialog.
 

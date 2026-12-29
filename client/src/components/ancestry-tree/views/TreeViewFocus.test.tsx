@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { AncestryPersonCard, AncestryTreeResult } from '@fsf/shared';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -62,6 +62,58 @@ describe('ancestry tree focus', () => {
     expect(screen.queryByRole('link', { name: /^Great Grandfather/ })).toBeNull();
     expect(toggle.title).toBe('Show ancestors');
     expect(document.activeElement).toBe(toggle);
+  });
+
+  it.each([true, false])('can reopen branches with shared great-grandparents (close last opened first: %s)', (closeLastFirst) => {
+    const mother = { ...father, id: 'mother', name: 'Mother', gender: 'female' } as const;
+    const otherGrandfather = { ...grandfather, id: 'other-grandfather', name: 'Other Grandfather' };
+    const paternalGrandmother = { ...greatGrandmother, id: 'paternal-grandmother', name: 'Paternal Grandmother' };
+    const maternalGrandmother = { ...greatGrandmother, id: 'maternal-grandmother', name: 'Maternal Grandmother' };
+    const sharedParents = [{
+      id: 'shared-parents', generation: 3, father: greatGrandfather, mother: greatGrandmother,
+    }];
+    const sharedTree: AncestryTreeResult = {
+      ...data,
+      parentUnits: [{
+        id: 'parents', generation: 1, father, mother,
+        fatherParentUnits: [{
+          id: 'paternal-grandparents', generation: 2, father: grandfather, mother: paternalGrandmother,
+          fatherParentUnits: sharedParents,
+        }],
+        motherParentUnits: [{
+          id: 'maternal-grandparents', generation: 2, father: otherGrandfather, mother: maternalGrandmother,
+          fatherParentUnits: sharedParents,
+        }],
+      }],
+    };
+
+    render(<MemoryRouter><VerticalFamilyView data={sharedTree} dbId="example" /></MemoryRouter>);
+    const toggleFor = (name: string) => {
+      const link = screen.getByRole('link', { name: new RegExp(`^${name} `) });
+      return within(link.parentElement!).getByRole('button');
+    };
+    const first = toggleFor(grandfather.name);
+    const second = toggleFor(otherGrandfather.name);
+
+    expect(screen.getAllByRole('link')).toHaveLength(7);
+    fireEvent.click(first);
+    fireEvent.click(second);
+    expect(screen.getAllByRole('link')).toHaveLength(9);
+
+    if (!closeLastFirst) {
+      fireEvent.click(first);
+      expect(first.title).toBe('Show ancestors');
+      expect(screen.getAllByRole('link')).toHaveLength(9);
+    }
+    fireEvent.click(second);
+
+    expect(screen.getAllByRole('link')).toHaveLength(7);
+    expect(first.title).toBe('Show ancestors');
+    expect(second.title).toBe('Show ancestors');
+    fireEvent.click(first);
+    expect(first.title).toBe('Hide ancestors');
+    expect(screen.getByRole('link', { name: /^Great Grandfather/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /^Great Grandmother/ })).toBeTruthy();
   });
 
   it('keeps focus on the horizontal branch while loading and after its ancestors appear', () => {

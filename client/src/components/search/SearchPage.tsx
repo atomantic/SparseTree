@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useId, useState, useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { ChevronDown, ChevronUp, Sparkles, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
 import type { PersonWithId, SearchParams } from '@fsf/shared';
@@ -20,6 +20,7 @@ function SortIcon({ field, activeField, direction }: { field: SortField; activeF
 }
 
 export function SearchPage() {
+  const fieldId = useId();
   const { dbId } = useParams<{ dbId: string }>();
   const [query, setQuery] = useState('');
   const [location, setLocation] = useState('');
@@ -151,6 +152,7 @@ export function SearchPage() {
         <div className="grid gap-3 sm:gap-4 sm:grid-cols-2 md:grid-cols-4">
           <input
             type="text"
+            aria-label="Search name, bio, or occupation"
             placeholder="Name, bio, or occupation..."
             value={query}
             onChange={e => setQuery(e.target.value)}
@@ -159,6 +161,7 @@ export function SearchPage() {
           />
           <input
             type="text"
+            aria-label="Search location"
             placeholder="Location..."
             value={location}
             onChange={e => setLocation(e.target.value)}
@@ -167,6 +170,7 @@ export function SearchPage() {
           />
           <input
             type="text"
+            aria-label="Search occupation"
             placeholder="Occupation..."
             value={occupation}
             onChange={e => setOccupation(e.target.value)}
@@ -198,10 +202,12 @@ export function SearchPage() {
             <div className="grid gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {/* Birth year range */}
               <div>
-                <label className="block text-xs text-app-text-muted mb-1">Birth Year Range</label>
+                <label htmlFor={`${fieldId}-birth-from`} className="block text-xs text-app-text-muted mb-1">Birth Year Range</label>
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
+                    id={`${fieldId}-birth-from`}
+                    aria-label="Birth year from"
                     placeholder="From"
                     value={birthAfter}
                     onChange={e => setBirthAfter(e.target.value)}
@@ -211,6 +217,7 @@ export function SearchPage() {
                   <span className="text-app-text-muted">-</span>
                   <input
                     type="text"
+                    aria-label="Birth year to"
                     placeholder="To"
                     value={birthBefore}
                     onChange={e => setBirthBefore(e.target.value)}
@@ -222,10 +229,12 @@ export function SearchPage() {
 
               {/* Generation range */}
               <div>
-                <label className="block text-xs text-app-text-muted mb-1">Generations Away</label>
+                <label htmlFor={`${fieldId}-generation-min`} className="block text-xs text-app-text-muted mb-1">Generations Away</label>
                 <div className="flex items-center gap-2">
                   <input
                     type="number"
+                    id={`${fieldId}-generation-min`}
+                    aria-label="Generations away minimum"
                     placeholder="Min"
                     min="0"
                     value={generationMin}
@@ -236,6 +245,7 @@ export function SearchPage() {
                   <span className="text-app-text-muted">-</span>
                   <input
                     type="number"
+                    aria-label="Generations away maximum"
                     placeholder="Max"
                     min="0"
                     value={generationMax}

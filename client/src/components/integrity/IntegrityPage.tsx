@@ -1,5 +1,5 @@
 import { getProviderDisplay } from '../../constants/providers';
-import { useEffect, useState, useRef, useCallback } from 'react';
+import { useEffect, useState, useRef, useCallback, useId } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ShieldCheck,
@@ -395,13 +395,16 @@ function ParentsTab({
   onCancelDiscovery: () => void;
   dbId: string;
 }) {
+  const providerId = useId();
   return (
     <div className="space-y-4">
       {/* Controls */}
       <div className="flex items-center gap-2 sm:gap-4 flex-wrap">
         <div className="flex items-center gap-2 flex-wrap">
-          <label className="text-sm text-app-text-muted">Provider:</label>
+          <label htmlFor={providerId} className="text-sm text-app-text-muted">Provider:</label>
           <select
+            id={providerId}
+            aria-label="Select provider for integrity view"
             value={selectedProvider}
             onChange={e => onProviderChange(e.target.value as BuiltInProvider)}
             className="px-3 py-2 min-h-[40px] rounded-lg bg-app-bg border border-app-border text-app-text text-sm"
@@ -631,13 +634,16 @@ function StaleTab({
   onDaysChange: (d: number) => void;
   dbId: string;
 }) {
+  const daysId = useId();
   return (
     <div className="space-y-4">
       {/* Days threshold */}
       <div className="flex items-center gap-2 flex-wrap">
-        <label className="text-sm text-app-text-muted">Older than:</label>
+        <label htmlFor={daysId} className="text-sm text-app-text-muted">Older than:</label>
         <input
+          id={daysId}
           type="number"
+          aria-label="Older than this many days"
           value={days}
           onChange={e => onDaysChange(parseInt(e.target.value) || 30)}
           min={1}

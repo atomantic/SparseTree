@@ -148,6 +148,7 @@ export function DatabaseFavoritesPage() {
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-app-text-subtle" />
             <input
               type="text"
+              aria-label="Search favorites"
               value={searchQuery}
               onChange={e => updateFilter('q', e.target.value)}
               placeholder="Search favorites..."
@@ -160,6 +161,7 @@ export function DatabaseFavoritesPage() {
             <div className="relative">
               <Filter size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-app-text-subtle" />
               <select
+                aria-label="Filter favorites by tag"
                 value={selectedTag}
                 onChange={e => updateFilter('tag', e.target.value)}
                 className="pl-9 pr-8 py-2 min-h-[40px] bg-app-bg border border-app-border rounded text-app-text focus:border-app-accent focus:outline-none appearance-none cursor-pointer"

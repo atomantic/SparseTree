@@ -410,14 +410,16 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
     });
 
     if (result) {
+      if (result.errors.length > 0) {
+        toast.error(`Hints processing failed: ${result.errors[0]}`);
+      } else if (result.hintsFound === 0) {
+        toast('No free hints available', { icon: 'ℹ️' });
+      }
+
       if (result.hintsProcessed > 0) {
         toast.success(`Processed ${result.hintsProcessed} free hints on Ancestry`);
         // Refresh data from Ancestry after processing hints
         await handleRefreshProvider('ancestry');
-      } else if (result.hintsFound === 0) {
-        toast('No free hints available', { icon: 'ℹ️' });
-      } else if (result.errors.length > 0) {
-        toast.error(`Hints processing failed: ${result.errors[0]}`);
       }
     }
 

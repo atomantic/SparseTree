@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, useCallback } from 'react';
+import { useEffect, useState, useRef, useCallback, useId } from 'react';
 import { useParams } from 'react-router-dom';
 import {
   RefreshCw,
@@ -35,6 +35,7 @@ const GENERATION_OPTIONS: { value: GenerationDepth; label: string }[] = [
 const MAX_LOG_ENTRIES = 500;
 
 export function AncestryUpdatePage() {
+  const rootPersonInputId = useId();
   const { dbId } = useParams<{ dbId: string }>();
   const [database, setDatabase] = useState<DatabaseInfo | null>(null);
   const [loading, setLoading] = useState(true);
@@ -223,11 +224,12 @@ export function AncestryUpdatePage() {
 
         {/* Root Person Selection */}
         <div className="mb-4">
-          <label className="block text-sm font-medium text-app-text-muted mb-2">
+          <label htmlFor={rootPersonInputId} className="block text-sm font-medium text-app-text-muted mb-2">
             Root Person
           </label>
           <div className="flex gap-2">
             <input
+              id={rootPersonInputId}
               type="text"
               placeholder="Person ID (e.g., GW21-BZR or canonical ULID)"
               value={rootPersonId}
