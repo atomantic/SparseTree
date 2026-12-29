@@ -56,6 +56,19 @@ function makeLogger(icon: Icon) {
   return (ctx: string, msg: string) => log(emoji, ctx, msg);
 }
 
+/** Keep the navigation location while dropping credentials, query, and fragment. */
+export function urlForLog(url: string): string {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.origin + parsed.pathname;
+    }
+  } catch {
+    // The input may be an invalid or empty browser URL.
+  }
+  return '[unavailable URL]';
+}
+
 export const logger = {
   api: makeLogger('api'),
   browser: makeLogger('browser'),

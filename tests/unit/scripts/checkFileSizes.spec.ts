@@ -15,7 +15,7 @@ import {
   evaluateFile,
   evaluateAll,
   FILE_LIMITS,
-} from '../../../scripts/check-file-sizes.js';
+} from '../../../scripts/check-file-sizes.ts';
 
 let tmpRoot: string;
 

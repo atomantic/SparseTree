@@ -2,11 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { getPhotoUrl as getSparseTreePhotoUrl } from '../../../server/src/services/sparse-tree.service.js';
-import { resolvePhotoUrl as resolveAncestryTreePhotoUrl } from '../../../server/src/services/ancestry-tree.service.js';
-import { getPhotoUrl as getFavoritePhotoUrl } from '../../../server/src/services/favorites.service.js';
-import { resolveAncestryUploadPhoto } from '../../../server/src/services/ancestry-upload.service.js';
-import { resolveFamilySearchPhoto } from '../../../server/src/services/familysearch-upload.service.js';
+import { getPhotoUrl as getSparseTreePhotoUrl } from '../../../server/src/services/sparse-tree.service.ts';
+import { resolvePhotoUrl as resolveAncestryTreePhotoUrl } from '../../../server/src/services/ancestry-tree.service.ts';
+import { getPhotoUrl as getFavoritePhotoUrl } from '../../../server/src/services/favorites.service.ts';
+import { resolveAncestryUploadPhoto } from '../../../server/src/services/ancestry-upload.service.ts';
+import { resolveFamilySearchPhoto } from '../../../server/src/services/familysearch-upload.service.ts';
 
 let photosDir: string;
 

@@ -1,18 +1,44 @@
-import { Router, type Response, type NextFunction } from 'express';
-import { z } from 'zod';
-import { postgresService } from '../db/postgres.service.js';
-import { isQueryStoreUnavailable } from '../services/database.service.js';
-import type { PostgresStore } from '../services/postgres-database.js';
-import { createVerificationService, VerificationError } from '../services/verification.service.js';
+import { createRouter, type Response, type NextFunction } from '../lib/http.ts';
+import type { VerificationDecision as DecisionValue, VerificationDecisionInput, VerificationSubject } from '@fsf/shared';
+import { postgresService } from '../db/postgres.service.ts';
+import { isQueryStoreUnavailable } from '../services/database.service.ts';
+import type { PostgresStore } from '../services/postgres-database.ts';
+import { createVerificationService, VerificationError } from '../services/verification.service.ts';
 
-const person = { subjectType: z.literal('person'), personId: z.string().min(1), parentId: z.undefined().optional() };
-const edge = { subjectType: z.literal('parent_edge'), personId: z.string().min(1), parentId: z.string().min(1) };
-const fields = { decision: z.enum(['confirmed', 'rejected', 'needs_research']), note: z.string().trim().max(4000).optional() };
-const subject = z.discriminatedUnion('subjectType', [z.object(person), z.object(edge)]);
-const decision = z.discriminatedUnion('subjectType', [z.object({ ...person, ...fields }), z.object({ ...edge, ...fields })]);
+const DECISIONS = new Set(['confirmed', 'rejected', 'needs_research']);
+function validDecision(value: unknown): value is DecisionValue {
+  return typeof value === 'string' && DECISIONS.has(value);
+}
+
+function parseSubject(value: unknown): VerificationSubject | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const input = value as Record<string, unknown>;
+  if (typeof input.personId !== 'string' || !input.personId) return null;
+  if (input.subjectType === 'person' && input.parentId === undefined) {
+    return { subjectType: 'person', personId: input.personId };
+  }
+  if (input.subjectType === 'parent_edge' && typeof input.parentId === 'string' && input.parentId.length > 0) {
+    return { subjectType: 'parent_edge', personId: input.personId, parentId: input.parentId };
+  }
+  return null;
+}
+
+function parseDecision(value: unknown): VerificationDecisionInput | null {
+  const subject = parseSubject(value);
+  if (!subject || !value || typeof value !== 'object') return null;
+  const input = value as Record<string, unknown>;
+  if (!validDecision(input.decision)) return null;
+  if (input.note !== undefined && typeof input.note !== 'string') return null;
+  const note = typeof input.note === 'string' ? input.note.trim() : undefined;
+  if (note !== undefined && note.length > 4000) return null;
+  return subject.subjectType === 'person'
+    ? { subjectType: 'person', personId: subject.personId, decision: input.decision, ...(note === undefined ? {} : { note }) }
+    : { subjectType: 'parent_edge', personId: subject.personId, parentId: subject.parentId,
+        decision: input.decision, ...(note === undefined ? {} : { note }) };
+}
 
 export function createVerificationRouter(store: PostgresStore = postgresService) {
-  const router = Router();
+  const router = createRouter();
   const verification = createVerificationService(store);
 
   router.use('/:dbId', async (_req, _res, next) => {
@@ -34,17 +60,23 @@ export function createVerificationRouter(store: PostgresStore = postgresService)
     res.json({ success: true, data: await verification.progress(req.params.dbId) });
   });
 
+  router.get('/:dbId/decisions', async (req, res) => {
+    const filter = req.query.decision;
+    if (!validDecision(filter)) throw new VerificationError('Choose confirmed, rejected or needs_research.', 400);
+    res.json({ success: true, data: await verification.listDecisions(req.params.dbId, filter) });
+  });
+
   router.put('/:dbId/decisions', async (req, res) => {
-    const input = decision.safeParse(req.body);
-    if (!input.success) throw new VerificationError('Provide a valid subject, decision and optional note of up to 4,000 characters.', 400);
-    await verification.decide(req.params.dbId, input.data);
+    const input = parseDecision(req.body);
+    if (!input) throw new VerificationError('Provide a valid subject, decision and optional note of up to 4,000 characters.', 400);
+    await verification.decide(req.params.dbId, input);
     res.json({ success: true, data: null });
   });
 
   router.delete('/:dbId/decisions', async (req, res) => {
-    const input = subject.safeParse(req.body);
-    if (!input.success) throw new VerificationError('Provide a valid verification subject.', 400);
-    await verification.clear(req.params.dbId, input.data);
+    const input = parseSubject(req.body);
+    if (!input) throw new VerificationError('Provide a valid verification subject.', 400);
+    await verification.clear(req.params.dbId, input);
     res.json({ success: true, data: null });
   });
 

@@ -1,7 +1,7 @@
 import { opendir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { FavoriteData, PersonAugmentation } from '@fsf/shared';
-import { AUGMENT_DIR } from '../utils/paths.js';
+import { AUGMENT_DIR } from '../utils/paths.ts';
 
 interface LegacyFavorite {
   personId: string;

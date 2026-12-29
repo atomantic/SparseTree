@@ -8,8 +8,8 @@
  * 3. Local overrides (this service) - highest priority
  */
 
-import { ulid } from 'ulid';
-import { postgresService, type createPostgresService } from '../db/postgres.service.js';
+import { ulid } from '../utils/ulid.ts';
+import { postgresService, type createPostgresService } from '../db/postgres.service.ts';
 
 export interface LocalOverride {
   overrideId: string;

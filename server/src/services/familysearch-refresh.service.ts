@@ -5,26 +5,30 @@
  * Extracts auth token from browser session and uses the existing API-based fetching system.
  */
 
-import { createFamilySearchClient } from '../lib/familysearch/client.js';
+import { createFamilySearchClient } from '../lib/familysearch/client.ts';
 import fs from 'fs';
 import path from 'path';
-import { browserService } from './browser.service.js';
-import { providerService } from './provider.service.js';
-import { postgresService } from '../db/postgres.service.js';
-import { idMappingService } from './id-mapping.service.js';
-import { syncPeople } from '../lib/postgres-person-sync.js';
-import { sanitizePersonId } from '../utils/validation.js';
+import { browserService } from './browser.service.ts';
+import { providerService } from './provider.service.ts';
+import { postgresService } from '../db/postgres.service.ts';
+import { idMappingService } from './id-mapping.service.ts';
+import { syncPeople } from '../lib/postgres-person-sync.ts';
+import { lockPostgresRebuild } from '../lib/postgres-writer.ts';
+import {
+  assertFamilySearchRedirectAvailable,
+  FamilySearchRedirectConflict,
+  registerFamilySearchRedirect,
+} from './familysearch-redirect.service.ts';
+import { sanitizePersonId } from '../utils/validation.ts';
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore - transformer.js doesn't have type declarations
 import { json2person } from '../lib/familysearch/transformer.js';
 import type { PersonWithId } from '@fsf/shared';
-import { databaseService } from './database.service.js';
-import { logger } from '../lib/logger.js';
-import { PROVIDER_CACHE_DIR, PERSON_CACHE_DIR, ensureDir, requireFileId, resolveInside } from '../utils/paths.js';
+import { databaseService } from './database.service.ts';
+import { logger } from '../lib/logger.ts';
+import { PROVIDER_CACHE_DIR, ensureDir, requireFileId, resolveInside } from '../utils/paths.ts';
 
 const FS_CACHE_DIR = path.join(PROVIDER_CACHE_DIR, 'familysearch');
 ensureDir(FS_CACHE_DIR);
-ensureDir(PERSON_CACHE_DIR);
 
 export interface RefreshResult {
   success: boolean;
@@ -156,34 +160,19 @@ export const familySearchRefreshService = {
       };
     }
 
-    logger.data('fs-refresh', `Got: ${person.name || 'unknown'}, birth: ${person.birth?.date || 'n/a'}`);
+    try {
+      if (wasRedirected) await assertFamilySearchRedirectAvailable(canonical, fsId, currentFsId);
+      await postgresService.transaction(async tx => {
+        await lockPostgresRebuild(tx);
+        if (wasRedirected) await registerFamilySearchRedirect(canonical, fsId, currentFsId, tx);
+        await syncPeople(tx, [currentFsId], { [currentFsId]: person }, new Map([[currentFsId, canonical]]));
 
-    // Keep the raw JSON cache authoritative for future rebuilds.
-    const safeCurrentId = sanitizePersonId(currentFsId);
-    const safeOriginalId = sanitizePersonId(fsId);
-    const rawJson = JSON.stringify(apiData, null, 2);
-    fs.writeFileSync(resolveInside(FS_CACHE_DIR, `${safeCurrentId}.json`), rawJson);
-    fs.writeFileSync(resolveInside(PERSON_CACHE_DIR, `${safeCurrentId}.json`), rawJson);
-
-    // Mapping changes and normalized writes share a transaction with the same
-    // rebuild lock. No partial redirect can strand the local overrides/media.
-    await postgresService.transaction(async tx => {
-      await tx.run('SELECT pg_advisory_xact_lock(hashtext(@key))', { key: 'sparsetree:json-rebuild' });
-      if (wasRedirected && currentFsId !== fsId) {
-        await idMappingService.registerExternalId(canonical, 'familysearch', currentFsId, {
-          url: `https://www.familysearch.org/tree/person/details/${currentFsId}`,
-          confidence: 1.0,
-        }, tx);
-        await idMappingService.removeExternalId('familysearch', fsId, tx);
-      }
-      await syncPeople(tx, [currentFsId], { [currentFsId]: person }, new Map([[currentFsId, canonical]]));
-    });
-
-    if (wasRedirected && currentFsId !== fsId) {
-      // Retain data/person's old raw record: other JSON graphs may still reference
-      // that provider ID. Only the expendable refresh cache follows the redirect.
-      const oldJsonPath = resolveInside(FS_CACHE_DIR, `${safeOriginalId}.json`);
-      if (fs.existsSync(oldJsonPath)) fs.unlinkSync(oldJsonPath);
+        const safeCurrentId = sanitizePersonId(currentFsId);
+        fs.writeFileSync(resolveInside(FS_CACHE_DIR, `${safeCurrentId}.json`), JSON.stringify(apiData, null, 2));
+      });
+    } catch (error) {
+      if (!(error instanceof FamilySearchRedirectConflict)) throw error;
+      return { success: false, originalFsId: fsId, currentFsId, wasRedirected, error: error.message };
     }
 
     // Get the updated person data from the database
@@ -262,16 +251,5 @@ export const familySearchRefreshService = {
 
     const person = json2person(fetchResult.data);
     return person?.name || null;
-  },
-
-  /**
-   * Check when person data was last refreshed (based on file modification time)
-   */
-  getLastRefreshed(fsId: string): Date | null {
-    const jsonPath = resolveInside(FS_CACHE_DIR, `${requireFileId(fsId)}.json`);
-    if (!fs.existsSync(jsonPath)) return null;
-
-    const stats = fs.statSync(jsonPath);
-    return stats.mtime;
   },
 };

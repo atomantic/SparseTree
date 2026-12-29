@@ -4,18 +4,18 @@
  * Provides map data (person coordinates) and batch geocoding via SSE.
  *
  * IMPORTANT: Static routes (geocode/*) must come before parameterized routes (/:dbId/*)
- * to prevent Express from matching "geocode" as a :dbId parameter.
+ * to prevent the router from matching "geocode" as a :dbId parameter.
  */
 
-import { Router, Request, Response } from 'express';
-import { mapService } from '../services/map.service.js';
-import { geocodeService } from '../services/geocode.service.js';
-import { databaseService } from '../services/database.service.js';
-import { logger } from '../lib/logger.js';
-import { initSSEData } from '../utils/sseHelpers.js';
-import { asyncHandler } from '../utils/asyncHandler.js';
+import { createRouter, type Request, type Response } from '../lib/http.ts';
+import { mapService } from '../services/map.service.ts';
+import { geocodeService } from '../services/geocode.service.ts';
+import { databaseService } from '../services/database.service.ts';
+import { logger } from '../lib/logger.ts';
+import { initSSEData } from '../utils/sseHelpers.ts';
+import { asyncHandler } from '../utils/asyncHandler.ts';
 
-export const mapRouter = Router();
+export const mapRouter = createRouter();
 
 /**
  * GET /api/map/geocode/stats
@@ -76,7 +76,7 @@ mapRouter.get('/geocode/stream', async (req: Request, res: Response) => {
     cancelled = true;
     controller.abort();
   };
-  req.on('close', cancel);
+  res.on('close', cancel);
 
   const streamResult = await (async () => {
     for await (const progress of geocodeService.batchGeocode(placesToGeocode, controller.signal)) {
@@ -96,8 +96,8 @@ mapRouter.get('/geocode/stream', async (req: Request, res: Response) => {
     sendEvent({ type: 'complete', current: placesToGeocode.length, total: placesToGeocode.length });
   }
 
-  req.off('close', cancel);
-  res.end();
+  res.off('close', cancel);
+  if (!res.destroyed) res.end();
 });
 
 /**

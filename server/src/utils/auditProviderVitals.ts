@@ -1,9 +1,9 @@
 import type { BuiltInProvider, ProviderCache } from '@fsf/shared';
-import { postgresService, type createPostgresService } from '../db/postgres.service.js';
-import { logger } from '../lib/logger.js';
-import { json2person } from '../lib/familysearch/index.js';
-import { getCachedProviderData } from './providerCache.js';
-import { cachedProviderVitalValues, type EventSourceValue } from './auditMismatches.js';
+import { postgresService, type createPostgresService } from '../db/postgres.service.ts';
+import { logger } from '../lib/logger.ts';
+import { json2person } from '../lib/familysearch/index.ts';
+import { getCachedProviderData } from './providerCache.ts';
+import { cachedProviderVitalValues, type EventSourceValue } from './auditMismatches.ts';
 
 const BUILT_IN_PROVIDERS = new Set<BuiltInProvider>([
   'familysearch', 'ancestry', 'wikitree', '23andme',

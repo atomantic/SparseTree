@@ -5,7 +5,7 @@
  * not enough evidence to ask the user to resolve a cross-provider conflict.
  */
 
-import { parseYear } from './parseYear.js';
+import { parseYear } from './parseYear.ts';
 
 export interface EventSourceValue {
   eventType: string;

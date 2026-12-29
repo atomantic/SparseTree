@@ -1,82 +1,44 @@
-/**
- * Person API tests
- */
-
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
-import { createTestApp, seedTestData, TEST_PERSON_IDS, type TestContext } from '../setup';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createApp } from '../../../server/src/app.ts';
+import { createPersonRoutes } from '../../../server/src/routes/person.routes.ts';
 
-describe('Person Routes', () => {
-  let ctx: TestContext;
+const listPersons = vi.fn().mockResolvedValue({ results: [], total: 0 });
+const getPerson = vi.fn().mockResolvedValue(null);
+const quickSearch = vi.fn().mockResolvedValue([]);
+const app = createApp({
+  env: {},
+  routers: {
+    persons: createPersonRoutes({
+      personService: { listPersons, getPerson } as never,
+      searchService: { quickSearch } as never,
+    }),
+  },
+});
 
-  beforeAll(() => {
-    ctx = createTestApp();
-    seedTestData(ctx.db);
+afterEach(() => vi.clearAllMocks());
+
+describe('person routes', () => {
+  it.each([
+    { query: {}, page: 1, limit: 50 },
+    { query: { page: '2', limit: '10' }, page: 2, limit: 10 },
+  ])('forwards person list page $page and limit $limit', async ({ query, page, limit }) => {
+    await request(app).get('/api/persons/test-db').query(query).expect(200);
+
+    expect(listPersons).toHaveBeenCalledExactlyOnceWith('test-db', page, limit);
   });
 
-  afterAll(() => {
-    ctx.close();
+  it('returns 404 for a missing person', async () => {
+    const response = await request(app).get('/api/persons/test-db/missing').expect(404);
+
+    expect(getPerson).toHaveBeenCalledExactlyOnceWith('test-db', 'missing');
+    expect(response.body).toEqual({ success: false, error: 'Person not found' });
   });
 
-  describe('GET /api/persons/:dbId', () => {
-    it('returns paginated list of persons', async () => {
-      const response = await request(ctx.app)
-        .get('/api/persons/test-db')
-        .expect(200);
+  it('trims the quick-search query and forwards the requested database', async () => {
+    const response = await request(app).get('/api/persons/test-db/quick-search').query({ q: '  John  ' }).expect(200);
 
-      expect(response.body.success).toBe(true);
-      expect(response.body.data.results).toHaveLength(5);
-      expect(response.body.data.total).toBe(5);
-      expect(response.body.data.totalPages).toBe(1);
-    });
-
-    it('respects pagination parameters', async () => {
-      const response = await request(ctx.app)
-        .get('/api/persons/test-db?page=1&limit=2')
-        .expect(200);
-
-      expect(response.body.data.results).toHaveLength(2);
-      expect(response.body.data.page).toBe(1);
-      expect(response.body.data.limit).toBe(2);
-    });
-
-    it('returns empty list for non-existent database', async () => {
-      const response = await request(ctx.app)
-        .get('/api/persons/nonexistent-db')
-        .expect(200);
-
-      expect(response.body.data.results).toHaveLength(0);
-      expect(response.body.data.total).toBe(0);
-    });
-  });
-
-  describe('GET /api/persons/:dbId/:personId', () => {
-    it('returns single person by ID', async () => {
-      const response = await request(ctx.app)
-        .get(`/api/persons/test-db/${TEST_PERSON_IDS.root}`)
-        .expect(200);
-
-      expect(response.body.success).toBe(true);
-      expect(response.body.data.id).toBe(TEST_PERSON_IDS.root);
-      expect(response.body.data.name).toBe('John Smith');
-      expect(response.body.data.gender).toBe('male');
-    });
-
-    it('returns 404 for non-existent person', async () => {
-      const response = await request(ctx.app)
-        .get(`/api/persons/test-db/${TEST_PERSON_IDS.missing}`)
-        .expect(404);
-
-      expect(response.body.success).toBe(false);
-      expect(response.body.error).toContain('not found');
-    });
-
-    it('includes bio in response', async () => {
-      const response = await request(ctx.app)
-        .get(`/api/persons/test-db/${TEST_PERSON_IDS.root}`)
-        .expect(200);
-
-      expect(response.body.data.bio).toBe('A test person');
-    });
+    expect(quickSearch).toHaveBeenCalledExactlyOnceWith('test-db', 'John');
+    expect(response.body).toEqual({ success: true, data: [] });
   });
 });

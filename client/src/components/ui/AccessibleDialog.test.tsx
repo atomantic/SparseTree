@@ -3,20 +3,19 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CredentialsModal } from '../providers/CredentialsModal';
 import { LinkPlatformDialog } from '../person/LinkPlatformDialog';
-import { LinkRelationshipDialog } from '../person/LinkRelationshipDialog';
 import { RelationshipModal } from '../person/RelationshipModal';
 import { AccessibleDialog } from './AccessibleDialog';
+import { api } from '../../services/api';
 
 vi.mock('../../services/api', () => ({
   api: {
-    addRelationship: vi.fn(),
     linkRelationship: vi.fn(),
     quickSearchPersons: vi.fn(),
     search: vi.fn(),
   },
 }));
 
-vi.mock('react-hot-toast', () => ({
+vi.mock('../../lib/toast', () => ({
   default: { error: vi.fn(), success: vi.fn() },
 }));
 
@@ -119,22 +118,37 @@ describe('accessible application dialogs', () => {
     await verifyModalKeyboardFlow('Open platform link', 'Link Wikipedia Article', 'Wikipedia Article URL');
   });
 
-  it('makes relationship creation modal and keyboard accessible', async () => {
+  it('shows a failed platform link inside the open dialog', async () => {
+    const onLink = vi.fn(async () => { throw new Error('Must be a WikiTree URL'); });
     render(
-      <DialogFixture triggerName="Open relationship linker">
-        {(open, onClose) => (
-          <LinkRelationshipDialog
-            open={open}
-            dbId="db-id"
-            personId="person-id"
-            onClose={onClose}
-            onLinked={vi.fn()}
-          />
-        )}
-      </DialogFixture>,
+      <LinkPlatformDialog platform="wikitree" onClose={vi.fn()} onLink={onLink} />,
     );
 
-    await verifyModalKeyboardFlow('Open relationship linker', 'Add Relationship', 'Search people');
+    fireEvent.change(screen.getByRole('textbox', { name: 'WikiTree Profile URL' }), {
+      target: { value: 'https://www.wikitree.com/wiki/Example-1' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Link' }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Must be a WikiTree URL');
+    expect(screen.getByRole('dialog', { name: 'Link WikiTree Profile' })).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'WikiTree Profile URL' }).getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('shows a failed relationship link inside the open dialog', async () => {
+    vi.mocked(api.quickSearchPersons).mockResolvedValue([{
+      personId: 'target-id', displayName: 'Jane Doe', gender: 'female', birthName: null, birthYear: null,
+    }]);
+    vi.mocked(api.linkRelationship).mockRejectedValue(new Error('Failed to link relationship'));
+    render(
+      <RelationshipModal open dbId="db-id" personId="person-id" onClose={vi.fn()} onLinked={vi.fn()} />,
+    );
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search people' }), { target: { value: 'Jane' } });
+    const result = await screen.findByText('Jane Doe');
+    fireEvent.click(result.closest('button')!);
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Failed to link relationship');
+    expect(screen.getByRole('dialog', { name: 'Add Relationship' })).toBeTruthy();
   });
 
   it('makes quick relationship editing modal and keyboard accessible', async () => {

@@ -1,17 +1,21 @@
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
-import { createApp } from '../../../server/src/app.js';
-import { resolveAccessConfig } from '../../../server/src/middleware/accessBoundary.js';
-import { browserService } from '../../../server/src/services/browser.service.js';
+import { createApp } from '../../../server/src/app.ts';
+import { resolveAccessConfig } from '../../../server/src/middleware/accessBoundary.ts';
+import { createAiProvidersRouter } from '../../../server/src/routes/ai-providers.routes.ts';
+import { aiProvidersService } from '../../../server/src/services/ai-providers.service.ts';
+import { browserService } from '../../../server/src/services/browser.service.ts';
 
 const token = 'test-api-token';
 const externalEnv = { HOST: '0.0.0.0', SPARSETREE_API_TOKEN: token };
 const makeApp = (env = externalEnv) => createApp({
   env,
   clientDist: '/nonexistent-client-dist',
-  aiToolkit: { mountRoutes: app => {
-    app.get('/toolkit-test', (_req, res) => res.json({ success: true }));
-  } }
+  routers: {
+    aiProviders: createAiProvidersRouter({
+      ...aiProvidersService, list: async () => ({ activeProvider: null, providers: [] }),
+    }),
+  },
 });
 
 describe('production app access boundary', () => {
@@ -40,6 +44,24 @@ describe('production app access boundary', () => {
     expect(forbidden.headers['access-control-allow-origin']).not.toBe('https://other.example');
   });
 
+  it('answers preflight before token auth, echoes requested headers, and varies on origin', async () => {
+    const app = makeApp({ ...externalEnv, CORS_ORIGIN: 'https://example.com' } as typeof externalEnv);
+    const allowed = await request(app).options('/api/health')
+      .set('Origin', 'https://example.com')
+      .set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Headers', 'authorization,content-type')
+      .expect(204);
+    expect(allowed.headers['access-control-allow-origin']).toBe('https://example.com');
+    expect(allowed.headers['access-control-allow-methods']).toBe('GET,HEAD,PUT,PATCH,POST,DELETE');
+    expect(allowed.headers['access-control-allow-headers']).toBe('authorization,content-type');
+    expect(allowed.headers.vary).toContain('Origin');
+    expect(allowed.headers.vary).toContain('Access-Control-Request-Headers');
+
+    const refused = await request(app).options('/api/health').set('Origin', 'https://other.example').expect(204);
+    expect(refused.headers['access-control-allow-origin']).toBeUndefined();
+    expect(refused.headers.vary).toContain('Origin');
+  });
+
   it.each([
     ['get', '/api/persons/person-id'],
     ['post', '/api/scrape-providers/familysearch/credentials'],
@@ -48,7 +70,7 @@ describe('production app access boundary', () => {
     ['get', '/api/browser/token'],
     ['get', '/api/health'],
     ['get', '/api/missing'],
-    ['get', '/toolkit-test']
+    ['get', '/api/providers']
   ] as const)('gates %s %s before reaching its handler', async (method, route) => {
     const app = makeApp();
     await request(app)[method](route).expect(401);
@@ -57,9 +79,9 @@ describe('production app access boundary', () => {
     await request(app)[method](route).set('Authorization', 'Bearer much-longer-wrong-token').expect(403);
   });
 
-  it('permits intended API and Toolkit routes with a valid token without reflecting it', async () => {
+  it('permits intended API routes with a valid token without reflecting it', async () => {
     const app = makeApp();
-    for (const route of ['/api/health', '/toolkit-test']) {
+    for (const route of ['/api/health', '/api/providers']) {
       const response = await request(app).get(route).set('Authorization', `Bearer ${token}`).expect(200);
       expect(response.text).not.toContain(token);
     }

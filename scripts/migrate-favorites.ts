@@ -1,4 +1,4 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env node
 /**
  * Migration script for favorites from global augmentation to db-scoped storage
  *
@@ -8,7 +8,7 @@
  * 3. Copies the favorite data to data/favorites/{dbId}/{personId}.json for each database
  *
  * Usage:
- *   npx tsx scripts/migrate-favorites.ts [--dry-run]
+ *   node scripts/migrate-favorites.ts [--dry-run]
  */
 
 import fs from 'fs';
