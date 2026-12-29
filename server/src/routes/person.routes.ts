@@ -2,7 +2,7 @@ import { searchService as defaultSearchService } from '../services/search.servic
 import { databaseService as defaultDatabaseService } from '../services/database.service.js';
 import { Router, type Response } from 'express';
 import fs from 'fs';
-import { ulid } from 'ulid';
+import { ulid } from '../utils/ulid.js';
 import { relationshipService as defaultRelationshipService } from '../services/relationship.service.js';
 import { personService as defaultPersonService } from '../services/person.service.js';
 import { idMappingService as defaultIdMappingService } from '../services/id-mapping.service.js';
