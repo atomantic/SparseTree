@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createFamilySearchResponse } from '../../utils/fixtures.js';
+import { createFamilySearchResponse } from '../../utils/fixtures.ts';
 
 const cli = fileURLToPath(new URL('../../../scripts/index.ts', import.meta.url));
 const fetchStub = new URL('../../__fixtures__/indexer-fetch.mjs', import.meta.url).href;

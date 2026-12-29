@@ -1,8 +1,8 @@
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createPostgresService } from '../../../server/src/db/postgres.service.js';
-import { createPostgresDatabase } from '../../../server/src/services/postgres-database.js';
-import { createOverrideApplier, loadOverridesBatch } from '../../../server/src/utils/applyOverrides.js';
+import { createPostgresService } from '../../../server/src/db/postgres.service.ts';
+import { createPostgresDatabase } from '../../../server/src/services/postgres-database.ts';
+import { createOverrideApplier, loadOverridesBatch } from '../../../server/src/utils/applyOverrides.ts';
 
 const connectionString = process.env.SPARSETREE_TEST_DATABASE_URL;
 const describePostgres = connectionString ? describe : describe.skip;

@@ -2,10 +2,10 @@ import { chromium, Browser, Page, BrowserContext } from 'playwright';
 import fs from 'fs';
 import path from 'path';
 import { spawn } from 'child_process';
-import { browserSseManager } from '../utils/browserSseManager';
-import { logger } from '../lib/logger.js';
-import { DATA_DIR } from '../utils/paths.js';
-import { isAllowedNavigationUrl } from '../utils/validation.js';
+import { browserSseManager } from '../utils/browserSseManager.ts';
+import { logger } from '../lib/logger.ts';
+import { DATA_DIR } from '../utils/paths.ts';
+import { isAllowedNavigationUrl } from '../utils/validation.ts';
 
 const BROWSER_CONFIG_FILE = path.join(DATA_DIR, 'browser-config.json');
 

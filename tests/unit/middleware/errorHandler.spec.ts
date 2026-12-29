@@ -1,16 +1,16 @@
 import express from 'express';
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { errorHandler } from '../../../server/src/middleware/errorHandler.js';
-import { logger } from '../../../server/src/lib/logger.js';
-import { createDatabaseRoutes } from '../../../server/src/routes/database.routes.js';
-import { createPersonRoutes } from '../../../server/src/routes/person.routes.js';
-import { exportRoutes } from '../../../server/src/routes/export.routes.js';
-import { gedcomRouter } from '../../../server/src/routes/gedcom.routes.js';
-import { exportService } from '../../../server/src/services/export.service.js';
-import { gedcomService } from '../../../server/src/services/gedcom.service.js';
-import { createJsonDatabase } from '../../../server/src/services/json-database.js';
-import { createPostgresDatabase, DatabaseNotFoundError } from '../../../server/src/services/postgres-database.js';
+import { errorHandler } from '../../../server/src/middleware/errorHandler.ts';
+import { logger } from '../../../server/src/lib/logger.ts';
+import { createDatabaseRoutes } from '../../../server/src/routes/database.routes.ts';
+import { createPersonRoutes } from '../../../server/src/routes/person.routes.ts';
+import { exportRoutes } from '../../../server/src/routes/export.routes.ts';
+import { gedcomRouter } from '../../../server/src/routes/gedcom.routes.ts';
+import { exportService } from '../../../server/src/services/export.service.ts';
+import { gedcomService } from '../../../server/src/services/gedcom.service.ts';
+import { createJsonDatabase } from '../../../server/src/services/json-database.ts';
+import { createPostgresDatabase, DatabaseNotFoundError } from '../../../server/src/services/postgres-database.ts';
 
 afterEach(() => vi.restoreAllMocks());
 

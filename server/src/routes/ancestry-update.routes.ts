@@ -6,10 +6,10 @@
  */
 
 import { Router, Request, Response } from 'express';
-import { ancestryUpdateService } from '../services/ancestry-update.service.js';
-import { idMappingService } from '../services/id-mapping.service.js';
-import { logger } from '../lib/logger.js';
-import { initSSEData, createSSEOperation } from '../utils/sseHelpers.js';
+import { ancestryUpdateService } from '../services/ancestry-update.service.ts';
+import { idMappingService } from '../services/id-mapping.service.ts';
+import { logger } from '../lib/logger.ts';
+import { initSSEData, createSSEOperation } from '../utils/sseHelpers.ts';
 
 const router = Router();
 

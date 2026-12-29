@@ -1,10 +1,10 @@
-import { ulid } from '../utils/ulid.js';
+import { ulid } from '../utils/ulid.ts';
 import type {
   VerificationDecision, VerificationDecisionInput, VerificationGeneration, VerificationItem, VerificationOverview,
   VerificationSavedDecision, VerificationSubject,
 } from '@fsf/shared';
-import { postgresService } from '../db/postgres.service.js';
-import { createPostgresDatabase, type PostgresStore } from './postgres-database.js';
+import { postgresService } from '../db/postgres.service.ts';
+import { createPostgresDatabase, type PostgresStore } from './postgres-database.ts';
 
 type Transaction = Parameters<Parameters<PostgresStore['transaction']>[0]>[0];
 type Tree = { dbId: string; rootId: string };

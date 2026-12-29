@@ -1,6 +1,6 @@
 #!/usr/bin/env npx tsx
 /** Apply the versioned PostgreSQL baseline and forward migrations. */
-import { postgresService } from '../server/src/db/postgres.service.js';
+import { postgresService } from '../server/src/db/postgres.service.ts';
 
 const args = new Set(process.argv.slice(2));
 const help = args.has('--help') || args.has('-h');

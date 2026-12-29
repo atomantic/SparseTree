@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { pathService } from '../services/path.service.js';
+import { pathService } from '../services/path.service.ts';
 
 export const pathRoutes = Router();
 

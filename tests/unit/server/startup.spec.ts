@@ -1,6 +1,6 @@
 import { EventEmitter } from 'events';
 import type { Server } from 'http';
-import { startServer } from '../../../server/src/startup.js';
+import { startServer } from '../../../server/src/startup.ts';
 
 function createServerStub(onListen?: () => void) {
   const server = new EventEmitter() as Server & { listen: ReturnType<typeof vi.fn> };

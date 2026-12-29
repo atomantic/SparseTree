@@ -1,19 +1,19 @@
 import express from 'express';
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createPersonRoutes } from '../../../server/src/routes/person.routes.js';
-import { createDatabaseRoutes } from '../../../server/src/routes/database.routes.js';
-import { createSearchRoutes } from '../../../server/src/routes/search.routes.js';
-import { indexerRoutes } from '../../../server/src/routes/indexer.routes.js';
-import { exportRoutes } from '../../../server/src/routes/export.routes.js';
-import { ancestryTreeRouter } from '../../../server/src/routes/ancestry-tree.routes.js';
-import { pathRoutes } from '../../../server/src/routes/path.routes.js';
-import { indexerService } from '../../../server/src/services/indexer.service.js';
-import { exportService } from '../../../server/src/services/export.service.js';
-import { ancestryTreeService } from '../../../server/src/services/ancestry-tree.service.js';
-import { pathService } from '../../../server/src/services/path.service.js';
-import { errorHandler } from '../../../server/src/middleware/errorHandler.js';
-import { logger } from '../../../server/src/lib/logger.js';
+import { createPersonRoutes } from '../../../server/src/routes/person.routes.ts';
+import { createDatabaseRoutes } from '../../../server/src/routes/database.routes.ts';
+import { createSearchRoutes } from '../../../server/src/routes/search.routes.ts';
+import { indexerRoutes } from '../../../server/src/routes/indexer.routes.ts';
+import { exportRoutes } from '../../../server/src/routes/export.routes.ts';
+import { ancestryTreeRouter } from '../../../server/src/routes/ancestry-tree.routes.ts';
+import { pathRoutes } from '../../../server/src/routes/path.routes.ts';
+import { indexerService } from '../../../server/src/services/indexer.service.ts';
+import { exportService } from '../../../server/src/services/export.service.ts';
+import { ancestryTreeService } from '../../../server/src/services/ancestry-tree.service.ts';
+import { pathService } from '../../../server/src/services/path.service.ts';
+import { errorHandler } from '../../../server/src/middleware/errorHandler.ts';
+import { logger } from '../../../server/src/lib/logger.ts';
 
 const personService = {
   listPersons: vi.fn(),

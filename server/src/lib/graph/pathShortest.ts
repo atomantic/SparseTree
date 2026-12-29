@@ -2,7 +2,7 @@
  * Find the shortest path between two nodes in a family tree graph using BFS
  */
 
-import type { Graph } from './types.js';
+import type { Graph } from './types.ts';
 
 export const pathShortest = (
   graph: Graph,

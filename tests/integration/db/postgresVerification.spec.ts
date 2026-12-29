@@ -8,9 +8,9 @@ import express from 'express';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createPostgresService } from '../../../server/src/db/postgres.service.js';
-import { createVerificationRouter } from '../../../server/src/routes/verification.routes.js';
-import { createFamilySearchResponse } from '../../utils/fixtures.js';
+import { createPostgresService } from '../../../server/src/db/postgres.service.ts';
+import { createVerificationRouter } from '../../../server/src/routes/verification.routes.ts';
+import { createFamilySearchResponse } from '../../utils/fixtures.ts';
 
 const connectionString = process.env.SPARSETREE_TEST_DATABASE_URL;
 const describePostgres = connectionString ? describe : describe.skip;

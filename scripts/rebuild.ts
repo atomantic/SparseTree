@@ -10,11 +10,11 @@
 
 import fs from 'fs';
 import path from 'path';
-import { parseCliArgs } from './utils/args.js';
+import { parseCliArgs } from './utils/args.ts';
 
 import { json2person } from '../server/src/lib/familysearch/transformer.js';
-import { loadFamilySearchTreeFromJson } from '../server/src/lib/json-tree-loader.js';
-import { postgresWriter } from '../server/src/lib/postgres-writer.js';
+import { loadFamilySearchTreeFromJson } from '../server/src/lib/json-tree-loader.ts';
+import { postgresWriter } from '../server/src/lib/postgres-writer.ts';
 import type { Person, Database } from '@fsf/shared';
 
 const argv = parseCliArgs(process.argv.slice(2), {

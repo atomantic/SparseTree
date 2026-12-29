@@ -5,7 +5,7 @@
  * storage in the PostgreSQL life_event table.
  */
 
-import { config } from '../config.js';
+import { config } from '../config.ts';
 
 // GEDCOMX type URIs
 const TYPES = {

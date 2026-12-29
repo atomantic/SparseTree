@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import { createTestApp, seedTestData, TEST_PERSON_IDS, type TestContext } from '../setup';
+import { createTestApp, seedTestData, TEST_PERSON_IDS, type TestContext } from '../setup.ts';
 
 describe('Production relationship routes', () => {
   let ctx: TestContext;

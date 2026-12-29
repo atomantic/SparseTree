@@ -8,17 +8,17 @@
 import type {
   BuiltInProvider,
 } from '@fsf/shared';
-import { postgresService } from '../db/postgres.service.js';
-import { idMappingService } from './id-mapping.service.js';
-import { augmentationService } from './augmentation.service.js';
-import { parseAncestryUrl } from './platform-linking.service.js';
-import { databaseService } from './database.service.js';
-import { browserService } from './browser.service.js';
-import { providerService } from './provider.service.js';
-import { getScraper } from './scrapers/index.js';
-import { logger } from '../lib/logger.js';
-import { namesMatch } from '../utils/normalizeName.js';
-import { providerPersonUrl } from '../utils/providerPersonUrl.js';
+import { postgresService } from '../db/postgres.service.ts';
+import { idMappingService } from './id-mapping.service.ts';
+import { augmentationService } from './augmentation.service.ts';
+import { parseAncestryUrl } from './platform-linking.service.ts';
+import { databaseService } from './database.service.ts';
+import { browserService } from './browser.service.ts';
+import { providerService } from './provider.service.ts';
+import { getScraper } from './scrapers/index.ts';
+import { logger } from '../lib/logger.ts';
+import { namesMatch } from '../utils/normalizeName.ts';
+import { providerPersonUrl } from '../utils/providerPersonUrl.ts';
 
 interface DiscoverParentsResult {
   personId: string;

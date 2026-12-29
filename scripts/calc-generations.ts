@@ -1,7 +1,7 @@
 #!/usr/bin/env npx tsx
 /** Recalculate generation depth for a PostgreSQL query-store root. */
-import { databaseService } from '../server/src/services/database.service.js';
-import { postgresService } from '../server/src/db/postgres.service.js';
+import { databaseService } from '../server/src/services/database.service.ts';
+import { postgresService } from '../server/src/db/postgres.service.ts';
 
 const rootId = process.argv[2] || '01KFKFZG0XKA8DQRW923JEWP4V';
 

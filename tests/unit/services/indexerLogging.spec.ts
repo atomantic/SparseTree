@@ -2,9 +2,9 @@ import { spawn } from 'child_process';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { afterEach, expect, it, vi } from 'vitest';
-import { browserService } from '../../../server/src/services/browser.service.js';
-import { indexerService } from '../../../server/src/services/indexer.service.js';
-import { sseManager } from '../../../server/src/utils/sseManager.js';
+import { browserService } from '../../../server/src/services/browser.service.ts';
+import { indexerService } from '../../../server/src/services/indexer.service.ts';
+import { sseManager } from '../../../server/src/utils/sseManager.ts';
 
 vi.mock('child_process', () => ({ spawn: vi.fn() }));
 

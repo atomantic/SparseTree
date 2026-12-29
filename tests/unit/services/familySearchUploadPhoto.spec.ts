@@ -2,15 +2,15 @@ import { mkdir, readlink, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Page } from 'playwright';
 import { afterAll, expect, it, vi } from 'vitest';
-import { postgresService } from '../../../server/src/db/postgres.service.js';
-import { familySearchRefreshService } from '../../../server/src/services/familysearch-refresh.service.js';
-import { familySearchUploadService } from '../../../server/src/services/familysearch-upload.service.js';
-import { idMappingService } from '../../../server/src/services/id-mapping.service.js';
-import { localOverrideService } from '../../../server/src/services/local-override.service.js';
-import { personService } from '../../../server/src/services/person.service.js';
-import { DATA_DIR, PHOTOS_DIR } from '../../../server/src/utils/paths.js';
+import { postgresService } from '../../../server/src/db/postgres.service.ts';
+import { familySearchRefreshService } from '../../../server/src/services/familysearch-refresh.service.ts';
+import { familySearchUploadService } from '../../../server/src/services/familysearch-upload.service.ts';
+import { idMappingService } from '../../../server/src/services/id-mapping.service.ts';
+import { localOverrideService } from '../../../server/src/services/local-override.service.ts';
+import { personService } from '../../../server/src/services/person.service.ts';
+import { DATA_DIR, PHOTOS_DIR } from '../../../server/src/utils/paths.ts';
 
-vi.mock(import('../../../server/src/utils/paths.js'), async importOriginal => {
+vi.mock(import('../../../server/src/utils/paths.ts'), async importOriginal => {
   const actual = await importOriginal();
   const { mkdtemp } = await import('node:fs/promises');
   const { tmpdir } = await import('node:os');

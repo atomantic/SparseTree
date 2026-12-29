@@ -7,8 +7,8 @@
  * DATABASE_URL=... npx tsx scripts/migrate-local-data-to-postgres.ts --sqlite <snapshot.db> --dry-run
  * DATABASE_URL=... npx tsx scripts/migrate-local-data-to-postgres.ts --sqlite <snapshot.db>
  */
-import { postgresService } from '../server/src/db/postgres.service.js';
-import { importPostgresLocalData, LocalDataImportError } from '../server/src/lib/postgres-local-data-import.js';
+import { postgresService } from '../server/src/db/postgres.service.ts';
+import { importPostgresLocalData, LocalDataImportError } from '../server/src/lib/postgres-local-data-import.ts';
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);

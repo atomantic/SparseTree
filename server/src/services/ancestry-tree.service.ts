@@ -5,10 +5,10 @@ import type {
   Database,
   Person
 } from '@fsf/shared';
-import { databaseService } from './database.service.js';
-import { scraperService } from './scraper.service.js';
-import { logger } from '../lib/logger.js';
-import { findLocalPhoto, localPhotoRoute, PHOTOS_DIR } from '../utils/paths.js';
+import { databaseService } from './database.service.ts';
+import { scraperService } from './scraper.service.ts';
+import { logger } from '../lib/logger.ts';
+import { findLocalPhoto, localPhotoRoute, PHOTOS_DIR } from '../utils/paths.ts';
 
 /**
  * Resolve the best photo URL for a person

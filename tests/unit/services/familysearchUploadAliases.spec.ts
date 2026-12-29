@@ -11,26 +11,26 @@ const mocks = vi.hoisted(() => ({
   getParsedCachedData: vi.fn(),
 }));
 
-vi.mock('../../../server/src/db/postgres.service.js', () => ({
+vi.mock('../../../server/src/db/postgres.service.ts', () => ({
   postgresService: { queryOne: mocks.queryOne, queryAll: mocks.queryAll },
 }));
-vi.mock('../../../server/src/services/id-mapping.service.js', () => ({
+vi.mock('../../../server/src/services/id-mapping.service.ts', () => ({
   idMappingService: { resolveId: mocks.resolveId, getExternalId: mocks.getExternalId },
 }));
-vi.mock('../../../server/src/services/person.service.js', () => ({
+vi.mock('../../../server/src/services/person.service.ts', () => ({
   personService: { getPerson: mocks.getPerson },
 }));
-vi.mock('../../../server/src/services/local-override.service.js', () => ({
+vi.mock('../../../server/src/services/local-override.service.ts', () => ({
   localOverrideService: {
     getAllOverridesForPerson: mocks.getAllOverridesForPerson,
     getClaimsForPerson: mocks.getClaimsForPerson,
   },
 }));
-vi.mock('../../../server/src/services/familysearch-refresh.service.js', () => ({
+vi.mock('../../../server/src/services/familysearch-refresh.service.ts', () => ({
   familySearchRefreshService: { getParsedCachedData: mocks.getParsedCachedData },
 }));
 
-import { familySearchUploadService } from '../../../server/src/services/familysearch-upload.service.js';
+import { familySearchUploadService } from '../../../server/src/services/familysearch-upload.service.ts';
 
 describe('FamilySearch upload alias comparison', () => {
   beforeEach(() => {

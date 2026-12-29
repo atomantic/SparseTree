@@ -8,26 +8,26 @@ const mocks = vi.hoisted(() => ({
   batchFetchPersons: vi.fn(),
 }));
 
-vi.mock('../../../server/src/services/database.service.js', () => ({
+vi.mock('../../../server/src/services/database.service.ts', () => ({
   databaseService: { getDatabaseInfo: mocks.getDatabaseInfo },
 }));
-vi.mock('../../../server/src/services/favorites.service.js', () => ({
+vi.mock('../../../server/src/services/favorites.service.ts', () => ({
   favoritesService: { getFavoritesInDatabase: mocks.getFavoritesInDatabase },
 }));
-vi.mock('../../../server/src/services/deaths.service.js', () => ({
+vi.mock('../../../server/src/services/deaths.service.ts', () => ({
   deathsService: { listUnusualDeaths: vi.fn() },
 }));
-vi.mock('../../../server/src/db/postgres.service.js', () => ({
+vi.mock('../../../server/src/db/postgres.service.ts', () => ({
   postgresService: { queryAll: mocks.queryAll },
 }));
-vi.mock('../../../server/src/services/id-mapping.service.js', () => ({
+vi.mock('../../../server/src/services/id-mapping.service.ts', () => ({
   idMappingService: { resolveId: mocks.resolveId },
 }));
-vi.mock('../../../server/src/utils/batchFetchPersons.js', () => ({
+vi.mock('../../../server/src/utils/batchFetchPersons.ts', () => ({
   batchFetchPersons: mocks.batchFetchPersons,
 }));
 
-import { sparseTreeService } from '../../../server/src/services/sparse-tree.service.js';
+import { sparseTreeService } from '../../../server/src/services/sparse-tree.service.ts';
 
 describe('sparseTreeService.getSparseTree', () => {
   beforeEach(() => {

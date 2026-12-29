@@ -1,5 +1,5 @@
 import type { Database, OnThisDayEvent } from '@fsf/shared';
-import { parseYear } from '../utils/parseYear.js';
+import { parseYear } from '../utils/parseYear.ts';
 
 export interface TreeStats {
   totalPersons: number;

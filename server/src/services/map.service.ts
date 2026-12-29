@@ -6,12 +6,12 @@
  */
 
 import type { AncestryFamilyUnit, MapCoords, MapPerson, MapData } from '@fsf/shared';
-import { databaseService } from './database.service.js';
-import { postgresService } from '../db/postgres.service.js';
-import { geocodeService } from './geocode.service.js';
-import { ancestryTreeService } from './ancestry-tree.service.js';
-import { sparseTreeService } from './sparse-tree.service.js';
-import { logger } from '../lib/logger.js';
+import { databaseService } from './database.service.ts';
+import { postgresService } from '../db/postgres.service.ts';
+import { geocodeService } from './geocode.service.ts';
+import { ancestryTreeService } from './ancestry-tree.service.ts';
+import { sparseTreeService } from './sparse-tree.service.ts';
+import { logger } from '../lib/logger.ts';
 
 export type { MapCoords, MapPerson, MapData } from '@fsf/shared';
 

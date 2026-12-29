@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ancestryUploadService } from '../../server/src/services/ancestry-upload.service.js';
+import { ancestryUploadService } from '../../server/src/services/ancestry-upload.service.ts';
 
 const cases = [
   { name: 'Ludwig van Beethoven', currentSurname: 'van Beethoven', expected: ['Ludwig', 'van Beethoven'] },

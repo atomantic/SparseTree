@@ -1,7 +1,7 @@
 import type { IndexerStatus, IndexOptions, IndexerProgress } from '@fsf/shared';
-import { sseManager } from '../utils/sseManager.js';
-import { browserService } from './browser.service.js';
-import { logger } from '../lib/logger.js';
+import { sseManager } from '../utils/sseManager.ts';
+import { browserService } from './browser.service.ts';
+import { logger } from '../lib/logger.ts';
 import { spawn, ChildProcess } from 'child_process';
 import path from 'path';
 import fs from 'fs';

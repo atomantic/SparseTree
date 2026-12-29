@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp } from '../../../server/src/app.js';
-import { createAiProvidersRouter } from '../../../server/src/routes/ai-providers.routes.js';
-import { createAiRunsRouter } from '../../../server/src/routes/ai-runs.routes.js';
-import { createAiProvidersService } from '../../../server/src/services/ai-providers.service.js';
-import { createAiRunner } from '../../../server/src/services/ai-runner.service.js';
+import { createApp } from '../../../server/src/app.ts';
+import { createAiProvidersRouter } from '../../../server/src/routes/ai-providers.routes.ts';
+import { createAiRunsRouter } from '../../../server/src/routes/ai-runs.routes.ts';
+import { createAiProvidersService } from '../../../server/src/services/ai-providers.service.ts';
+import { createAiRunner } from '../../../server/src/services/ai-runner.service.ts';
 
 const LEGACY_RUN_ID = '150e8400-e29b-41d4-a716-446655440000';
 const KEY = 'synthetic-provider-key';

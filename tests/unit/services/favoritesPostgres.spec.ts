@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
   getAugmentation: vi.fn(),
 }));
 
-vi.mock('../../../server/src/db/postgres.service.js', () => ({
+vi.mock('../../../server/src/db/postgres.service.ts', () => ({
   postgresService: {
     queryOne: mocks.queryOne,
     queryAll: mocks.queryAll,
@@ -21,18 +21,18 @@ vi.mock('../../../server/src/db/postgres.service.js', () => ({
     transaction: mocks.transaction,
   },
 }));
-vi.mock('../../../server/src/services/database.service.js', () => ({
+vi.mock('../../../server/src/services/database.service.ts', () => ({
   databaseService: {
     isPostgresEnabled: mocks.isPostgresEnabled,
     assertWritable: mocks.isPostgresEnabled,
     resolveDbId: mocks.resolveDbId,
   },
 }));
-vi.mock('../../../server/src/services/augmentation.service.js', () => ({
+vi.mock('../../../server/src/services/augmentation.service.ts', () => ({
   augmentationService: { getAugmentation: mocks.getAugmentation, saveAugmentation: vi.fn() },
 }));
-vi.mock('../../../server/src/utils/paths.js', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../../../server/src/utils/paths.js')>(),
+vi.mock('../../../server/src/utils/paths.ts', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../server/src/utils/paths.ts')>(),
   DATA_DIR: '/tmp/sparsetree-favorites-spec',
   AUGMENT_DIR: '/tmp/sparsetree-favorites-spec/augment',
   PHOTOS_DIR: '/tmp/sparsetree-favorites-spec/photos',
@@ -41,7 +41,7 @@ vi.mock('../../../server/src/utils/paths.js', async (importOriginal) => ({
   localPhotoRoute: vi.fn(() => undefined),
 }));
 
-let favoritesService: typeof import('../../../server/src/services/favorites.service.js').favoritesService;
+let favoritesService: typeof import('../../../server/src/services/favorites.service.ts').favoritesService;
 
 describe('PostgreSQL-backed database favorites', () => {
   beforeEach(async () => {
@@ -80,7 +80,7 @@ describe('PostgreSQL-backed database favorites', () => {
     });
     mocks.queryAll.mockResolvedValue([]);
     mocks.run.mockResolvedValue({ rowCount: 1 });
-    ({ favoritesService } = await import('../../../server/src/services/favorites.service.js'));
+    ({ favoritesService } = await import('../../../server/src/services/favorites.service.ts'));
   });
 
   afterEach(() => vi.restoreAllMocks());
@@ -128,7 +128,7 @@ describe('PostgreSQL-backed database favorites', () => {
       sql.includes('SELECT person_id FROM person') ? { person_id: 'person-canonical' } : undefined
     );
     vi.resetModules();
-    ({ favoritesService } = await import('../../../server/src/services/favorites.service.js'));
+    ({ favoritesService } = await import('../../../server/src/services/favorites.service.ts'));
 
     await expect(favoritesService.getDbFavorite('db-alias', 'FS-PERSON')).resolves.toBeNull();
     expect(mocks.transaction).toHaveBeenCalledTimes(2);

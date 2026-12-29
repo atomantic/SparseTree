@@ -4,14 +4,14 @@
  */
 
 import express from 'express';
-import { SqliteTestDatabase } from '../utils/sqliteTestDatabase.js';
-import { createApp } from '../../server/src/app.js';
-import { createAiDiscoveryRouter } from '../../server/src/routes/ai-discovery.routes.js';
-import { createDatabaseRoutes } from '../../server/src/routes/database.routes.js';
-import { createFavoritesRouter } from '../../server/src/routes/favorites.routes.js';
-import { createPersonRoutes } from '../../server/src/routes/person.routes.js';
-import { createSearchRoutes } from '../../server/src/routes/search.routes.js';
-import { PRESET_TAGS } from '../../server/src/services/favorites.service.js';
+import { SqliteTestDatabase } from '../utils/sqliteTestDatabase.ts';
+import { createApp } from '../../server/src/app.ts';
+import { createAiDiscoveryRouter } from '../../server/src/routes/ai-discovery.routes.ts';
+import { createDatabaseRoutes } from '../../server/src/routes/database.routes.ts';
+import { createFavoritesRouter } from '../../server/src/routes/favorites.routes.ts';
+import { createPersonRoutes } from '../../server/src/routes/person.routes.ts';
+import { createSearchRoutes } from '../../server/src/routes/search.routes.ts';
+import { PRESET_TAGS } from '../../server/src/services/favorites.service.ts';
 
 const TEST_DATABASE_SCHEMA = `
   CREATE TABLE person (

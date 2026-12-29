@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { createFamilySearchClient } from '../../../server/src/lib/familysearch/client.js';
+import { createFamilySearchClient } from '../../../server/src/lib/familysearch/client.ts';
 
 const json = (data: unknown, status = 200, headers?: HeadersInit) => new Response(JSON.stringify(data), { status, headers });
 

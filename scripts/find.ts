@@ -10,12 +10,12 @@
  *   --max=N          Use database with N generations limit
  */
 
-import { blue, inverse } from './utils/colors.js';
+import { blue, inverse } from './utils/colors.ts';
 import fs from 'fs';
-import { parseCliArgs } from './utils/args.js';
+import { parseCliArgs } from './utils/args.ts';
 
-import { pathShortest, pathLongest, pathRandom } from '../server/src/lib/graph/index.js';
-import { logPerson } from './utils/logPerson.js';
+import { pathShortest, pathLongest, pathRandom } from '../server/src/lib/graph/index.ts';
+import { logPerson } from './utils/logPerson.ts';
 import type { Database } from '@fsf/shared';
 
 type PathMethod = 'l' | 's' | 'r';

@@ -1,6 +1,6 @@
 /** FamilySearch reads with a fixed production origin and per-client credentials. */
 import { setTimeout as delay } from 'node:timers/promises';
-import { config } from '../config.js';
+import { config } from '../config.ts';
 
 const API_ORIGIN = 'https://api.familysearch.org';
 

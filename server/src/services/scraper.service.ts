@@ -1,14 +1,14 @@
 import { Page } from 'playwright';
 import fs from 'fs';
-import { browserService, isFamilySearchAuthUrl } from './browser.service';
-import { idMappingService } from './id-mapping.service';
-import { providerService } from './provider.service.js';
-import { checkForRedirect, type RedirectInfo } from './familysearch-redirect.service.js';
-import { isPlaceholderImage } from './scrapers/base.scraper.js';
-import { logger, urlForLog } from '../lib/logger.js';
-import { BROWSER_PHOTO_SOURCES, findLocalPhoto, PHOTOS_DIR, SCRAPE_DIR, requireFileId, resolveInside } from '../utils/paths.js';
-import { downloadImage } from '../utils/downloadImage.js';
-import { sanitizePersonId } from '../utils/validation.js';
+import { browserService, isFamilySearchAuthUrl } from './browser.service.ts';
+import { idMappingService } from './id-mapping.service.ts';
+import { providerService } from './provider.service.ts';
+import { checkForRedirect, type RedirectInfo } from './familysearch-redirect.service.ts';
+import { isPlaceholderImage } from './scrapers/base.scraper.ts';
+import { logger, urlForLog } from '../lib/logger.ts';
+import { BROWSER_PHOTO_SOURCES, findLocalPhoto, PHOTOS_DIR, SCRAPE_DIR, requireFileId, resolveInside } from '../utils/paths.ts';
+import { downloadImage } from '../utils/downloadImage.ts';
+import { sanitizePersonId } from '../utils/validation.ts';
 
 export interface ScrapedPersonData {
   id: string;

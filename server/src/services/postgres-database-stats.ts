@@ -1,5 +1,5 @@
-import type { PostgresStore } from './postgres-database.js';
-import type { TreeStats } from './database-stats.js';
+import type { PostgresStore } from './postgres-database.ts';
+import type { TreeStats } from './database-stats.ts';
 
 export async function getPostgresTreeStats(store: PostgresStore, dbId: string): Promise<TreeStats> {
   // Total persons

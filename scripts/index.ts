@@ -15,15 +15,15 @@
 
 import fs from 'fs';
 import { setTimeout as delay } from 'node:timers/promises';
-import { parseCliArgs } from './utils/args.js';
+import { parseCliArgs } from './utils/args.ts';
 
 // Import from server lib (run via tsx so we can import .ts directly)
-import { fscget, type FetchError } from '../server/src/lib/familysearch/fetcher.js';
+import { fscget, type FetchError } from '../server/src/lib/familysearch/fetcher.ts';
 import { json2person } from '../server/src/lib/familysearch/transformer.js';
-import { config } from '../server/src/lib/config.js';
-import { randInt } from '../server/src/utils/randInt.js';
-import { postgresWriter } from '../server/src/lib/postgres-writer.js';
-import { logPerson } from './utils/logPerson.js';
+import { config } from '../server/src/lib/config.ts';
+import { randInt } from '../server/src/utils/randInt.ts';
+import { postgresWriter } from '../server/src/lib/postgres-writer.ts';
+import { logPerson } from './utils/logPerson.ts';
 import type { Database, Person } from '@fsf/shared';
 
 // Ensure provider cache directory exists

@@ -3,18 +3,18 @@ import { Pool } from 'pg';
 import express from 'express';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createPostgresService, POSTGRES_SCHEMA_PATH } from '../../../server/src/db/postgres.service.js';
-import { createPostgresWriter } from '../../../server/src/lib/postgres-writer.js';
-import { createPostgresDatabase } from '../../../server/src/services/postgres-database.js';
-import { createDatabaseService, databaseService } from '../../../server/src/services/database.service.js';
-import { createJsonDatabase } from '../../../server/src/services/json-database.js';
-import { createPostgresSearch, PERSON_SEARCH_MATCH, personSearchQuery } from '../../../server/src/services/postgres-search.js';
-import { searchRoutes } from '../../../server/src/routes/search.routes.js';
-import { personRoutes } from '../../../server/src/routes/person.routes.js';
-import { errorHandler } from '../../../server/src/middleware/errorHandler.js';
+import { createPostgresService, POSTGRES_SCHEMA_PATH } from '../../../server/src/db/postgres.service.ts';
+import { createPostgresWriter } from '../../../server/src/lib/postgres-writer.ts';
+import { createPostgresDatabase } from '../../../server/src/services/postgres-database.ts';
+import { createDatabaseService, databaseService } from '../../../server/src/services/database.service.ts';
+import { createJsonDatabase } from '../../../server/src/services/json-database.ts';
+import { createPostgresSearch, PERSON_SEARCH_MATCH, personSearchQuery } from '../../../server/src/services/postgres-search.ts';
+import { searchRoutes } from '../../../server/src/routes/search.routes.ts';
+import { personRoutes } from '../../../server/src/routes/person.routes.ts';
+import { errorHandler } from '../../../server/src/middleware/errorHandler.ts';
 import type { Database } from '@fsf/shared';
 
-vi.mock('../../../server/src/services/scraper.service.js', () => ({ scraperService: { hasPhoto: () => false } }));
+vi.mock('../../../server/src/services/scraper.service.ts', () => ({ scraperService: { hasPhoto: () => false } }));
 
 const connectionString = process.env.SPARSETREE_TEST_DATABASE_URL;
 const describePostgres = connectionString ? describe : describe.skip;

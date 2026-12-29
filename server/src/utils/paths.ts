@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { PHOTO_EXTENSIONS, type PhotoExtension } from './photo-formats.js';
+import { PHOTO_EXTENSIONS, type PhotoExtension } from './photo-formats.ts';
 
 export const DATA_DIR = path.resolve(import.meta.dirname, '../../../data');
 export const PHOTOS_DIR = path.join(DATA_DIR, 'photos');

@@ -4,15 +4,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi, type MockInstance } from 'vitest';
-import { postgresService } from '../../../server/src/db/postgres.service.js';
-import { createPersonRoutes } from '../../../server/src/routes/person.routes.js';
-import { createDatabaseService } from '../../../server/src/services/database.service.js';
-import { createJsonDatabase } from '../../../server/src/services/json-database.js';
-import { personService } from '../../../server/src/services/person.service.js';
+import { postgresService } from '../../../server/src/db/postgres.service.ts';
+import { createPersonRoutes } from '../../../server/src/routes/person.routes.ts';
+import { createDatabaseService } from '../../../server/src/services/database.service.ts';
+import { createJsonDatabase } from '../../../server/src/services/json-database.ts';
+import { personService } from '../../../server/src/services/person.service.ts';
 
 let fixtureDir: string;
-vi.mock('../../../server/src/utils/paths.js', async importOriginal => {
-  const paths = await importOriginal<typeof import('../../../server/src/utils/paths.js')>();
+vi.mock('../../../server/src/utils/paths.ts', async importOriginal => {
+  const paths = await importOriginal<typeof import('../../../server/src/utils/paths.ts')>();
   return {
     ...paths,
     findLocalPhoto: (...[id, sources]: Parameters<typeof paths.findLocalPhoto>) =>

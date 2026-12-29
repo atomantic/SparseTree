@@ -3,7 +3,7 @@ import { Response } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { createSseManager } from '../utils/createSseManager.js';
+import { createSseManager } from '../utils/createSseManager.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

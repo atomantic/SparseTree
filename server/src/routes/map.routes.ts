@@ -8,12 +8,12 @@
  */
 
 import { Router, Request, Response } from 'express';
-import { mapService } from '../services/map.service.js';
-import { geocodeService } from '../services/geocode.service.js';
-import { databaseService } from '../services/database.service.js';
-import { logger } from '../lib/logger.js';
-import { initSSEData } from '../utils/sseHelpers.js';
-import { asyncHandler } from '../utils/asyncHandler.js';
+import { mapService } from '../services/map.service.ts';
+import { geocodeService } from '../services/geocode.service.ts';
+import { databaseService } from '../services/database.service.ts';
+import { logger } from '../lib/logger.ts';
+import { initSSEData } from '../utils/sseHelpers.ts';
+import { asyncHandler } from '../utils/asyncHandler.ts';
 
 export const mapRouter = Router();
 

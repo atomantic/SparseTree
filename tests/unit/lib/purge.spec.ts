@@ -3,8 +3,8 @@ import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createPostgresService } from '../../../server/src/db/postgres.service.js';
-import { purge } from '../../../server/src/lib/purge.js';
+import { createPostgresService } from '../../../server/src/db/postgres.service.ts';
+import { purge } from '../../../server/src/lib/purge.ts';
 
 const FS_ID = 'KWZJ-VKB';
 const OTHER = 'KWZJ-VK2';

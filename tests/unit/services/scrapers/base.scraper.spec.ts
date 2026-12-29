@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Page } from 'playwright';
-import { performLoginWithSelectors, type LoginSelectors } from '../../../../server/src/services/scrapers/base.scraper';
+import { performLoginWithSelectors, type LoginSelectors } from '../../../../server/src/services/scrapers/base.scraper.ts';
 
 const selectors: LoginSelectors = {
   usernameInput: '#user',

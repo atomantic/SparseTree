@@ -7,18 +7,18 @@ import express from 'express';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
-import { createPostgresService } from '../../../server/src/db/postgres.service.js';
-import { createIdMappingService } from '../../../server/src/services/id-mapping.service.js';
-import { createBlobService } from '../../../server/src/services/blob.service.js';
-import { personService } from '../../../server/src/services/person.service.js';
-import { databaseService } from '../../../server/src/services/database.service.js';
-import { createPersonRoutes } from '../../../server/src/routes/person.routes.js';
-import { browserRouter } from '../../../server/src/routes/browser.routes.js';
-import { createFamilySearchResponse } from '../../utils/fixtures.js';
+import { createPostgresService } from '../../../server/src/db/postgres.service.ts';
+import { createIdMappingService } from '../../../server/src/services/id-mapping.service.ts';
+import { createBlobService } from '../../../server/src/services/blob.service.ts';
+import { personService } from '../../../server/src/services/person.service.ts';
+import { databaseService } from '../../../server/src/services/database.service.ts';
+import { createPersonRoutes } from '../../../server/src/routes/person.routes.ts';
+import { browserRouter } from '../../../server/src/routes/browser.routes.ts';
+import { createFamilySearchResponse } from '../../utils/fixtures.ts';
 
 const photoDirectory = vi.hoisted(() => ({ current: '' }));
-vi.mock('../../../server/src/utils/paths.js', async importOriginal => {
-  const actual = await importOriginal<typeof import('../../../server/src/utils/paths.js')>();
+vi.mock('../../../server/src/utils/paths.ts', async importOriginal => {
+  const actual = await importOriginal<typeof import('../../../server/src/utils/paths.ts')>();
   return {
     ...actual,
     get PHOTOS_DIR() { return photoDirectory.current; },

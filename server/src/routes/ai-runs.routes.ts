@@ -1,8 +1,8 @@
 import { Router, type Response } from 'express';
-import { logger } from '../lib/logger.js';
-import { MAX_AI_TIMEOUT_MS } from '../services/ai-provider-transport.js';
-import { aiProvidersService } from '../services/ai-providers.service.js';
-import { aiRunner } from '../services/ai-runner.service.js';
+import { logger } from '../lib/logger.ts';
+import { MAX_AI_TIMEOUT_MS } from '../services/ai-provider-transport.ts';
+import { aiProvidersService } from '../services/ai-providers.service.ts';
+import { aiRunner } from '../services/ai-runner.service.ts';
 
 function validateRunInput(value: unknown): { data?: { providerId: string; prompt: string; model?: string; timeout?: number }; error?: string } {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Invalid input' };

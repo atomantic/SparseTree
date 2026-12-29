@@ -7,17 +7,17 @@ const mocks = vi.hoisted(() => {
   const makeService = () => ({ isRunning: vi.fn(() => false), getActiveOperationId: vi.fn(() => 'operation-1'), requestCancel: vi.fn(), run: vi.fn() });
   return { update: makeService(), bulk: makeService(), scrape: vi.fn() };
 });
-vi.mock('../../../server/src/services/ancestry-update.service.js', () => ({ ancestryUpdateService: { ...mocks.update, runAncestryUpdate: mocks.update.run } }));
-vi.mock('../../../server/src/services/bulk-discovery.service.js', () => ({ bulkDiscoveryService: { ...mocks.bulk, discoverAllMissingLinks: mocks.bulk.run } }));
-vi.mock('../../../server/src/services/scraper.service', () => ({ scraperService: { scrapePerson: mocks.scrape } }));
-vi.mock('../../../server/src/services/id-mapping.service.js', () => ({ idMappingService: { resolveId: vi.fn() } }));
-vi.mock('../../../server/src/services/browser.service', () => ({ browserService: {} }));
-vi.mock('../../../server/src/services/integrity.service.js', () => ({ integrityService: {} }));
-vi.mock('../../../server/src/lib/logger.js', () => ({ logger: { start: vi.fn(), warn: vi.fn() } }));
+vi.mock('../../../server/src/services/ancestry-update.service.ts', () => ({ ancestryUpdateService: { ...mocks.update, runAncestryUpdate: mocks.update.run } }));
+vi.mock('../../../server/src/services/bulk-discovery.service.ts', () => ({ bulkDiscoveryService: { ...mocks.bulk, discoverAllMissingLinks: mocks.bulk.run } }));
+vi.mock('../../../server/src/services/scraper.service.ts', () => ({ scraperService: { scrapePerson: mocks.scrape } }));
+vi.mock('../../../server/src/services/id-mapping.service.ts', () => ({ idMappingService: { resolveId: vi.fn() } }));
+vi.mock('../../../server/src/services/browser.service.ts', () => ({ browserService: {} }));
+vi.mock('../../../server/src/services/integrity.service.ts', () => ({ integrityService: {} }));
+vi.mock('../../../server/src/lib/logger.ts', () => ({ logger: { start: vi.fn(), warn: vi.fn() } }));
 
-const { ancestryUpdateRouter } = await import('../../../server/src/routes/ancestry-update.routes.js');
-const { integrityRouter } = await import('../../../server/src/routes/integrity.routes.js');
-const { browserRouter } = await import('../../../server/src/routes/browser.routes.js');
+const { ancestryUpdateRouter } = await import('../../../server/src/routes/ancestry-update.routes.ts');
+const { integrityRouter } = await import('../../../server/src/routes/integrity.routes.ts');
+const { browserRouter } = await import('../../../server/src/routes/browser.routes.ts');
 
 type RouterStack = { stack: Array<{ route?: { path: string; stack: Array<{ handle: (req: unknown, res: unknown, next: (err?: unknown) => void) => unknown }> } }> };
 function invoke(router: unknown, path: string) {

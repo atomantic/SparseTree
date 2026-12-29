@@ -4,7 +4,7 @@
 
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
-import { createTestApp, seedTestData, TEST_PERSON_IDS, type TestContext } from '../setup';
+import { createTestApp, seedTestData, TEST_PERSON_IDS, type TestContext } from '../setup.ts';
 
 describe('Favorites Routes', () => {
   let ctx: TestContext;

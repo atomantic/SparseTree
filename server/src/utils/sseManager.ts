@@ -1,3 +1,3 @@
-import { createSseManager } from './createSseManager.js';
+import { createSseManager } from './createSseManager.ts';
 
 export const sseManager = createSseManager('sse');

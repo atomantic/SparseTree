@@ -7,11 +7,11 @@
  */
 
 import fs from 'fs';
-import { parseCliArgs } from './utils/args.js';
+import { parseCliArgs } from './utils/args.ts';
 
-import { config } from '../server/src/lib/config.js';
-import { logPerson } from './utils/logPerson.js';
-import { parseYear } from '../server/src/utils/parseYear.js';
+import { config } from '../server/src/lib/config.ts';
+import { logPerson } from './utils/logPerson.ts';
+import { parseYear } from '../server/src/utils/parseYear.ts';
 import type { Person, Database } from '@fsf/shared';
 
 interface SortedPerson extends Person {

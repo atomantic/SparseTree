@@ -15,10 +15,10 @@
 
 import fs from 'fs';
 import { Page } from 'playwright';
-import { postgresService } from '../db/postgres.service.js';
-import { idMappingService } from './id-mapping.service.js';
-import { logger } from '../lib/logger.js';
-import { PERSON_CACHE_DIR, requireFileId, resolveInside } from '../utils/paths.js';
+import { postgresService } from '../db/postgres.service.ts';
+import { idMappingService } from './id-mapping.service.ts';
+import { logger } from '../lib/logger.ts';
+import { PERSON_CACHE_DIR, requireFileId, resolveInside } from '../utils/paths.ts';
 
 export interface RedirectInfo {
   /** Whether a redirect was detected */

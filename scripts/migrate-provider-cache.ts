@@ -16,7 +16,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import { parseCliArgs } from './utils/args.js';
+import { parseCliArgs } from './utils/args.ts';
 
 const argv = parseCliArgs(process.argv.slice(2), {
   'dry-run': { type: 'boolean' },

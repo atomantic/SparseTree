@@ -1,7 +1,7 @@
 import { Page } from 'playwright';
 import type { ScrapedPersonData } from '@fsf/shared';
-import type { ProviderScraper, LoginSelectors } from './base.scraper.js';
-import { PROVIDER_DEFAULTS, performLoginWithSelectors } from './base.scraper.js';
+import type { ProviderScraper, LoginSelectors } from './base.scraper.ts';
+import { PROVIDER_DEFAULTS, performLoginWithSelectors } from './base.scraper.ts';
 
 const PROVIDER_INFO = PROVIDER_DEFAULTS.wikitree;
 

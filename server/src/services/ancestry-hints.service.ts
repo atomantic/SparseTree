@@ -8,11 +8,11 @@
 import { setTimeout as delayWithSignal } from 'node:timers/promises';
 import type { Page } from 'playwright';
 import type { AncestryHintResult } from '@fsf/shared';
-import { browserService } from './browser.service.js';
-import { augmentationService } from './augmentation.service.js';
-import { parseAncestryUrl } from './platform-linking.service.js';
-import { providerService } from './provider.service.js';
-import { logger } from '../lib/logger.js';
+import { browserService } from './browser.service.ts';
+import { augmentationService } from './augmentation.service.ts';
+import { parseAncestryUrl } from './platform-linking.service.ts';
+import { providerService } from './provider.service.ts';
+import { logger } from '../lib/logger.ts';
 
 
 // Resilient multi-selector approach for Ancestry hint processing

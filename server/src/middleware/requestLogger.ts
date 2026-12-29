@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { logger } from '../lib/logger.js';
+import { logger } from '../lib/logger.ts';
 
 export const requestLogger = (req: Request, res: Response, next: NextFunction) => {
   const start = performance.now();

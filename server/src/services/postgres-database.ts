@@ -1,11 +1,11 @@
 import type { Database, DatabaseInfo, OnThisDayEvent, Person, PersonWithId } from '@fsf/shared';
-import type { createPostgresService } from '../db/postgres.service.js';
-import { buildLifespan } from '../utils/lifespan.js';
-import { parseYear } from '../utils/parseYear.js';
-import { applyOverrideFields, createOverrideApplier, loadOverridesBatch } from '../utils/applyOverrides.js';
-import { loadParentSlots } from './postgres-parent-slots.js';
-import { getPostgresTreeStats } from './postgres-database-stats.js';
-import { matchesAnniversary, sortAnniversaries } from './database-stats.js';
+import type { createPostgresService } from '../db/postgres.service.ts';
+import { buildLifespan } from '../utils/lifespan.ts';
+import { parseYear } from '../utils/parseYear.ts';
+import { applyOverrideFields, createOverrideApplier, loadOverridesBatch } from '../utils/applyOverrides.ts';
+import { loadParentSlots } from './postgres-parent-slots.ts';
+import { getPostgresTreeStats } from './postgres-database-stats.ts';
+import { matchesAnniversary, sortAnniversaries } from './database-stats.ts';
 
 export type PostgresStore = ReturnType<typeof createPostgresService>;
 

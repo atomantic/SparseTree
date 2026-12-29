@@ -1,7 +1,7 @@
 /** Explicit, one-time import of local metadata from a read-only SQLite snapshot. */
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
-import { postgresService } from '../db/postgres.service.js';
+import { postgresService } from '../db/postgres.service.ts';
 
 type Store = typeof postgresService;
 type LegacyRow = Record<string, unknown>;

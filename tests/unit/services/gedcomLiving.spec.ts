@@ -2,10 +2,10 @@ import express from 'express';
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Database, Person } from '@fsf/shared';
-import { gedcomRouter } from '../../../server/src/routes/gedcom.routes.js';
-import { databaseService } from '../../../server/src/services/database.service.js';
-import { gedcomService } from '../../../server/src/services/gedcom.service.js';
-import { isPossiblyLiving } from '../../../server/src/utils/isPossiblyLiving.js';
+import { gedcomRouter } from '../../../server/src/routes/gedcom.routes.ts';
+import { databaseService } from '../../../server/src/services/database.service.ts';
+import { gedcomService } from '../../../server/src/services/gedcom.service.ts';
+import { isPossiblyLiving } from '../../../server/src/utils/isPossiblyLiving.ts';
 
 const year = new Date().getFullYear();
 

@@ -10,9 +10,9 @@
  *   npx tsx scripts/purge.ts ID1,ID2,... [--erase] [--dry-run]
  */
 
-import { blue, yellow } from './utils/colors.js';
-import { postgresService } from '../server/src/db/postgres.service.js';
-import { purge } from '../server/src/lib/purge.js';
+import { blue, yellow } from './utils/colors.ts';
+import { postgresService } from '../server/src/db/postgres.service.ts';
+import { purge } from '../server/src/lib/purge.ts';
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);

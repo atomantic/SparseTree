@@ -3,10 +3,10 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { ulid } from '../server/src/utils/ulid.js';
+import { ulid } from '../server/src/utils/ulid.ts';
 import type { Database, Person } from '@fsf/shared';
-import { postgresService } from '../server/src/db/postgres.service.js';
-import { postgresWriter } from '../server/src/lib/postgres-writer.js';
+import { postgresService } from '../server/src/db/postgres.service.ts';
+import { postgresWriter } from '../server/src/lib/postgres-writer.ts';
 
 const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 const DATA_DIR = path.join(ROOT_DIR, 'data');
