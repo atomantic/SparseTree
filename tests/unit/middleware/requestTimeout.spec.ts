@@ -242,7 +242,7 @@ describe('requestTimeout', () => {
       next,
     );
     requestTimeout(resolveRouterTimeout('/api/browser/scrape'))(
-      { headers: {}, method: 'GET', path: '/api/browser/scrape' } as Request,
+      { headers: {}, method: 'POST', path: '/api/browser/scrape' } as Request,
       fakeRes(),
       next,
     );

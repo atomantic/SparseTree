@@ -26,7 +26,7 @@ const test = await vi.hoisted(async () => {
 vi.mock('../../../server/src/lib/familysearch/client.ts', () => ({ createFamilySearchClient: () => ({ get: test.get }) }));
 vi.mock('../../../server/src/utils/paths.ts', async importOriginal => {
   const original = await importOriginal<typeof import('../../../server/src/utils/paths.ts')>();
-  return test.directory ? { ...original, PROVIDER_CACHE_DIR: test.directory, SCRAPE_DIR: path.join(test.directory, 'scraped') } : original;
+  return test.directory ? { ...original, PROVIDER_CACHE_DIR: test.directory } : original;
 });
 
 const describePostgres = test.connectionString ? describe : describe.skip;
@@ -145,7 +145,7 @@ describePostgres('FamilySearch redirects on PostgreSQL', () => {
 
     const page = {
       url: () => `https://www.familysearch.org/tree/person/details/${SURVIVOR}`,
-      goto: vi.fn(), waitForLoadState: vi.fn().mockResolvedValue(undefined), waitForTimeout: vi.fn(),
+      goto: vi.fn(), waitForTimeout: vi.fn(),
       evaluate: vi.fn().mockResolvedValue({ isDeleted: false }), close: vi.fn().mockResolvedValue(undefined),
     };
     vi.spyOn(browserService, 'isConnected').mockReturnValue(true);
