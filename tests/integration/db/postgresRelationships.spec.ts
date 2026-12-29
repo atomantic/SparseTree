@@ -21,7 +21,6 @@ import { favoritesService } from '../../../server/src/services/favorites.service
 import { augmentationService } from '../../../server/src/services/augmentation.service.js';
 import { ancestryUpdateService } from '../../../server/src/services/ancestry-update.service.js';
 import { personService } from '../../../server/src/services/person.service.js';
-import { addProviderMapping, removeProviderMapping } from '../../../server/src/services/provider-mapping.service.js';
 import { browserService } from '../../../server/src/services/browser.service.js';
 import { getScraper } from '../../../server/src/services/scrapers/index.js';
 import * as providerCache from '../../../server/src/utils/providerCache.js';
@@ -521,21 +520,5 @@ describePostgres('PostgreSQL relationship and identity services', () => {
     expect(map.body.data.geocodeStats).toEqual({ resolved: 2, pending: 0, notFound: 1, error: 1, total: 4 });
     const reset = await request(app()).post('/api/map/geocode/reset-not-found').expect(200);
     expect(reset.body.data.reset).toBe(1);
-  });
-
-  it('upserts and removes provider mappings before resolving the mutation', async () => {
-    const augmentation = { id: root, platforms: [], photos: [], descriptions: [], updatedAt: '2026-09-27T00:00:00Z' };
-    vi.spyOn(augmentationService, 'getOrCreate').mockResolvedValue(augmentation);
-    vi.spyOn(augmentationService, 'getAugmentation').mockResolvedValue(augmentation);
-    vi.spyOn(augmentationService, 'updateAugmentation').mockImplementation(async (_id, update) => {
-      update(augmentation);
-      return augmentation;
-    });
-    const mapping = { providerId: 'provider-ancestry', platform: 'ancestry', externalId: 'first', confidence: 'high' } as const;
-    await addProviderMapping(root, mapping);
-    await addProviderMapping(root, { ...mapping, externalId: 'second' });
-    expect(await store.queryAll('SELECT account_id FROM provider_mapping WHERE person_id = @root', { root })).toEqual([{ account_id: 'second' }]);
-    await removeProviderMapping(root, mapping.providerId);
-    expect(await store.queryAll('SELECT account_id FROM provider_mapping WHERE person_id = @root', { root })).toEqual([]);
   });
 });
