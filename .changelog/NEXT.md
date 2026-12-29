@@ -323,3 +323,5 @@
 - Removed the legacy genealogy provider registry API and service. Existing `data/genealogy-providers.json` files are no longer read or modified; the provider screen continues to use `/api/scrape-providers`.
 
 - **[issue-451] Restore saved photos after enabling PostgreSQL** — Migrate FamilySearch photo filenames and recover pictures previously moved to blob storage while preserving existing photos.
+
+- **[issue-437] Show failures during Ancestry Update** — Failed hint and download steps show their reasons and count toward the final result. The update stops with instructions to sign in when it cannot restore the Ancestry session.

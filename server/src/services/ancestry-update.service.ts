@@ -200,17 +200,21 @@ async function* runAncestryUpdate(
     }
 
     // Check Ancestry authentication
-    signal?.throwIfAborted();
-    const authResult = await providerService.ensureAuthenticated('ancestry');
-    if (!authResult.authenticated) {
+    if (!isTestMode) {
       signal?.throwIfAborted();
-      yield {
-        ...baseProgress,
-        type: 'error',
-        message: authResult.error || 'Not authenticated with Ancestry',
-        logEntry: makeLogEntry('error', '❌', authResult.error || 'Not authenticated with Ancestry'),
-      };
-      return;
+      const authResult = await providerService.ensureAuthenticated('ancestry');
+      signal?.throwIfAborted();
+      if (!authResult.authenticated) {
+        stats.errors++;
+        const message = authResult.error || 'Not authenticated with Ancestry';
+        yield {
+          ...baseProgress,
+          type: 'error',
+          message,
+          logEntry: makeLogEntry('error', '❌', message),
+        };
+        return;
+      }
     }
 
     // Build the queue from local database
@@ -261,6 +265,7 @@ async function* runAncestryUpdate(
       }
 
       const person = queue[i];
+      const previousErrors = stats.errors;
       visited.add(person.personId);
 
       // Yield person_started event
@@ -316,19 +321,46 @@ async function* runAncestryUpdate(
       // Step 2: Process free hints (only if has Ancestry link and not test mode)
       if (ancestryLink && !isTestMode) {
         signal?.throwIfAborted();
-        const hintResult = await ancestryHintsService.processPersonHints(person.personId, signal).catch(err => {
-          logger.error('ancestry-update', `Error processing hints for ${person.personId}`);
-          return {
-            personId: person.personId,
-            treeId: ancestryLink.treeId,
+        const authResult = await providerService.ensureAuthenticated('ancestry').catch((error: unknown) => ({
+          authenticated: false as const,
+          error: error instanceof Error ? error.message : String(error),
+        }));
+        signal?.throwIfAborted();
+        if (!authResult.authenticated) {
+          stats.errors++;
+          const message = `Signed out of Ancestry after ${i} of ${queue.length} people. Log in, then start again.`;
+          yield {
+            ...baseProgress,
+            type: 'error',
+            processedCount: i,
+            currentGeneration: person.generation,
+            message,
+            logEntry: makeLogEntry('error', '❌', authResult.error ? `${message} ${authResult.error}` : message),
+          };
+          return;
+        }
+
+        const hintResult = await ancestryHintsService
+          .processPersonHints(person.personId, signal, { sessionChecked: true })
+          .catch((error: unknown) => ({
             hintsFound: 0,
             hintsProcessed: 0,
-            hintsSkipped: 0,
-            errors: [err.message],
-          };
-        });
+            errors: [error instanceof Error ? error.message : String(error)],
+          }));
+        signal?.throwIfAborted();
 
         stats.hintsProcessed += hintResult.hintsProcessed;
+        const hintsFailed = hintResult.errors.length > 0;
+        let hintMessage: string;
+        if (hintsFailed) {
+          stats.errors++;
+          hintMessage = `Failed to process hints: ${hintResult.errors.join('; ')}`;
+          logger.error('ancestry-update', `${person.personId}: ${hintMessage}`);
+        } else if (hintResult.hintsProcessed > 0) {
+          hintMessage = `Processed ${hintResult.hintsProcessed} hints`;
+        } else {
+          hintMessage = hintResult.hintsFound === 0 ? 'No free hints' : 'No hints processed';
+        }
 
         activeProgress = {
           ...baseProgress,
@@ -341,15 +373,13 @@ async function* runAncestryUpdate(
             generation: person.generation,
           },
           currentStep: 'processHints',
-          stepMessage: hintResult.hintsProcessed > 0
-            ? `Processed ${hintResult.hintsProcessed} hints`
-            : (hintResult.hintsFound === 0 ? 'No free hints' : 'No hints processed'),
+          stepMessage: hintMessage,
           stats,
-          message: `Hints: ${hintResult.hintsProcessed}/${hintResult.hintsFound} processed`,
+          message: hintsFailed ? hintMessage : `Hints: ${hintResult.hintsProcessed}/${hintResult.hintsFound} processed`,
           logEntry: makeLogEntry(
-            hintResult.hintsProcessed > 0 ? 'success' : 'info',
-            hintResult.hintsProcessed > 0 ? '✓' : '📋',
-            `${person.personName}: ${hintResult.hintsProcessed > 0 ? `${hintResult.hintsProcessed} hints processed` : 'No free hints'}`
+            hintsFailed ? 'error' : hintResult.hintsProcessed > 0 ? 'success' : 'info',
+            hintsFailed ? '❌' : hintResult.hintsProcessed > 0 ? '✓' : '📋',
+            `${person.personName}: ${hintMessage}`
           ),
         };
         signal?.throwIfAborted();
@@ -378,42 +408,35 @@ async function* runAncestryUpdate(
 
       // Step 3: Download provider data if person has Ancestry link
       let dataDownloaded = false;
+      let downloadFailed = false;
       let downloadMessage: string;
 
       if (ancestryLink && !isTestMode) {
-        // Check if data is already cached
-        const cachedData = await multiPlatformComparisonService.getCachedProviderDataForPerson(person.personId);
-
-        if (cachedData.ancestry) {
-          dataDownloaded = true;
-          downloadMessage = 'Provider data already cached';
-        } else {
-          // Download/scrape the Ancestry data
+        try {
           signal?.throwIfAborted();
-          const refreshResult = await multiPlatformComparisonService
-            .refreshFromProvider(dbId, person.personId, 'ancestry')
-            .catch((err: Error) => {
-              logger.error('ancestry-update', `Error downloading data for ${person.personId}: ${err.message}`);
-              return { error: err.message };
-            });
-
-          if (refreshResult && 'error' in refreshResult) {
-            downloadMessage = `Failed to download data: ${refreshResult.error}`;
-          } else if (refreshResult) {
-            dataDownloaded = true;
-            downloadMessage = 'Downloaded Ancestry data';
+          const cachedData = await multiPlatformComparisonService.getCachedProviderDataForPerson(person.personId);
+          signal?.throwIfAborted();
+          if (cachedData.ancestry) {
+            downloadMessage = 'Provider data already cached';
           } else {
-            downloadMessage = 'Failed to download data';
+            const refreshResult = await multiPlatformComparisonService.refreshFromProvider(dbId, person.personId, 'ancestry');
+            if (!refreshResult) throw new Error('Ancestry returned no provider data');
+            downloadMessage = 'Downloaded Ancestry data';
           }
+          dataDownloaded = true;
+          stats.dataDownloaded++;
+        } catch (error) {
+          signal?.throwIfAborted();
+          downloadFailed = true;
+          stats.errors++;
+          const reason = error instanceof Error ? error.message : String(error);
+          downloadMessage = `Failed to download data: ${reason}`;
+          logger.error('ancestry-update', `${person.personId}: ${downloadMessage}`);
         }
       } else if (!ancestryLink) {
         downloadMessage = 'Skipped (no Ancestry link)';
       } else {
         downloadMessage = 'Skipped (test mode)';
-      }
-
-      if (dataDownloaded) {
-        stats.dataDownloaded++;
       }
 
       activeProgress = {
@@ -431,8 +454,8 @@ async function* runAncestryUpdate(
         stats,
         message: downloadMessage,
         logEntry: makeLogEntry(
-          dataDownloaded ? 'success' : 'info',
-          dataDownloaded ? '📥' : '📭',
+          downloadFailed ? 'error' : dataDownloaded ? 'success' : 'info',
+          downloadFailed ? '❌' : dataDownloaded ? '📥' : '📭',
           `${person.personName}: ${downloadMessage}`
         ),
       };
@@ -467,6 +490,8 @@ async function* runAncestryUpdate(
       yield activeProgress;
 
       // Yield person_complete event
+      const personFailed = stats.errors > previousErrors;
+      const personMessage = `Completed ${person.personName}${personFailed ? ' with errors' : ''}`;
       activeProgress = {
         ...baseProgress,
         type: 'person_complete',
@@ -478,16 +503,21 @@ async function* runAncestryUpdate(
           generation: person.generation,
         },
         stats,
-        message: `Completed ${person.personName}`,
-        logEntry: makeLogEntry('success', '✅', `Completed ${person.personName}`),
+        message: personMessage,
+        logEntry: makeLogEntry(personFailed ? 'warn' : 'success', personFailed ? '⚠' : '✅', personMessage),
       };
       signal?.throwIfAborted();
       yield activeProgress;
     }
 
-    // All done
+    const summary = `${stats.hintsProcessed} hints processed, ${stats.errors} errors`;
+    const message = `Completed: ${queue.length} persons, ${summary}`;
 
-    logger.done('ancestry-update', `Completed: ${queue.length} persons, ${stats.hintsProcessed} hints processed`);
+    if (stats.errors > 0) {
+      logger.warn('ancestry-update', message);
+    } else {
+      logger.done('ancestry-update', message);
+    }
 
     signal?.throwIfAborted();
     yield {
@@ -495,11 +525,11 @@ async function* runAncestryUpdate(
       type: 'completed',
       processedCount: queue.length,
       stats,
-      message: `Completed: ${queue.length} persons, ${stats.hintsProcessed} hints processed`,
+      message,
       logEntry: makeLogEntry(
-        'success',
-        '✅',
-        `Completed: ${queue.length}/${queue.length} persons, ${stats.hintsProcessed} hints processed`
+        stats.errors > 0 ? 'error' : 'success',
+        stats.errors > 0 ? '❌' : '✅',
+        `Completed: ${queue.length}/${queue.length} persons, ${summary}`
       ),
     };
   } finally {
