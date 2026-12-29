@@ -17,6 +17,7 @@ export interface LocalDataImportResult {
   dryRun: boolean;
   imported: Record<string, number>;
   preserved: Record<string, number>;
+  skipped: Array<{ type: 'vital_event' | 'claim'; fieldName: string; value: unknown; oldRowNumber: string }>;
 }
 
 export class LocalDataImportError extends Error {}
@@ -94,7 +95,7 @@ export async function importPostgresLocalData(
 ): Promise<LocalDataImportResult> {
   const snapshot = readSnapshot(filename);
   const store = options.store ?? postgresService;
-  const result: LocalDataImportResult = { alreadyApplied: false, dryRun: options.dryRun ?? false, imported: {}, preserved: {} };
+  const result: LocalDataImportResult = { alreadyApplied: false, dryRun: options.dryRun ?? false, imported: {}, preserved: {}, skipped: [] };
   const count = (table: string, imported: boolean) => {
     const counts = imported ? result.imported : result.preserved;
     counts[table] = (counts[table] ?? 0) + 1;
@@ -234,9 +235,19 @@ export async function importPostgresLocalData(
       const oldId = required(row, 'entity_id');
       let entityId: string;
       if (row.entity_type === 'person') entityId = await mapPerson(oldId);
-      else if (row.entity_type === 'vital_event' && events.has(oldId)) entityId = await mapEvent(events.get(oldId)!);
-      else if (row.entity_type === 'claim' && claims.has(oldId)) entityId = await mapClaim(claims.get(oldId)!);
-      else throw new LocalDataImportError('An override has an unsupported or missing source entity; import aborted without dropping it.');
+      else if (row.entity_type === 'vital_event') {
+        if (!events.has(oldId)) {
+          result.skipped.push({ type: 'vital_event', fieldName: required(row, 'field_name'), value: row.override_value, oldRowNumber: oldId });
+          continue;
+        }
+        entityId = await mapEvent(events.get(oldId)!);
+      } else if (row.entity_type === 'claim') {
+        if (!claims.has(oldId)) {
+          result.skipped.push({ type: 'claim', fieldName: required(row, 'field_name'), value: row.override_value, oldRowNumber: oldId });
+          continue;
+        }
+        entityId = await mapClaim(claims.get(oldId)!);
+      } else throw new LocalDataImportError('An override has an unsupported or missing source entity; import aborted without dropping it.');
       await insert('local_override', ['override_id', 'entity_type', 'entity_id', 'field_name', 'original_value', 'override_value', 'reason', 'source', 'created_at', 'updated_at'],
         { ...row, entity_id: entityId, source: row.source ?? 'local' }, ['entity_type', 'entity_id', 'field_name']);
     }

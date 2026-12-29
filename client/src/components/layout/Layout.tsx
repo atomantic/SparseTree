@@ -2,6 +2,7 @@ import { Suspense, useEffect, useRef } from 'react';
 import { Outlet, useLocation, useNavigationType } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { Sidebar } from './Sidebar';
+import { PageErrorBoundary } from '../ui/PageErrorBoundary';
 
 function PageLoader() {
   return (
@@ -12,7 +13,7 @@ function PageLoader() {
 }
 
 export function Layout() {
-  const { pathname } = useLocation();
+  const { pathname, search, hash } = useLocation();
   const navigationType = useNavigationType();
   const previousPathname = useRef(pathname);
   const mainRef = useRef<HTMLElement>(null);
@@ -40,9 +41,11 @@ export function Layout() {
       <Sidebar />
       <main ref={mainRef} id="main" tabIndex={-1} className="flex-1 min-h-0 overflow-y-auto safe-area-bottom">
         <div className="md:hidden h-14" /> {/* Spacer for mobile hamburger */}
-        <Suspense fallback={<PageLoader />}>
-          <Outlet />
-        </Suspense>
+        <PageErrorBoundary resetKey={pathname + search + hash}>
+          <Suspense fallback={<PageLoader />}>
+            <Outlet />
+          </Suspense>
+        </PageErrorBoundary>
       </main>
     </div>
   );

@@ -15,6 +15,7 @@ import toast from 'react-hot-toast';
 import { AccessibleDialog } from '../components/ui/AccessibleDialog';
 import { api } from '../services/api';
 import type { DatabaseInfo } from '@fsf/shared';
+import { useSidebar } from '../context/SidebarContext';
 
 interface PreviewData {
   header: {
@@ -38,6 +39,7 @@ interface ValidationResult {
 }
 
 export function GedcomPage() {
+  const { refreshDatabases } = useSidebar();
   const [databases, setDatabases] = useState<DatabaseInfo[]>([]);
   const [loadingDatabases, setLoadingDatabases] = useState(false);
 
@@ -119,6 +121,7 @@ export function GedcomPage() {
     setImporting(true);
     try {
       const result = await api.importGedcom(content, name, replace);
+      await refreshDatabases();
       toast.success(`Imported ${result.personCount} people into database ${result.dbId}`);
 
       setImportContent('');
