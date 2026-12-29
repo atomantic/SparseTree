@@ -247,7 +247,7 @@ export function AuditTreeView({ dbId, onPersonIssuesClick }: AuditTreeViewProps)
             value={pathTarget}
             onChange={(e) => setPathTarget(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handlePathAudit()}
-            placeholder="Person ID or name to trace path to..."
+            placeholder="Person ID (e.g., KWCJ-RN4)"
             className="flex-1 px-3 py-1.5 rounded-lg bg-app-bg border border-app-border text-app-text text-sm"
           />
           <button
