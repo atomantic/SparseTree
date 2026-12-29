@@ -14,6 +14,9 @@ interface AiDiscoveryModalProps {
 
 export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModalProps) {
   const headingId = useId();
+  const sampleSizeId = useId();
+  const maxGenerationsId = useId();
+  const customPromptId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [status, setStatus] = useState<'idle' | 'running' | 'completed' | 'error'>('idle');
@@ -195,11 +198,12 @@ export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModal
 
               <div className="bg-app-bg border border-app-border rounded-lg p-4 space-y-4">
                 <div>
-                  <label className="block text-sm font-medium text-app-text mb-2">
+                  <label htmlFor={sampleSizeId} className="block text-sm font-medium text-app-text mb-2">
                     Sample Size
                   </label>
                   <div className="flex items-center gap-4">
                     <input
+                      id={sampleSizeId}
                       type="range"
                       min="50"
                       max="2000"
@@ -218,6 +222,7 @@ export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModal
                 <label className="flex items-center gap-2 text-sm text-app-text cursor-pointer">
                   <input
                     type="checkbox"
+                    aria-label="Exclude biblical and ancient characters"
                     checked={excludeBiblical}
                     onChange={e => setExcludeBiblical(e.target.checked)}
                     className="rounded border-app-border"
@@ -227,11 +232,12 @@ export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModal
                 </label>
 
                 <div>
-                  <label className="block text-sm font-medium text-app-text mb-2">
+                  <label htmlFor={maxGenerationsId} className="block text-sm font-medium text-app-text mb-2">
                     Max Generations
                   </label>
                   <div className="flex items-center gap-3">
                     <input
+                      id={maxGenerationsId}
                       type="number"
                       min="1"
                       max="100"
@@ -250,10 +256,11 @@ export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModal
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-app-text mb-2">
+                  <label htmlFor={customPromptId} className="block text-sm font-medium text-app-text mb-2">
                     Custom Search (optional)
                   </label>
                   <textarea
+                    id={customPromptId}
                     value={customPrompt}
                     onChange={e => setCustomPrompt(e.target.value)}
                     placeholder="e.g., Find ancestors accused of witchcraft, or who served in the Revolutionary War..."

@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, useId } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { IndexerStatus } from '@fsf/shared';
 import { api } from '../../services/api';
@@ -6,6 +6,7 @@ import { useBrowserConnection } from '../../hooks/useBrowserConnection';
 import { useSSE } from '../../hooks/useSSE';
 
 export function IndexerPage() {
+  const fieldId = useId();
   const [searchParams] = useSearchParams();
   const {
     browserStatus,
@@ -264,10 +265,11 @@ export function IndexerPage() {
 
           <div className="space-y-3">
             <div>
-              <label className="block text-sm font-medium text-app-text-secondary mb-1">
+              <label htmlFor={`${fieldId}-root`} className="block text-sm font-medium text-app-text-secondary mb-1">
                 Root Person ID *
               </label>
               <input
+                id={`${fieldId}-root`}
                 type="text"
                 value={rootId}
                 onChange={e => setRootId(e.target.value.toUpperCase())}
@@ -278,10 +280,11 @@ export function IndexerPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-sm font-medium text-app-text-secondary mb-1">
+                <label htmlFor={`${fieldId}-max-gens`} className="block text-sm font-medium text-app-text-secondary mb-1">
                   Max Gens
                 </label>
                 <input
+                  id={`${fieldId}-max-gens`}
                   type="number"
                   value={maxGenerations}
                   onChange={e => setMaxGenerations(e.target.value)}
@@ -291,10 +294,11 @@ export function IndexerPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-app-text-secondary mb-1">
+                <label htmlFor={`${fieldId}-cache`} className="block text-sm font-medium text-app-text-secondary mb-1">
                   Cache
                 </label>
                 <select
+                  id={`${fieldId}-cache`}
                   value={cacheMode}
                   onChange={e => setCacheMode(e.target.value as 'all' | 'complete' | 'none')}
                   className="w-full px-3 py-2 min-h-[40px] border rounded-md bg-app-bg text-app-text border-app-border focus:border-app-accent focus:outline-none text-sm"
@@ -308,10 +312,11 @@ export function IndexerPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-sm font-medium text-app-text-secondary mb-1">
+                <label htmlFor={`${fieldId}-oldest`} className="block text-sm font-medium text-app-text-secondary mb-1">
                   Oldest Year
                 </label>
                 <input
+                  id={`${fieldId}-oldest`}
                   type="text"
                   value={oldest}
                   onChange={e => setOldest(e.target.value)}
@@ -321,10 +326,11 @@ export function IndexerPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-app-text-secondary mb-1">
+                <label htmlFor={`${fieldId}-ignore`} className="block text-sm font-medium text-app-text-secondary mb-1">
                   Ignore IDs
                 </label>
                 <input
+                  id={`${fieldId}-ignore`}
                   type="text"
                   value={ignoreIds}
                   onChange={e => setIgnoreIds(e.target.value.toUpperCase())}
