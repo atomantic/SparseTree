@@ -537,6 +537,12 @@ export const api = {
   getDismissedCandidates: (dbId: string) =>
     fetchJson<{ dismissed: DismissedCandidate[]; count: number }>(`/ai-discovery/${dbId}/dismissed`),
 
+  restoreDismissed: (dbId: string, personId: string) =>
+    fetchJson<{ success: boolean }>(`/ai-discovery/${dbId}/dismissed/${encodeURIComponent(personId)}`, { method: 'DELETE' }),
+
+  clearDismissed: (dbId: string) =>
+    fetchJson<{ cleared: number }>(`/ai-discovery/${dbId}/dismissed`, { method: 'DELETE' }),
+
   // Test Runner
   getTestRunnerStatus: () =>
     fetchJson<TestRun | null>('/test-runner/status'),
@@ -751,6 +757,7 @@ export interface DiscoveryResult {
 
 export interface DismissedCandidate {
   personId: string;
+  name: string;
   aiReason: string | null;
   aiTags: string[];
   dismissedAt: string;
