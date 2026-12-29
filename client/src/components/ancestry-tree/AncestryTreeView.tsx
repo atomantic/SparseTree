@@ -363,7 +363,7 @@ function AncestryTreeRoute({ dbId, personId, urlViewMode }: {
         )}
 
         {viewMode === 'focus' && treeData && (
-          <FocusNavigatorView data={treeData} dbId={dbId!} />
+          <FocusNavigatorView data={treeData} dbId={dbId!} onExpand={handleExpand} />
         )}
 
         {viewMode === 'map' && (
