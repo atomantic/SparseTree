@@ -10,23 +10,28 @@
 
 import fs from 'fs';
 import path from 'path';
-import yargs from 'yargs';
-import { hideBin } from 'yargs/helpers';
+import { parseCliArgs } from './utils/args.js';
 
 import { json2person } from '../server/src/lib/familysearch/transformer.js';
 import { loadFamilySearchTreeFromJson } from '../server/src/lib/json-tree-loader.js';
 import { postgresWriter } from '../server/src/lib/postgres-writer.js';
 import type { Person, Database } from '@fsf/shared';
 
-const argv = yargs(hideBin(process.argv)).argv as {
+const argv = parseCliArgs(process.argv.slice(2), {
+  all: { type: 'boolean' }, max: { type: 'string' },
+}, 'Usage: npx tsx scripts/rebuild.ts DB_ID [--max=N] or npx tsx scripts/rebuild.ts --all') as {
   _: (string | number)[];
   all?: boolean;
-  max?: number;
+  max?: string;
 };
 
 const [dbId] = argv._ as string[];
 const rebuildAll = argv.all;
 const requestedMaxGenerations = argv.max === undefined ? undefined : Number(argv.max);
+if (requestedMaxGenerations !== undefined && Number.isNaN(requestedMaxGenerations)) {
+  console.error('Invalid number for --max');
+  process.exit(2);
+}
 
 const DATA_DIR = './data';
 const PERSON_DIR = `${DATA_DIR}/person`;

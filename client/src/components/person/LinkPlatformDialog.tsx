@@ -2,16 +2,17 @@ import { useState, useEffect, useId, useRef } from 'react';
 import { X, Loader2, Link2 } from 'lucide-react';
 import { AccessibleDialog } from '../ui/AccessibleDialog';
 
-type Platform = 'wikipedia' | 'ancestry' | 'wikitree' | 'linkedin';
+import type { EditablePlatform } from '@fsf/shared';
 
 interface LinkPlatformDialogProps {
-  platform: Platform | null;
+  platform: EditablePlatform | null;
+  currentUrl?: string;
   onClose: () => void;
-  onLink: (platform: Platform, url: string) => Promise<void>;
+  onLink: (platform: EditablePlatform, url: string) => Promise<void>;
   loading?: boolean;
 }
 
-const PLATFORM_CONFIG: Record<Platform, {
+const PLATFORM_CONFIG: Record<EditablePlatform, {
   title: string;
   placeholder: string;
   hint: string;
@@ -48,16 +49,18 @@ const PLATFORM_CONFIG: Record<Platform, {
   },
 };
 
-export function LinkPlatformDialog({ platform, onClose, onLink, loading = false }: LinkPlatformDialogProps) {
+export function LinkPlatformDialog({ platform, currentUrl, onClose, onLink, loading = false }: LinkPlatformDialogProps) {
   const [url, setUrl] = useState('');
+  const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const id = useId();
 
   useEffect(() => {
     if (platform) {
-      setUrl('');
+      setUrl(currentUrl ?? '');
+      setError(null);
     }
-  }, [platform]);
+  }, [platform, currentUrl]);
 
   if (!platform) return null;
 
@@ -66,7 +69,12 @@ export function LinkPlatformDialog({ platform, onClose, onLink, loading = false 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!url.trim()) return;
-    await onLink(platform, url.trim());
+    setError(null);
+    try {
+      await onLink(platform, url.trim());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : (err as { message?: string })?.message ?? 'Failed to link profile');
+    }
   };
 
   const safeClose = () => {
@@ -86,7 +94,7 @@ export function LinkPlatformDialog({ platform, onClose, onLink, loading = false 
         <div className="flex items-center justify-between px-4 py-3 border-b border-app-border">
           <div className="flex items-center gap-2">
             <Link2 size={16} className={config.color} />
-            <h3 id={`${id}-title`} className="font-semibold text-app-text">{config.title}</h3>
+            <h3 id={`${id}-title`} className="font-semibold text-app-text">{currentUrl ? config.title.replace(/^Link (.*)$/, "Change $1 Link") : config.title}</h3>
           </div>
           <button
             type="button"
@@ -110,12 +118,15 @@ export function LinkPlatformDialog({ platform, onClose, onLink, loading = false 
               ref={inputRef}
               type="url"
               value={url}
-              onChange={(e) => setUrl(e.target.value)}
+              onChange={(e) => { setUrl(e.target.value); setError(null); }}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? `${id}-url-error` : undefined}
               placeholder={config.placeholder}
               className="w-full px-3 py-2 bg-app-bg border border-app-border rounded text-app-text text-sm focus:outline-none focus:ring-2 focus:ring-app-accent"
               disabled={loading}
             />
             <p className="text-xs text-app-text-subtle">{config.hint}</p>
+            {error && <p id={`${id}-url-error`} role="alert" className="text-sm text-app-error">{error}</p>}
           </div>
 
           <div className="flex justify-end gap-2 mt-4">
@@ -140,7 +151,7 @@ export function LinkPlatformDialog({ platform, onClose, onLink, loading = false 
               ) : (
                 <>
                   <Link2 size={14} />
-                  Link
+                  {currentUrl ? 'Change link' : 'Link'}
                 </>
               )}
             </button>

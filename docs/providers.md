@@ -9,7 +9,7 @@ SparseTree supports multiple genealogy platforms via browser-based scraping.
 | FamilySearch | Full support | Browser + Google SSO | Primary provider |
 | Ancestry | Partial | Browser | Requires subscription |
 | WikiTree | Partial | Browser | Public profiles |
-| 23andMe | Limited | Browser | Canvas-based UI challenges |
+| 23andMe | Not supported | — | Tree downloads are unavailable; saved credentials remain removable |
 
 ## Configuration
 
@@ -18,7 +18,6 @@ Navigate to `/providers/genealogy` in the web UI to:
 - Check login status for each provider
 - Log in via the connected browser
 - Save credentials for auto-login
-- Enable/disable providers
 
 ## Authentication Flow
 
@@ -32,8 +31,8 @@ Navigate to `/providers/genealogy` in the web UI to:
 ### Google SSO (FamilySearch)
 
 1. Connect to browser
-2. Click "Login with Google" on FamilySearch card
-3. Google sign-in completes automatically if already logged into Google
+2. Select **Google** as the login method on the FamilySearch card
+3. Click **Login with Google Now** and complete any prompts in the browser
 
 ### Auto-Login
 
@@ -49,21 +48,19 @@ Navigate to `/providers/genealogy` in the web UI to:
 |----------|-----------|------------------|
 | FamilySearch | familysearch.org/auth/familysearch/login | familysearch.org/tree/pedigree/landscape/{id} |
 | Ancestry | ancestry.com/account/signin | ancestry.com/family-tree/tree/{treeId}/family |
-| 23AndMe | you.23andme.com/ | you.23andme.com/family/tree/ |
 | WikiTree | wikitree.com/wiki/Special:Userlogin | wikitree.com/wiki/{WikiTreeId} |
 
 ## Rate Limiting
 
-Each provider has configurable rate limits to avoid being blocked:
+Discover All and Ancestry hint processing wait between requests using a random delay within the configured range.
 
 | Provider | Default Min | Default Max |
 |----------|-------------|-------------|
-| FamilySearch | 100ms | 300ms |
-| Ancestry | 200ms | 500ms |
-| WikiTree | 100ms | 300ms |
-| 23andMe | 500ms | 1000ms |
+| FamilySearch | 500 ms | 1,500 ms |
+| Ancestry | 1,000 ms | 3,000 ms |
+| WikiTree | 500 ms | 1,500 ms |
 
-Configure via `data/provider-config.json` or the web UI.
+Set `providers.<provider>.rateLimit.minDelayMs` and `providers.<provider>.rateLimit.maxDelayMs` in `data/provider-config.json`. Use values from 0 to 2,147,483,647 milliseconds. If the range is missing or invalid, the job uses that provider’s defaults.
 
 ## Scraper Architecture
 
@@ -79,8 +76,6 @@ interface ProviderScraper {
   getLoggedInUser(page): Promise<{name?, userId?} | null>;
   listTrees(page): Promise<ProviderTreeInfo[]>;
   scrapePersonById(page, id): Promise<ScrapedPersonData>;
-  scrapeAncestors(page, rootId, maxGen): AsyncGenerator<ScrapedPersonData>;
-
   loginSelectors: LoginSelectors;
   performLogin(page, username, password): Promise<boolean>;
 }
@@ -119,6 +114,9 @@ Navigate to `/tools/gedcom` for:
 ### Export
 
 1. Select database
-2. Download as `.ged` file
+2. Optionally check "Include details of living people" (off by default)
+3. Download as `.ged` file
+
+Unless that box is checked, anyone who may be living (marked living, or born within the last 110 years with no death or burial record) is exported as "Living" with only sex and family links. People with no birth year and no living mark are exported in full.
 
 Supports GEDCOM 5.5.1 format.

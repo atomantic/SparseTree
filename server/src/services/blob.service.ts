@@ -2,7 +2,7 @@
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { ulid } from 'ulid';
+import { ulid } from '../utils/ulid.js';
 import { postgresService } from '../db/postgres.service.js';
 import { DATA_DIR, PHOTOS_DIR, ensureDir } from '../utils/paths.js';
 

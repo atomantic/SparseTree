@@ -3,7 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  findLocalPhoto, getLocalPhotoSuffix, hasLocalPhoto, InvalidPathError, localPhotoRoute, resolveInside,
+  findLocalPhoto, getLocalPhotoSuffix, hasLocalPhoto, InvalidPathError, localPhotoRoute, removeOtherPhotoExtension, resolveInside,
 } from '../../../server/src/utils/paths.js';
 
 let photosDir: string;
@@ -45,6 +45,19 @@ describe('resolveInside', () => {
 });
 
 describe('local photo resolution', () => {
+  it.each([
+    ['jpg', 'png'],
+    ['png', 'jpg'],
+  ] as const)('removes the stale %s alternate after writing a %s photo', (writtenExtension, staleExtension) => {
+    createPhoto('person-1', '-ancestry', staleExtension);
+    createPhoto('person-1', '-ancestry', writtenExtension);
+
+    removeOtherPhotoExtension('person-1', 'ancestry', writtenExtension, photosDir);
+
+    expect(fs.existsSync(path.join(photosDir, `person-1-ancestry.${staleExtension}`))).toBe(false);
+    expect(fs.existsSync(path.join(photosDir, `person-1-ancestry.${writtenExtension}`))).toBe(true);
+  });
+
   it('rejects an ID containing a directory separator', () => {
     expect(() => findLocalPhoto('family/person', ['generic'], photosDir)).toThrow(InvalidPathError);
   });

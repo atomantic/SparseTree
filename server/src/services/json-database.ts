@@ -4,6 +4,7 @@ import type { Database, DatabaseInfo, OnThisDayEvent, PersonWithId } from '@fsf/
 import { DATA_DIR } from '../utils/paths.js';
 import { parseYear } from '../utils/parseYear.js';
 import { getJsonTreeStats, matchesAnniversary, sortAnniversaries } from './database-stats.js';
+import { DatabaseNotFoundError } from './postgres-database.js';
 
 export function createJsonDatabase(
   dataDir = DATA_DIR,
@@ -37,12 +38,12 @@ export function createJsonDatabase(
   };
   const getDatabase = async (id: string): Promise<Database> => {
     const file = find(id);
-    if (!file) throw new Error(`Database ${id} not found`);
+    if (!file) throw new DatabaseNotFoundError(`Database ${id} not found`);
     return load(file.filePath);
   };
   const getDatabaseInfo = async (id: string): Promise<DatabaseInfo> => {
     const file = find(id);
-    if (!file) throw new Error(`Database ${id} not found`);
+    if (!file) throw new DatabaseNotFoundError(`Database ${id} not found`);
     return info(file);
   };
   const getPerson = async (dbId: string, personId: string): Promise<PersonWithId | null> => {

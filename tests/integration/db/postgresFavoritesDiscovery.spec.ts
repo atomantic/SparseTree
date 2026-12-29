@@ -29,9 +29,10 @@ vi.mock('../../../server/src/utils/paths.js', async () => {
   };
 });
 vi.mock('../../../server/src/services/scraper.service.js', () => ({ scraperService: { hasPhoto: () => false } }));
-vi.mock('../../../server/src/services/ai-toolkit.service.js', () => ({ getAIToolkit: () => {
-  throw new Error('Persistence tests must not invoke an AI provider');
-} }));
+vi.mock('../../../server/src/services/ai-providers.service.js', async importOriginal => ({
+  ...await importOriginal<typeof import('../../../server/src/services/ai-providers.service.js')>(),
+  aiProvidersService: { getActive: () => { throw new Error('Persistence tests must not invoke an AI provider'); } },
+}));
 vi.mock('../../../server/src/lib/logger.js', () => ({ logger: {
   start: vi.fn(), done: vi.fn(), error: vi.fn(), warn: vi.fn(), data: vi.fn(),
   skip: vi.fn(), api: vi.fn(), ok: vi.fn(),
@@ -90,6 +91,7 @@ describePostgres('PostgreSQL favorites and discovery parity', () => {
       vi.spyOn(databaseService, key).mockImplementation(reads[key] as never);
     }
     vi.spyOn(databaseService, 'isPostgresEnabled').mockResolvedValue(true);
+    vi.spyOn(databaseService, 'assertWritable').mockResolvedValue(true);
     augment = createAugmentationService(store, path.join(fixture.directory, 'augment'), async () => true);
     for (const key of ['getAugmentation', 'saveAugmentation', 'updateAugmentation'] as const) {
       vi.spyOn(augmentationService, key).mockImplementation(augment[key].bind(augment) as never);

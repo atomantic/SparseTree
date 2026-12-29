@@ -4,7 +4,7 @@
  * A reusable person node for tree visualizations.
  * Supports multiple sizes and lineage-based coloring.
  */
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight, ChevronDown, ChevronUp } from 'lucide-react';
 import type { AncestryPersonCard } from '@fsf/shared';
@@ -30,6 +30,7 @@ interface AncestorNodeProps {
   // Expansion
   onExpand?: () => void;
   isExpanding?: boolean;
+  preserveExpandFocus?: boolean;
   expandDirection?: 'right' | 'down' | 'up';
 
   // Interaction
@@ -91,6 +92,7 @@ export function AncestorNode({
   useLineageColors = false,
   onExpand,
   isExpanding = false,
+  preserveExpandFocus = false,
   expandDirection = 'right',
   onClick,
   onNavigate,
@@ -101,6 +103,19 @@ export function AncestorNode({
 }: AncestorNodeProps) {
   const [photoError, setPhotoError] = useState(false);
   const config = SIZE_CONFIG[size];
+  const linkRef = useRef<HTMLAnchorElement>(null);
+
+  const expandButtonRef = useCallback((button: HTMLButtonElement | null) => {
+    if (!button) return;
+
+    return () => {
+      // The load button disappears once the ancestors arrive. Keep the
+      // keyboard position on this person's card if the button still had focus.
+      if (button.ownerDocument.activeElement === button) {
+        linkRef.current?.focus({ preventScroll: true });
+      }
+    };
+  }, []);
 
   useEffect(() => {
     setPhotoError(false);
@@ -203,8 +218,11 @@ export function AncestorNode({
       {/* Expand button */}
       {person.hasMoreAncestors && onExpand && (
         <button
+          type="button"
+          ref={preserveExpandFocus ? expandButtonRef : undefined}
           onClick={handleExpandClick}
-          disabled={isExpanding}
+          disabled={!preserveExpandFocus && isExpanding}
+          aria-disabled={preserveExpandFocus ? isExpanding : undefined}
           className={`
             flex-shrink-0 w-7 h-7 rounded-full flex items-center justify-center
             bg-app-bg-secondary hover:bg-app-hover transition-colors
@@ -229,6 +247,7 @@ export function AncestorNode({
 
   return (
     <Link
+      ref={linkRef}
       to={`/person/${dbId}/${person.id}`}
       className="block cursor-pointer"
     >

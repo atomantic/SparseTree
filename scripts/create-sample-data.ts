@@ -3,7 +3,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { ulid } from 'ulid';
+import { ulid } from '../server/src/utils/ulid.js';
 import type { Database, Person } from '@fsf/shared';
 import { postgresService } from '../server/src/db/postgres.service.js';
 import { postgresWriter } from '../server/src/lib/postgres-writer.js';

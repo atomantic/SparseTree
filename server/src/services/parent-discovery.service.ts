@@ -3,7 +3,6 @@
  *
  * Discovers and links provider-specific IDs for a person's parents
  * by scraping the person's page on the provider and extracting parent references.
- * Supports single-person discovery and recursive ancestor traversal.
  */
 
 import type {
@@ -17,9 +16,9 @@ import { databaseService } from './database.service.js';
 import { browserService } from './browser.service.js';
 import { providerService } from './provider.service.js';
 import { getScraper } from './scrapers/index.js';
-import { PROVIDER_DEFAULTS } from './scrapers/base.scraper.js';
 import { logger } from '../lib/logger.js';
 import { namesMatch } from '../utils/normalizeName.js';
+import { providerPersonUrl } from '../utils/providerPersonUrl.js';
 
 interface DiscoverParentsResult {
   personId: string;
@@ -37,37 +36,10 @@ interface DiscoverParentsResult {
     parentId: string;
     parentRole: string;
     reason: 'already_linked' | 'not_found_on_provider' | 'name_mismatch_below_threshold';
+    localName?: string;
+    providerName?: string;
   }>;
   error?: string;
-}
-
-interface DiscoverAncestorsResult {
-  provider: BuiltInProvider;
-  totalDiscovered: number;
-  totalSkipped: number;
-  totalErrors: number;
-  generationsTraversed: number;
-  personsVisited: number;
-  results: DiscoverParentsResult[];
-  error?: string;
-}
-
-/**
- * Get the provider URL for a person, constructing it from the external ID and provider info.
- */
-function buildProviderUrl(provider: BuiltInProvider, externalId: string, treeId?: string): string {
-  switch (provider) {
-    case 'ancestry':
-      return treeId
-        ? `https://www.ancestry.com/family-tree/person/tree/${treeId}/person/${externalId}/facts`
-        : `https://www.ancestry.com/search/?name=${externalId}`;
-    case 'familysearch':
-      return `https://www.familysearch.org/tree/person/details/${externalId}`;
-    case 'wikitree':
-      return `https://www.wikitree.com/wiki/${externalId}`;
-    default:
-      return '';
-  }
 }
 
 /**
@@ -155,14 +127,6 @@ export const parentDiscoveryService = {
       return result;
     }
 
-    // Ensure authenticated with provider (handles browser connection + login)
-    signal?.throwIfAborted();
-    const authResult = await providerService.ensureAuthenticated(provider);
-    if (!authResult.authenticated) {
-      result.error = authResult.error || `Not authenticated with ${provider}`;
-      return result;
-    }
-
     // Get scraper and verify it supports parent extraction
     const scraper = getScraper(provider);
     if (!scraper.extractParentIds) {
@@ -176,10 +140,24 @@ export const parentDiscoveryService = {
       treeId = await getAncestryTreeId(personId) || await getAncestryTreeId(canonicalId);
     }
 
-    // Build the person URL and navigate worker page to it
-    // (Ancestry scraper reads tree ID from the page URL before navigating to facts)
-    const personUrl = buildProviderUrl(provider, externalId, treeId);
-    logger.start('discover', `🔍 Discovering ${provider} parent IDs for ${personId} from ${personUrl}`);
+    // Ancestry's scraper reads the tree ID from the page URL.
+    const personUrl = providerPersonUrl(provider, externalId, treeId);
+    if (!personUrl) {
+      result.error = provider === 'ancestry'
+        ? "This person's Ancestry link has no tree number"
+        : `No profile URL available for ${provider}`;
+      return result;
+    }
+
+    // Ensure authenticated with provider (handles browser connection + login)
+    signal?.throwIfAborted();
+    const authResult = await providerService.ensureAuthenticated(provider);
+    if (!authResult.authenticated) {
+      result.error = authResult.error || `Not authenticated with ${provider}`;
+      return result;
+    }
+
+    logger.start('discover', `Discovering ${provider} parent IDs for ${canonicalId}`);
 
     signal?.throwIfAborted();
     const page = await browserService.getWorkerPage(personUrl);
@@ -197,11 +175,11 @@ export const parentDiscoveryService = {
           reason: 'not_found_on_provider',
         });
       }
-      logger.data('discover', `No parents found on ${provider} page for ${externalId}`);
+      logger.data('discover', `No parents found on ${provider} page for ${canonicalId}`);
       return result;
     }
 
-    logger.data('discover', `Scraped parents: father=${scrapedParents.fatherId}(${scrapedParents.fatherName}), mother=${scrapedParents.motherId}(${scrapedParents.motherName})`);
+    logger.data('discover', `Scraped parents for ${canonicalId}: father=${scrapedParents.fatherId ? 'found' : 'not found'}, mother=${scrapedParents.motherId ? 'found' : 'not found'}`);
 
     // Match scraped parents to local parents by role
     for (const parent of parentsNeedingDiscovery) {
@@ -230,10 +208,22 @@ export const parentDiscoveryService = {
         ? namesMatch(parent.name, matchedName)
         : false;
 
+      if (matchedName && parent.name && !nameMatch) {
+        result.skipped.push({
+          parentId: parent.parentId,
+          parentRole: parent.role,
+          reason: 'name_mismatch_below_threshold',
+          localName: parent.name,
+          providerName: matchedName,
+        });
+        continue;
+      }
+
       const confidence = nameMatch ? 1.0 : 0.7;
 
       // Register the external ID
-      const providerUrl = buildProviderUrl(provider, matchedExternalId, treeId);
+      const providerUrl = providerPersonUrl(provider, matchedExternalId, treeId);
+      if (!providerUrl) continue;
 
       await idMappingService.registerExternalId(parent.parentId, provider, matchedExternalId, {
         url: providerUrl,
@@ -252,88 +242,8 @@ export const parentDiscoveryService = {
         nameMatch,
       });
 
-      logger.done('discover', `🔗 Linked ${parent.role} ${parent.name} → ${provider}:${matchedExternalId} (confidence: ${confidence})`);
+      logger.done('discover', `Linked ${provider} profile for parent ${parent.parentId} of ${canonicalId} (confidence: ${confidence})`);
     }
-
-    return result;
-  },
-
-  /**
-   * Discover provider IDs for ancestors by BFS traversal upward.
-   *
-   * Starting from a person, discovers parent IDs, then traverses upward
-   * to discover grandparents, great-grandparents, etc.
-   */
-  async discoverAncestorIds(
-    dbId: string,
-    personId: string,
-    provider: BuiltInProvider,
-    maxGenerations = 50
-  ): Promise<DiscoverAncestorsResult> {
-    const result: DiscoverAncestorsResult = {
-      provider,
-      totalDiscovered: 0,
-      totalSkipped: 0,
-      totalErrors: 0,
-      generationsTraversed: 0,
-      personsVisited: 0,
-      results: [],
-    };
-
-    const visited = new Set<string>();
-    const queue: Array<{ id: string; generation: number }> = [{ id: personId, generation: 0 }];
-    const delays = PROVIDER_DEFAULTS[provider].rateLimitDefaults;
-
-    while (queue.length > 0) {
-      const current = queue.shift()!;
-
-      if (visited.has(current.id) || current.generation > maxGenerations) {
-        continue;
-      }
-
-      visited.add(current.id);
-      result.personsVisited++;
-
-      if (current.generation > result.generationsTraversed) {
-        result.generationsTraversed = current.generation;
-      }
-
-      // Discover parent IDs for current person
-      const discoverResult = await this.discoverParentIds(dbId, current.id, provider);
-      result.results.push(discoverResult);
-
-      if (discoverResult.error) {
-        result.totalErrors++;
-      }
-
-      result.totalDiscovered += discoverResult.discovered.length;
-      result.totalSkipped += discoverResult.skipped.length;
-
-      // Add discovered parents (and already-linked parents) to the queue
-      const canonicalId = await idMappingService.resolveId(current.id, 'familysearch') || current.id;
-      const parentEdges = await postgresService.queryAll<{ parent_id: string }>(
-        `SELECT parent_id FROM parent_edge WHERE child_id = @childId`,
-        { childId: canonicalId }
-      );
-
-      for (const edge of parentEdges) {
-        if (!visited.has(edge.parent_id)) {
-          // Only add to queue if this parent now has the provider ID
-          const hasProviderLink = !!(await idMappingService.getExternalId(edge.parent_id, provider));
-          if (hasProviderLink) {
-            queue.push({ id: edge.parent_id, generation: current.generation + 1 });
-          }
-        }
-      }
-
-      // Rate limiting between requests
-      if (queue.length > 0) {
-        const delay = delays.minDelayMs + Math.random() * (delays.maxDelayMs - delays.minDelayMs);
-        await new Promise(resolve => setTimeout(resolve, delay));
-      }
-    }
-
-    logger.done('discover', `🏁 Ancestor discovery complete: ${result.totalDiscovered} linked, ${result.personsVisited} visited, ${result.generationsTraversed} generations`);
 
     return result;
   },

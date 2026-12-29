@@ -12,7 +12,7 @@ export const createDatabaseRoutes = (databaseService = defaultDatabaseService) =
 
   // POST /api/databases - Create a new root from a person
   databaseRoutes.post('/', async (req, res) => {
-    const { personId, maxGenerations } = req.body;
+    const { personId, maxGenerations } = req.body ?? {};
 
     if (!personId) {
       return res.status(400).json({

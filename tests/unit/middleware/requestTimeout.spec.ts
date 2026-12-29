@@ -28,6 +28,8 @@ const AUTOMATION_ROUTERS = [
 ] as const;
 
 const MOUNTED_ROUTERS = [
+  '/api/providers',
+  '/api/runs',
   '/api/databases',
   '/api/persons',
   '/api/search',
@@ -36,7 +38,6 @@ const MOUNTED_ROUTERS = [
   '/api/export',
   '/api/browser',
   '/api/augment',
-  '/api/genealogy-providers',
   '/api/scrape-providers',
   '/api/gedcom',
   '/api/sync',

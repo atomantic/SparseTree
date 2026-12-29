@@ -2,6 +2,7 @@ import { searchService as defaultSearchService } from '../services/search.servic
 import { databaseService as defaultDatabaseService } from '../services/database.service.js';
 import { Router, type Response } from 'express';
 import fs from 'fs';
+import { ulid } from '../utils/ulid.js';
 import { relationshipService as defaultRelationshipService } from '../services/relationship.service.js';
 import { personService as defaultPersonService } from '../services/person.service.js';
 import { idMappingService as defaultIdMappingService } from '../services/id-mapping.service.js';
@@ -10,14 +11,24 @@ import { familySearchRefreshService as defaultFamilySearchRefreshService } from 
 import { augmentationService as defaultAugmentationService } from '../services/augmentation.service.js';
 import { postgresService as defaultPostgresService } from '../db/postgres.service.js';
 import { logger } from '../lib/logger.js';
+import { lockPostgresRebuild } from '../lib/postgres-writer.js';
 import { BUILT_IN_PROVIDERS, type BuiltInProvider, type PersonFamily } from '@fsf/shared';
-import { findLocalPhoto, hasLocalPhoto, InvalidPathError, PHOTOS_DIR, requireFileId, resolveInside, type PhotoSource } from '../utils/paths.js';
+import { BROWSER_PHOTO_SOURCES, findLocalPhoto, hasLocalPhoto, InvalidPathError, PHOTOS_DIR, removeOtherPhotoExtension, requireFileId, resolveInside } from '../utils/paths.js';
 import { resolveCanonicalOrFail as resolveCanonicalWithService } from '../utils/resolveCanonical.js';
 import { isCanonicalId } from '../utils/validation.js';
-import { getPhotoSuffix, getCachedProviderData } from '../utils/providerCache.js';
+import { getCachedProviderData } from '../utils/providerCache.js';
+import { providerPersonUrl } from '../utils/providerPersonUrl.js';
 
-const BROWSER_PHOTO_SOURCES = ['generic', 'familysearch', 'wiki', 'ancestry', 'wikitree', 'linkedin'] as const;
 const VALID_RELATIONSHIP_TYPES = ['father', 'mother', 'spouse', 'child'] as const;
+
+function relationshipPair(personId: string, targetId: string, relationshipType: string) {
+  if (relationshipType === 'spouse') {
+    const [firstId, secondId] = [personId, targetId].sort();
+    return { entityType: 'spouse_edge', firstId, secondId };
+  }
+  const [firstId, secondId] = relationshipType === 'child' ? [targetId, personId] : [personId, targetId];
+  return { entityType: 'parent_edge', firstId, secondId };
+}
 
 export interface PersonRouteServices {
   searchService?: typeof defaultSearchService;
@@ -129,7 +140,7 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
         throw error;
       }
     };
-    const hasPersonPhoto = (source: PhotoSource) => photoExists(personId, () => hasLocalPhoto(personId, source));
+    const hasPersonPhoto = (source: typeof BROWSER_PHOTO_SOURCES[number]) => photoExists(personId, () => hasLocalPhoto(personId, source));
     const familysearch = hasPersonPhoto('familysearch');
     const wiki = hasPersonPhoto('wiki');
     const ancestry = hasPersonPhoto('ancestry');
@@ -142,7 +153,8 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
         return [relative.id, { ...relative, hasPhoto }];
       })),
       photos: {
-        primary: familysearch || wiki || ancestry || wikitree || linkedin || hasPersonPhoto('generic'),
+        primary: familysearch || wiki || ancestry || wikitree || linkedin ||
+          hasPersonPhoto('generic') || hasPersonPhoto('23andme') || hasPersonPhoto('findagrave'),
         familysearch, wiki, ancestry, wikitree, linkedin,
       },
       ...(relatives === null && { relativesUnavailable: true }),
@@ -185,7 +197,7 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
     const identities = Array.from(externalIds.entries()).map(([source, externalId]) => ({
       source,
       externalId,
-      url: getProviderUrl(source, externalId),
+      url: providerPersonUrl(source, externalId),
     }));
 
     res.json({
@@ -280,20 +292,6 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
       }
     });
   });
-
-  /**
-   * Get profile URL for a provider
-   */
-  function getProviderUrl(source: string, externalId: string): string | undefined {
-    const urls: Record<string, (id: string) => string> = {
-      familysearch: (id) => `https://www.familysearch.org/tree/person/details/${id}`,
-      ancestry: (id) => `https://www.ancestry.com/family-tree/person/${id}`,
-      wikitree: (id) => `https://www.wikitree.com/wiki/${id}`,
-      geni: (id) => `https://www.geni.com/people/${id}`,
-      findagrave: (id) => `https://www.findagrave.com/memorial/${id}`,
-    };
-    return urls[source]?.(externalId);
-  }
 
   // =============================================================================
   // LOCAL OVERRIDE ENDPOINTS
@@ -483,18 +481,15 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
       });
     }
 
+    await databaseService.assertWritable();
     const canonical = await resolveCanonicalOrFail(personId, res);
     if (!canonical) return;
 
     requireFileId(canonical);
 
     // Find the provider photo
-    const suffix = getPhotoSuffix(provider as BuiltInProvider);
-    const jpgPath = resolveInside(PHOTOS_DIR, `${canonical}${suffix}.jpg`);
-    const pngPath = resolveInside(PHOTOS_DIR, `${canonical}${suffix}.png`);
-    const sourcePath = fs.existsSync(jpgPath) ? jpgPath : fs.existsSync(pngPath) ? pngPath : null;
-
-    if (!sourcePath) {
+    const photo = findLocalPhoto(canonical, [provider as BuiltInProvider]);
+    if (!photo) {
       return res.status(404).json({
         success: false,
         error: `No photo found for provider ${provider}. Download data from the provider first.`
@@ -502,12 +497,8 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
     }
 
     // Determine extension and destination path (primary photo has no suffix)
-    const ext = sourcePath.endsWith('.png') ? 'png' : 'jpg';
+    const { path: sourcePath, extension: ext } = photo;
     const destPath = resolveInside(PHOTOS_DIR, `${canonical}.${ext}`);
-
-    // Copy the provider photo to the primary location
-    fs.copyFileSync(sourcePath, destPath);
-    logger.done('use-photo', `Set ${provider} photo as primary for ${canonical}`);
 
     // Update augmentation to mark this provider's photo as primary
     const aug = await augmentationService.getAugmentation(canonical);
@@ -516,6 +507,10 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
         current.photos.forEach(photo => { photo.isPrimary = photo.source === provider; });
       });
     }
+
+    fs.copyFileSync(sourcePath, destPath);
+    removeOtherPhotoExtension(canonical, 'generic', ext);
+    logger.done('use-photo', `Set ${provider} photo as primary for ${canonical}`);
 
     res.json({
       success: true,
@@ -585,6 +580,9 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
     const [parent] = await relationshipService.linkProviderParents(childCanonicalId, provider, [{
       externalId: parentExternalId, name: parentName, role: parentType, url: parentUrl,
     }]);
+    if (parent.status !== 'created') {
+      return res.status(409).json({ success: false, error: `This person already has a ${parentType}` });
+    }
     const parentCanonicalId = parent.personId;
 
     // Also add platform reference for the parent in augmentation data
@@ -602,133 +600,6 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
         provider,
         message: `${parentType} link created from ${provider} data`
       }
-    });
-  });
-
-  // =============================================================================
-  // RELATIONSHIP ENDPOINTS (add/remove parent, spouse, child edges)
-  // =============================================================================
-
-  // POST /api/persons/:dbId/:personId/relationship
-  // Body: { type: 'parent'|'spouse'|'child', role?: 'father'|'mother', targetId?: string, create?: { name: string, gender?: string } }
-  personRoutes.post('/:dbId/:personId/relationship', async (req, res, next) => {
-    const { personId } = req.params;
-    const { type, role, targetId, create } = req.body;
-
-    if (!type || !['parent', 'spouse', 'child'].includes(type)) {
-      return res.status(400).json({ success: false, error: 'Invalid type. Must be parent, spouse, or child' });
-    }
-
-    if (type === 'parent' && (!role || !['father', 'mother'].includes(role))) {
-      return res.status(400).json({ success: false, error: 'Parent type requires role: father or mother' });
-    }
-
-    if (!targetId && !create) {
-      return res.status(400).json({ success: false, error: 'Provide targetId (existing person) or create (new person)' });
-    }
-
-    const canonical = await resolveCanonicalOrFail(personId, res);
-    if (!canonical) return;
-
-    if (!(await databaseService.isPostgresEnabled())) {
-      return res.status(400).json({ success: false, error: 'PostgreSQL not enabled' });
-    }
-
-    let resolvedTargetId = targetId;
-    let createdName: string | undefined;
-    if (create && !create.name?.trim()) {
-      return res.status(400).json({ success: false, error: 'create.name is required' });
-    }
-    if (!create && resolvedTargetId === canonical) {
-      return res.status(400).json({ success: false, error: 'Cannot link a person to themselves' });
-    }
-    if (!create && !await postgresService.queryOne('SELECT person_id FROM person WHERE person_id = @id', { id: resolvedTargetId })) {
-      return res.status(404).json({ success: false, error: 'Target person not found' });
-    }
-    await postgresService.transaction(async tx => {
-      if (create) {
-        const gender = create.gender || (type === 'parent' ? (role === 'father' ? 'male' : 'female') : 'unknown');
-        createdName = create.name.trim();
-        resolvedTargetId = await idMappingService.createPersonStub(createdName!, { gender }, tx);
-      }
-      if (type === 'spouse') {
-        const [p1, p2] = canonical < resolvedTargetId ? [canonical, resolvedTargetId] : [resolvedTargetId, canonical];
-        await tx.run(
-          `INSERT INTO spouse_edge (person1_id, person2_id, source)
-           VALUES (@p1, @p2, 'local') ON CONFLICT (person1_id, person2_id) DO NOTHING`, { p1, p2 },
-        );
-      } else {
-        const inferred = type === 'child'
-          ? await tx.queryOne<{ gender: string }>('SELECT gender FROM person WHERE person_id = @id', { id: canonical })
-          : undefined;
-        const parentRole = type === 'parent' ? role : inferred?.gender === 'male' ? 'father' : inferred?.gender === 'female' ? 'mother' : 'parent';
-        await tx.run(
-          `INSERT INTO parent_edge (child_id, parent_id, parent_role, source)
-           VALUES (@childId, @parentId, @role, 'local') ON CONFLICT (child_id, parent_id) DO NOTHING`,
-          { childId: type === 'parent' ? canonical : resolvedTargetId,
-            parentId: type === 'parent' ? resolvedTargetId : canonical, role: parentRole },
-        );
-      }
-    });
-
-    res.json({
-      success: true,
-      data: {
-        personId: canonical,
-        targetId: resolvedTargetId,
-        type,
-        role: type === 'parent' ? role : undefined,
-        created: createdName ? { id: resolvedTargetId, name: createdName } : undefined,
-      }
-    });
-  });
-
-  // DELETE /api/persons/:dbId/:personId/relationship
-  // Body: { type: 'parent'|'spouse'|'child', targetId: string }
-  personRoutes.delete('/:dbId/:personId/relationship', async (req, res, next) => {
-    const { personId } = req.params;
-    const { type, targetId } = req.body;
-
-    if (!type || !['parent', 'spouse', 'child'].includes(type)) {
-      return res.status(400).json({ success: false, error: 'Invalid type. Must be parent, spouse, or child' });
-    }
-
-    if (!targetId) {
-      return res.status(400).json({ success: false, error: 'targetId is required' });
-    }
-
-    const canonical = await resolveCanonicalOrFail(personId, res);
-    if (!canonical) return;
-
-    if (!(await databaseService.isPostgresEnabled())) {
-      return res.status(400).json({ success: false, error: 'PostgreSQL not enabled' });
-    }
-
-    let result;
-    if (type === 'parent') {
-      result = await postgresService.run(
-        'DELETE FROM parent_edge WHERE child_id = @childId AND parent_id = @parentId',
-        { childId: canonical, parentId: targetId }
-      );
-    } else if (type === 'spouse') {
-      result = await postgresService.run(
-        `DELETE FROM spouse_edge WHERE
-         (person1_id = @p1 AND person2_id = @p2) OR (person1_id = @p2 AND person2_id = @p1)`,
-        { p1: canonical, p2: targetId }
-      );
-    } else {
-      // child: current person is parent, target is child
-      result = await postgresService.run(
-        'DELETE FROM parent_edge WHERE child_id = @childId AND parent_id = @parentId',
-        { childId: targetId, parentId: canonical }
-      );
-    }
-
-    logger.done('relationship', `Removed ${type} edge: ${canonical} ↔ ${targetId} (${result.rowCount} rows)`);
-
-    res.json({
-      success: true,
-      data: { removed: (result.rowCount ?? 0) > 0 }
     });
   });
 
@@ -750,42 +621,40 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
     if (!canonical) return;
 
     // Map field names to entity types and internal field names
-    // Note: internalField must match what applyLocalOverrides checks in multi-platform-comparison.service.ts
+    // Use the same keys as typed edits so both routes update the same row.
     const fieldMapping: Record<string, { entityType: string; internalField: string }> = {
-      name: { entityType: 'person', internalField: 'name' },
+      name: { entityType: 'person', internalField: 'display_name' },
       gender: { entityType: 'person', internalField: 'gender' },
-      birthDate: { entityType: 'vital_event', internalField: 'date' },
-      birthPlace: { entityType: 'vital_event', internalField: 'place' },
-      deathDate: { entityType: 'vital_event', internalField: 'date' },
-      deathPlace: { entityType: 'vital_event', internalField: 'place' },
+      birthDate: { entityType: 'vital_event', internalField: 'birth_date' },
+      birthPlace: { entityType: 'vital_event', internalField: 'birth_place' },
+      deathDate: { entityType: 'vital_event', internalField: 'death_date' },
+      deathPlace: { entityType: 'vital_event', internalField: 'death_place' },
     };
 
-    const mapping = fieldMapping[fieldName];
-    if (!mapping) {
+    if (!Object.hasOwn(fieldMapping, fieldName)) {
       return res.status(400).json({
         success: false,
         error: `Unsupported field: ${fieldName}. Use use-parent endpoint for parent fields.`
       });
     }
 
-    // Determine entity ID
-    let entityId = canonical;
-    if (mapping.entityType === 'vital_event') {
-      const eventType = fieldName.startsWith('birth') ? 'birth' : 'death';
-      entityId = (await localOverrideService.ensureVitalEvent(canonical, eventType)).toString();
+    const { entityType, internalField } = fieldMapping[fieldName];
+    const entityId = await resolveOverrideEntityId(entityType, undefined, internalField, canonical, 'ensure');
+    if (!entityId) {
+      return res.status(400).json({ success: false, error: 'Could not resolve entity ID' });
     }
 
     // Create the override
     const override = await localOverrideService.setOverride(
-      mapping.entityType,
+      entityType,
       entityId,
-      mapping.internalField,
+      internalField,
       value,
       null, // originalValue - could fetch from DB if needed
       { source: provider, reason: `Applied from ${provider}` }
     );
 
-    logger.done('use-field', `Applied ${fieldName}=${value} from ${provider} for ${canonical}`);
+    logger.done('use-field', `Applied ${fieldName} from ${provider} for ${canonical}`);
 
     res.json({
       success: true,
@@ -910,41 +779,35 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
     // pre-check usually catches duplicates and the ON CONFLICT handles the rest.
     let edgeInserted = false;
     await postgresService.transaction(async tx => {
+      await lockPostgresRebuild(tx);
       await tx.queryOne('SELECT db_id FROM database_info WHERE db_id = @dbId FOR UPDATE', { dbId });
       if (createdNew) {
         resolvedTargetId = await idMappingService.createPersonStub(trimmedNewPersonName, { gender: stubGender }, tx);
       }
 
-      let edgeResult: { rowCount: number | null } | undefined;
-      if (relationshipType === 'father' || relationshipType === 'mother') {
-        edgeResult = await tx.run(
-          `INSERT INTO parent_edge (child_id, parent_id, parent_role, source, confidence)
-           VALUES (@childId, @parentId, @role, 'manual', 1.0) ON CONFLICT DO NOTHING`,
-          { childId: canonical, parentId: resolvedTargetId, role: relationshipType }
-        );
-      } else if (relationshipType === 'spouse') {
-        // Normalize ordering (smaller ID first) to prevent duplicate pairs
-        const [p1, p2] = canonical < resolvedTargetId ? [canonical, resolvedTargetId] : [resolvedTargetId, canonical];
-        edgeResult = await tx.run(
+      const { entityType, firstId, secondId } = relationshipPair(canonical, resolvedTargetId, relationshipType);
+      const edgeResult = entityType === 'spouse_edge'
+        ? await tx.run(
           `INSERT INTO spouse_edge (person1_id, person2_id, source, confidence)
            VALUES (@p1, @p2, 'manual', 1.0) ON CONFLICT DO NOTHING`,
-          { p1, p2 }
-        );
-      } else if (relationshipType === 'child') {
-        edgeResult = await tx.run(
+          { p1: firstId, p2: secondId }
+        )
+        : await tx.run(
           `INSERT INTO parent_edge (child_id, parent_id, parent_role, source, confidence)
            VALUES (@childId, @parentId, @role, 'manual', 1.0) ON CONFLICT DO NOTHING`,
-          { childId: resolvedTargetId, parentId: canonical, role: childParentRole }
+          { childId: firstId, parentId: secondId, role: relationshipType === 'child' ? childParentRole : relationshipType }
         );
-      }
-      edgeInserted = (edgeResult?.rowCount ?? 0) > 0;
+      edgeInserted = (edgeResult.rowCount ?? 0) > 0;
+      if (!edgeInserted) return;
 
-      // Add the newly created stub to this database. Existing targets are
-      // already required to be members (checked above), so no insert needed.
-      // Only run when the edge was actually new — otherwise a race-induced
-      // ON-CONFLICT no-op would leave behind an orphan membership row even
-      // though the response is a 409.
-      if (edgeInserted && createdNew) {
+      if (!createdNew) {
+        await tx.run(
+          `DELETE FROM local_override
+           WHERE entity_type = @entityType AND entity_id = @entityId AND field_name = 'removed'`,
+          { entityType, entityId: `${firstId}:${secondId}` }
+        );
+      } else {
+        // Existing targets are already required to be members of this database.
         await tx.run(
           'INSERT INTO database_membership (db_id, person_id) VALUES (@dbId, @personId)',
           { dbId, personId: resolvedTargetId }
@@ -963,7 +826,7 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
     }
 
     if (createdNew) {
-      logger.done('link-relationship', `Created person stub: ${trimmedNewPersonName} (${resolvedTargetId})`);
+      logger.done('link-relationship', `Created person stub ${resolvedTargetId}`);
     }
     logger.done('link-relationship', `Linked ${relationshipType}: ${canonical} ↔ ${resolvedTargetId}`);
 
@@ -1050,28 +913,31 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
       return res.status(403).json({ success: false, error: 'Target person does not belong to the specified database' });
     }
 
-    let deleted = false;
+    const { entityType, firstId, secondId } = relationshipPair(canonical, targetId, relationshipType);
+    const deleted = await postgresService.transaction(async tx => {
+      // Rebuilds read removal overrides before writing edges. Hold the same
+      // lock until the edge deletion and override are both visible.
+      await lockPostgresRebuild(tx);
+      const result = entityType === 'spouse_edge'
+        ? await tx.run(
+          `DELETE FROM spouse_edge
+           WHERE (person1_id = @a AND person2_id = @b) OR (person1_id = @b AND person2_id = @a)`,
+          { a: firstId, b: secondId }
+        )
+        : await tx.run(
+          'DELETE FROM parent_edge WHERE child_id = @childId AND parent_id = @parentId',
+          { childId: firstId, parentId: secondId }
+        );
+      if (!result.rowCount) return false;
 
-    if (relationshipType === 'father' || relationshipType === 'mother') {
-      const result = await postgresService.run(
-        'DELETE FROM parent_edge WHERE child_id = @childId AND parent_id = @parentId',
-        { childId: canonical, parentId: targetId }
+      await tx.run(
+        `INSERT INTO local_override (override_id, entity_type, entity_id, field_name, override_value)
+         VALUES (@overrideId, @entityType, @entityId, 'removed', 'true')
+         ON CONFLICT (entity_type, entity_id, field_name) DO NOTHING`,
+        { overrideId: ulid(), entityType, entityId: `${firstId}:${secondId}` }
       );
-      deleted = (result.rowCount ?? 0) > 0;
-    } else if (relationshipType === 'spouse') {
-      const result = await postgresService.run(
-        `DELETE FROM spouse_edge
-         WHERE (person1_id = @a AND person2_id = @b) OR (person1_id = @b AND person2_id = @a)`,
-        { a: canonical, b: targetId }
-      );
-      deleted = (result.rowCount ?? 0) > 0;
-    } else if (relationshipType === 'child') {
-      const result = await postgresService.run(
-        'DELETE FROM parent_edge WHERE child_id = @childId AND parent_id = @parentId',
-        { childId: targetId, parentId: canonical }
-      );
-      deleted = (result.rowCount ?? 0) > 0;
-    }
+      return true;
+    });
 
     if (!deleted) {
       return res.status(404).json({ success: false, error: 'Relationship not found' });

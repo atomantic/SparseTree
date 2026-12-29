@@ -1,6 +1,3 @@
-// Re-export fact types
-export * from './fact-types.js';
-
 // Vital event (birth, death, burial)
 export interface VitalEvent {
   date?: string;               // Original format (supports BC notation)
@@ -12,59 +9,6 @@ export interface VitalEvent {
 // ============================================================================
 // Expanded Data Model (Phase 15.6+)
 // ============================================================================
-
-// Life event - comprehensive event storage for all GEDCOM-X and provider fact types
-export interface LifeEvent {
-  eventId: string;             // ULID
-  personId: string;
-  eventType: string;           // GEDCOM-X URI or custom type
-  eventRole?: string;          // principal, witness, officiant, etc.
-
-  // Temporal data
-  dateOriginal?: string;       // Original text (e.g., "abt 1523", "12 Mar 1847")
-  dateFormal?: string;         // GEDCOM-X formal date
-  dateYear?: number;           // Extracted year for range queries
-  dateMonth?: number;
-  dateDay?: number;
-  dateEndYear?: number;        // For date ranges
-
-  // Location data
-  placeOriginal?: string;      // Original place text
-  placeNormalized?: string;    // Standardized place name
-  placeId?: string;            // FamilySearch/GeoNames place ID
-
-  // Event details
-  value?: string;              // Primary value (e.g., occupation name, title)
-  description?: string;        // Extended description/notes
-  cause?: string;              // For death events
-
-  // Provenance
-  source: string;              // Provider: 'familysearch', 'ancestry', 'local'
-  sourceId?: string;           // Provider's fact ID
-  confidence?: number;
-
-  createdAt?: string;
-  updatedAt?: string;
-}
-
-// Note - for LifeSketch, stories, research notes
-export interface Note {
-  noteId: string;              // ULID
-  personId: string;
-  noteType: string;            // 'life_sketch', 'research', 'story', 'memorial', 'custom'
-  title?: string;
-  content: string;
-  contentType?: string;        // 'text', 'markdown', 'html'
-  language?: string;
-
-  // Provenance
-  source: string;              // 'familysearch', 'local', 'ai_generated'
-  sourceId?: string;           // Provider's note/memory ID
-  author?: string;
-
-  createdAt?: string;
-  updatedAt?: string;
-}
 
 // Local override - user edits that survive re-sync from providers
 export interface LocalOverride {
@@ -137,44 +81,9 @@ export type BuiltInProvider = 'familysearch' | 'ancestry' | '23andme' | 'wikitre
 // Runtime constant of all built-in providers (keeps type and value in sync)
 export const BUILT_IN_PROVIDERS: readonly BuiltInProvider[] = ['familysearch', 'ancestry', 'wikitree', '23andme'] as const;
 
-// Legacy: Genealogy provider authentication types (kept for backward compatibility)
-export type GenealogyAuthType = 'oauth2' | 'api_key' | 'session_token' | 'none';
-
-// Legacy: Configuration for a genealogy data provider (kept for backward compatibility)
-export interface GenealogyProviderConfig {
-  id: string;
-  name: string;
-  platform: PlatformType;
-  enabled: boolean;
-  authType: GenealogyAuthType;
-  credentials?: {
-    accessToken?: string;
-    apiKey?: string;
-    clientId?: string;
-    clientSecret?: string;
-  };
-  rateLimit: {
-    requestsPerWindow: number;
-    windowSeconds: number;
-    minDelayMs: number;
-    maxDelayMs: number;
-  };
-  baseUrl: string;
-  timeout: number;
-  lastConnected?: string;
-  connectionStatus?: 'connected' | 'disconnected' | 'error';
-}
-
-// Legacy: Registry of all configured genealogy providers (kept for backward compatibility)
-export interface GenealogyProviderRegistry {
-  activeProvider: string | null;
-  providers: Record<string, GenealogyProviderConfig>;
-}
-
 // Provider session status (checked via browser)
 export interface ProviderSessionStatus {
   provider: BuiltInProvider;
-  enabled: boolean;
   loggedIn: boolean;
   lastChecked?: string;
   userName?: string;
@@ -202,11 +111,6 @@ export type ProviderOperationResult<T> =
   | { success: true; data: T }
   | { success: false; error: ProviderOperationFailure };
 
-export interface ProviderSessionCheckSummary {
-  statuses: Partial<Record<BuiltInProvider, ProviderSessionStatus>>;
-  failures: Partial<Record<BuiltInProvider, ProviderOperationFailure>>;
-}
-
 // Auto-login method type
 export type AutoLoginMethod = 'credentials' | 'google';
 
@@ -221,18 +125,10 @@ export interface EnsureAuthResult {
 // User configuration for a provider
 export interface UserProviderConfig {
   provider: BuiltInProvider;
-  enabled: boolean;
-  defaultTreeId?: string;
   rateLimit: {
     minDelayMs: number;
     maxDelayMs: number;
   };
-  // Browser scrape options
-  browserScrapeEnabled: boolean;  // Whether browser scraping is enabled for this provider
-  browserLoggedIn: boolean;       // User has confirmed they've logged into browser for this provider
-  browserLastLogin?: string;      // Last time user confirmed browser login (ISO date)
-  // Credential options
-  hasCredentials?: boolean;       // Whether credentials are stored for this provider
   autoLoginEnabled?: boolean;     // Whether to auto-login when session expires
   autoLoginMethod?: AutoLoginMethod; // 'credentials' or 'google' (FamilySearch only)
 }
@@ -392,6 +288,8 @@ export interface ProviderPersonMapping {
   lastSynced?: string;
 }
 
+export type EditablePlatform = 'ancestry' | 'wikitree' | 'wikipedia' | 'linkedin';
+
 export interface PlatformReference {
   platform: PlatformType;
   url: string;
@@ -449,25 +347,6 @@ export interface PersonAugmentation {
   favorite?: FavoriteData;
 
   updatedAt: string;
-}
-
-// External identity mapping (for multi-provider support)
-export interface ExternalIdentity {
-  source: string;              // 'familysearch', 'ancestry', 'wikitree', etc.
-  externalId: string;          // Provider's ID for this person
-  url?: string;                // Profile URL on provider
-  confidence?: number;         // 0.0-1.0 confidence this is the same person
-  lastSeenAt?: string;
-}
-
-// Claim/fact with provenance
-export interface Claim {
-  claimId: string;             // ULID
-  predicate: string;           // 'occupation', 'religion', 'alias', etc.
-  valueText?: string;
-  valueDate?: string;
-  source?: string;
-  confidence?: number;
 }
 
 // Graph database format (db-{id}.json)
@@ -583,6 +462,7 @@ export interface SearchResult {
   page: number;
   limit: number;
   totalPages: number;
+  ignoredFilters?: string[];
 }
 
 // Indexer job options
@@ -612,34 +492,6 @@ export interface IndexerProgress {
   generations: number;
   deepest: string;
   currentPerson?: string;
-}
-
-// SSE event types
-export type IndexerEventType = 'started' | 'progress' | 'person' | 'completed' | 'error' | 'stopped';
-
-export interface IndexerEvent {
-  type: IndexerEventType;
-  timestamp: string;
-  data: {
-    jobId?: string;
-    rootId?: string;
-    options?: IndexOptions;
-    progress?: IndexerProgress;
-    personId?: string;
-    personName?: string;
-    generation?: number;
-    personStatus?: 'new' | 'cached' | 'refreshed';
-    totalPersons?: number;
-    databaseFile?: string;
-    message?: string;
-  };
-}
-
-// API response wrapper
-export interface ApiResponse<T> {
-  success: boolean;
-  data?: T;
-  error?: string;
 }
 
 // Sparse tree node for favorites visualization
@@ -723,7 +575,6 @@ export interface AncestryFamilyUnit {
 // Full ancestry tree result
 export interface AncestryTreeResult {
   rootPerson: AncestryPersonCard;
-  rootSpouse?: AncestryPersonCard;
   parentUnits?: AncestryFamilyUnit[];
   maxGenerationLoaded: number;
 }
@@ -799,27 +650,18 @@ export interface BulkDiscoveryProgress {
   errors: number;
   currentPerson?: string;
   message?: string;
+  nameMismatches?: Array<{
+    childId: string;
+    childName: string;
+    parentId: string;
+    localName: string;
+    providerName: string;
+  }>;
 }
 
 // ============================================================================
 // Ancestry Hints Automation Types
 // ============================================================================
-
-// SSE progress events for Ancestry hints processing
-export interface AncestryHintProgress {
-  type: 'started' | 'progress' | 'hint_found' | 'hint_processed' | 'completed' | 'error' | 'cancelled';
-  operationId: string;
-  personId?: string;
-  personName?: string;
-  treeId: string;
-  current: number;
-  total: number;
-  hintsProcessed: number;
-  hintsSkipped: number;
-  errors: number;
-  currentHint?: string;
-  message: string;
-}
 
 // Result of processing hints for a single person
 export interface AncestryHintResult {
@@ -890,6 +732,7 @@ export interface MapPerson {
 export interface MapData {
   persons: MapPerson[];
   ungeocoded: string[];
+  notFoundPlaces: string[];
   geocodeStats: {
     resolved: number;
     pending: number;
@@ -912,8 +755,8 @@ export interface GeocodeProgress {
 export interface AncestryUpdateStatus {
   running: boolean;
   operationId: string | null;
-  dbId?: string;
-  progress?: AncestryUpdateProgress;
+  dbId: string | undefined;
+  progress: AncestryUpdateProgress | null;
 }
 
 // ============================================================================
@@ -925,7 +768,6 @@ export type AuditIssueType =
   | 'parent_age_conflict'
   | 'placeholder_name'
   | 'missing_gender'
-  | 'unlinked_provider'
   | 'date_mismatch'
   | 'place_mismatch'
   | 'name_mismatch'
@@ -934,14 +776,12 @@ export type AuditIssueType =
   | 'duplicate_suspect';
 
 export type AuditIssueSeverity = 'error' | 'warning' | 'info' | 'hint';
-export type AuditIssueStatus = 'open' | 'accepted' | 'rejected' | 'auto_applied';
+export type AuditIssueStatus = 'open' | 'accepted' | 'rejected';
 export type AuditRunStatus = 'queued' | 'running' | 'paused' | 'completed' | 'cancelled' | 'error';
 
 export interface AuditRunConfig {
   depthLimit: number | null;
   checksEnabled: AuditIssueType[];
-  autoAccept: boolean;
-  autoAcceptTypes: AuditIssueType[];
   batchSize: number;
 }
 
@@ -972,13 +812,14 @@ export interface AuditIssue {
   runId: string;
   personId: string;
   personName?: string;
-  issueType: AuditIssueType;
+  // Historical findings may use a retired issue type or status.
+  issueType: string;
   severity: AuditIssueSeverity;
   description: string;
   currentValue: string | null;
   suggestedValue: string | null;
   suggestedSource: string | null;
-  status: AuditIssueStatus;
+  status: string;
   resolvedAt: string | null;
   createdAt: string;
 }
@@ -992,6 +833,12 @@ export interface AuditChange {
   oldValue: string | null;
   newValue: string | null;
   appliedAt: string;
+}
+
+export interface AuditCounts {
+  openIssues: number;
+  acceptedIssues: number;
+  changes: number;
 }
 
 export interface AuditProgress {
@@ -1020,6 +867,16 @@ export type VerificationSubject =
 
 export type VerificationDecision = 'confirmed' | 'rejected' | 'needs_research';
 export type VerificationDecisionInput = VerificationSubject & { decision: VerificationDecision; note?: string };
+
+export interface VerificationSavedDecision {
+  decisionId: string;
+  subject: VerificationSubject;
+  personName: string;
+  parentName: string | null;
+  decision: VerificationDecision;
+  note: string | null;
+  decidedAt: string;
+}
 
 export interface VerificationGeneration {
   generation: number;

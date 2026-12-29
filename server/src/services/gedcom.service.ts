@@ -7,8 +7,13 @@ import type {
   GedcomFile
 } from '@fsf/shared';
 import { postgresWriter } from '../lib/postgres-writer.js';
+import { isPossiblyLiving } from '../utils/isPossiblyLiving.js';
 import { DATA_DIR, resolveInside } from '../utils/paths.js';
 import { databaseService } from './database.service.js';
+
+function existingTreeError(dbId: string): Error {
+  return Object.assign(new Error(`A tree named "${dbId}" already exists.`), { status: 409 });
+}
 
 /**
  * GEDCOM 5.5.1 Parser and Generator
@@ -18,8 +23,9 @@ export const gedcomService = {
   /**
    * Export a database to GEDCOM 5.5.1 format.
    * Loads through the database service so canonical ids and local edits resolve.
+   * Possibly living people keep only sex and family links unless `includeLiving` is set.
    */
-  async exportToGedcom(dbId: string): Promise<string> {
+  async exportToGedcom(dbId: string, { includeLiving = false } = {}): Promise<string> {
     const db = await databaseService.getDatabase(dbId);
     const lines: string[] = [];
 
@@ -62,9 +68,12 @@ export const gedcomService = {
     // Individual records
     for (const [personId, person] of Object.entries(db)) {
       lines.push(`0 @I${sanitizeId(personId)}@ INDI`);
+      const redacted = !includeLiving && isPossiblyLiving(person);
 
       // Name
-      if (person.name) {
+      if (redacted) {
+        lines.push('1 NAME Living //');
+      } else if (person.name) {
         const nameParts = parseNameParts(person.name);
         lines.push(`1 NAME ${nameParts.given || ''} /${nameParts.surname || ''}/`);
         if (nameParts.given) lines.push(`2 GIVN ${nameParts.given}`);
@@ -77,41 +86,43 @@ export const gedcomService = {
         lines.push(`1 SEX ${sex}`);
       }
 
-      // Birth
-      if (person.birth) {
-        lines.push('1 BIRT');
-        if (person.birth.date) lines.push(`2 DATE ${person.birth.date}`);
-        if (person.birth.place) lines.push(`2 PLAC ${person.birth.place}`);
-      }
+      if (!redacted) {
+        // Birth
+        if (person.birth) {
+          lines.push('1 BIRT');
+          if (person.birth.date) lines.push(`2 DATE ${person.birth.date}`);
+          if (person.birth.place) lines.push(`2 PLAC ${person.birth.place}`);
+        }
 
-      // Death
-      if (person.death) {
-        lines.push('1 DEAT');
-        if (person.death.date) lines.push(`2 DATE ${person.death.date}`);
-        if (person.death.place) lines.push(`2 PLAC ${person.death.place}`);
-      }
+        // Death
+        if (person.death) {
+          lines.push('1 DEAT');
+          if (person.death.date) lines.push(`2 DATE ${person.death.date}`);
+          if (person.death.place) lines.push(`2 PLAC ${person.death.place}`);
+        }
 
-      // Burial
-      if (person.burial) {
-        lines.push('1 BURI');
-        if (person.burial.date) lines.push(`2 DATE ${person.burial.date}`);
-        if (person.burial.place) lines.push(`2 PLAC ${person.burial.place}`);
-      }
+        // Burial
+        if (person.burial) {
+          lines.push('1 BURI');
+          if (person.burial.date) lines.push(`2 DATE ${person.burial.date}`);
+          if (person.burial.place) lines.push(`2 PLAC ${person.burial.place}`);
+        }
 
-      // Occupation
-      if (person.occupation) {
-        lines.push(`1 OCCU ${person.occupation}`);
-      }
+        // Occupation
+        if (person.occupation) {
+          lines.push(`1 OCCU ${person.occupation}`);
+        }
 
-      // Note (bio)
-      if (person.bio) {
-        lines.push('1 NOTE');
-        const bioLines = splitLongText(person.bio, 70);
-        for (let i = 0; i < bioLines.length; i++) {
-          if (i === 0) {
-            lines.push(`2 CONT ${bioLines[i]}`);
-          } else {
-            lines.push(`2 CONC ${bioLines[i]}`);
+        // Note (bio)
+        if (person.bio) {
+          lines.push('1 NOTE');
+          const bioLines = splitLongText(person.bio, 70);
+          for (let i = 0; i < bioLines.length; i++) {
+            if (i === 0) {
+              lines.push(`2 CONT ${bioLines[i]}`);
+            } else {
+              lines.push(`2 CONC ${bioLines[i]}`);
+            }
           }
         }
       }
@@ -310,7 +321,11 @@ export const gedcomService = {
    * The first individual is the home person. PostgreSQL, when configured,
    * stores the tree under a gedcom id namespace scoped to this database.
    */
-  async importGedcom(content: string, dbName: string): Promise<{ dbId: string; personCount: number; rootId: string }> {
+  async importGedcom(
+    content: string,
+    dbName: string,
+    replace = false,
+  ): Promise<{ dbId: string; personCount: number; rootId: string }> {
     const gedcom = this.parseGedcom(content);
 
     // Create database from GEDCOM data
@@ -374,9 +389,20 @@ export const gedcomService = {
     // Save database
     const dbId = dbName.toLowerCase().replace(/[^a-z0-9]/g, '-');
     const dbPath = resolveInside(DATA_DIR, `db-${dbId}.json`);
-    fs.writeFileSync(dbPath, JSON.stringify(db, null, 2));
+    const usePostgres = postgresWriter.isConfigured();
+    if (!replace && (fs.existsSync(dbPath) || (usePostgres && await postgresWriter.databaseExists(dbId)))) {
+      throw existingTreeError(dbId);
+    }
 
-    const rebuilt = postgresWriter.isConfigured()
+    try {
+      // Exclusive creation also protects against another import creating the file during the DB check.
+      fs.writeFileSync(dbPath, JSON.stringify(db, null, 2), { flag: replace ? 'w' : 'wx' });
+    } catch (error) {
+      if (!replace && (error as NodeJS.ErrnoException).code === 'EEXIST') throw existingTreeError(dbId);
+      throw error;
+    }
+
+    const rebuilt = usePostgres
       ? await postgresWriter.rebuildDatabase({
         rootExternalId: homeId,
         database: db,
@@ -452,24 +478,6 @@ export const gedcomService = {
     return person;
   },
 
-  /**
-   * Convert a Person to GEDCOM person
-   */
-  personToGedcom(person: Person, id: string): GedcomPerson {
-    const nameParts = parseNameParts(person.name);
-
-    return {
-      id,
-      name: person.name,
-      givenName: nameParts.given,
-      surname: nameParts.surname,
-      gender: person.gender === 'male' ? 'M' : person.gender === 'female' ? 'F' : 'U',
-      birth: person.birth ? { date: person.birth.date, place: person.birth.place } : undefined,
-      death: person.death ? { date: person.death.date, place: person.death.place } : undefined,
-      burial: person.burial ? { date: person.burial.date, place: person.burial.place } : undefined,
-      notes: person.bio
-    };
-  }
 };
 
 /**
@@ -518,8 +526,8 @@ function buildFamilyRecords(db: Database): Record<string, GedcomFamily> {
   for (const [personId, person] of Object.entries(db)) {
     if (person.parents.length === 0) continue;
 
-    const fatherId = person.parents[0];
-    const motherId = person.parents[1];
+    const fatherId = person.parents[0] || undefined;
+    const motherId = person.parents[1] || undefined;
 
     // Create unique key for parent pair
     const pairKey = `${fatherId || ''}_${motherId || ''}`;
@@ -527,8 +535,8 @@ function buildFamilyRecords(db: Database): Record<string, GedcomFamily> {
       const famId = `F${Object.keys(families).length + 1}`;
       families[famId] = {
         id: famId,
-        husbandId: fatherId || undefined,
-        wifeId: motherId || undefined,
+        husbandId: fatherId,
+        wifeId: motherId,
         childIds: []
       };
       parentPairsProcessed.add(pairKey);

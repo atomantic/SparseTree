@@ -5,10 +5,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => {
   const makeService = () => ({ isRunning: vi.fn(() => false), getActiveOperationId: vi.fn(() => 'operation-1'), requestCancel: vi.fn(), run: vi.fn() });
-  return { update: makeService(), hints: makeService(), bulk: makeService(), scrape: vi.fn() };
+  return { update: makeService(), bulk: makeService(), scrape: vi.fn() };
 });
 vi.mock('../../../server/src/services/ancestry-update.service.js', () => ({ ancestryUpdateService: { ...mocks.update, runAncestryUpdate: mocks.update.run } }));
-vi.mock('../../../server/src/services/ancestry-hints.service.js', () => ({ ancestryHintsService: { ...mocks.hints, processPersonHintsWithProgress: mocks.hints.run } }));
 vi.mock('../../../server/src/services/bulk-discovery.service.js', () => ({ bulkDiscoveryService: { ...mocks.bulk, discoverAllMissingLinks: mocks.bulk.run } }));
 vi.mock('../../../server/src/services/scraper.service', () => ({ scraperService: { scrapePerson: mocks.scrape } }));
 vi.mock('../../../server/src/services/id-mapping.service.js', () => ({ idMappingService: { resolveId: vi.fn() } }));
@@ -17,7 +16,6 @@ vi.mock('../../../server/src/services/integrity.service.js', () => ({ integrityS
 vi.mock('../../../server/src/lib/logger.js', () => ({ logger: { start: vi.fn(), warn: vi.fn() } }));
 
 const { ancestryUpdateRouter } = await import('../../../server/src/routes/ancestry-update.routes.js');
-const { ancestryHintsRouter } = await import('../../../server/src/routes/ancestry-hints.routes.js');
 const { integrityRouter } = await import('../../../server/src/routes/integrity.routes.js');
 const { browserRouter } = await import('../../../server/src/routes/browser.routes.js');
 
@@ -37,7 +35,6 @@ beforeEach(() => vi.clearAllMocks());
 describe('owning SSE route cancellation', () => {
   it.each([
     ['ancestry update', ancestryUpdateRouter, '/:dbId/events', mocks.update],
-    ['ancestry hints', ancestryHintsRouter, '/:dbId/:personId/events', mocks.hints],
     ['bulk discovery', integrityRouter, '/:dbId/discover-all/events', mocks.bulk],
   ])('cancels %s exactly once and closes its iterator', async (_name, router, path, service) => {
     let signal: AbortSignal | undefined;

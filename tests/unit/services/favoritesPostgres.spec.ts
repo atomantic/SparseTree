@@ -23,6 +23,7 @@ vi.mock('../../../server/src/db/postgres.service.js', () => ({
 vi.mock('../../../server/src/services/database.service.js', () => ({
   databaseService: {
     isPostgresEnabled: mocks.isPostgresEnabled,
+    assertWritable: mocks.isPostgresEnabled,
     resolveDbId: mocks.resolveDbId,
   },
 }));

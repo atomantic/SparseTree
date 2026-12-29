@@ -1,7 +1,7 @@
 import { Page } from 'playwright';
 import type { ProviderTreeInfo, ScrapedPersonData } from '@fsf/shared';
 import type { ProviderScraper, LoginSelectors } from './base.scraper.js';
-import { PROVIDER_DEFAULTS, performLoginWithSelectors, scrapeAncestorsBFS } from './base.scraper.js';
+import { PROVIDER_DEFAULTS, performLoginWithSelectors } from './base.scraper.js';
 
 const PROVIDER_INFO = PROVIDER_DEFAULTS.wikitree;
 
@@ -86,22 +86,18 @@ export const wikiTreeScraper: ProviderScraper = {
   async scrapePersonById(page: Page, externalId: string): Promise<ScrapedPersonData> {
     // WikiTree IDs are like "Smith-12345" or "Smith-12345"
     const url = `https://www.wikitree.com/wiki/${externalId}`;
-    await page.goto(url, { waitUntil: 'domcontentloaded' });
+    const response = await page.goto(url, { waitUntil: 'domcontentloaded' });
+    if (response && !response.ok()) {
+      throw new Error(`WikiTree profile request failed (HTTP ${response.status()})`);
+    }
     await page.waitForTimeout(2000);
+
+    if (page.url().toLowerCase().includes('special:userlogin')) {
+      throw new Error('Not authenticated - please log in to WikiTree');
+    }
 
     // WikiTree profiles are public, but some content may be privacy-limited
     return extractWikiTreePerson(page, externalId);
-  },
-
-  async *scrapeAncestors(
-    page: Page,
-    rootId: string,
-    maxGenerations = 10
-  ): AsyncGenerator<ScrapedPersonData, void, undefined> {
-    yield* scrapeAncestorsBFS(page, rootId, (p, id) => this.scrapePersonById(p, id), {
-      maxGenerations,
-      ...PROVIDER_INFO.rateLimitDefaults,
-    });
   },
 
   async extractParentIds(page: Page, externalId: string): Promise<{

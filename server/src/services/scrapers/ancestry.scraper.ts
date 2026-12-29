@@ -1,10 +1,16 @@
 import { Page } from 'playwright';
 import type { ProviderTreeInfo, ScrapedPersonData } from '@fsf/shared';
 import type { ProviderScraper, LoginSelectors } from './base.scraper.js';
-import { PROVIDER_DEFAULTS, performLoginWithSelectors, scrapeAncestorsBFS } from './base.scraper.js';
+import { PROVIDER_DEFAULTS, performLoginWithSelectors } from './base.scraper.js';
 import { logger } from '../../lib/logger.js';
 
 const PROVIDER_INFO = PROVIDER_DEFAULTS.ancestry;
+
+function requireAncestrySignIn(url: string): void {
+  if (url.includes('/signin') || url.includes('/login')) {
+    throw new Error('Not authenticated - please log in to Ancestry');
+  }
+}
 
 const LOGIN_SELECTORS: LoginSelectors = {
   usernameInput: '#username, input[name="username"]',
@@ -98,6 +104,7 @@ export const ancestryScraper: ProviderScraper = {
     // Format: https://www.ancestry.com/family-tree/person/tree/{treeId}/person/{personId}/facts
     // We need the full URL or parse from context
     const currentUrl = page.url();
+    requireAncestrySignIn(currentUrl);
     const treeMatch = currentUrl.match(/\/tree\/(\d+)/);
 
     if (!treeMatch) {
@@ -109,7 +116,10 @@ export const ancestryScraper: ProviderScraper = {
     const alreadyOnTarget = currentUrl.includes(`/tree/${treeId}/person/${externalId}/facts`);
 
     if (!alreadyOnTarget) {
-      await page.goto(url, { waitUntil: 'domcontentloaded' });
+      const response = await page.goto(url, { waitUntil: 'domcontentloaded' });
+      if (response && !response.ok()) {
+        throw new Error(`Ancestry profile request failed (HTTP ${response.status()})`);
+      }
       await page.waitForTimeout(2000);
     }
     // Wait for person card details to render (birth/death details can be lazy)
@@ -119,22 +129,9 @@ export const ancestryScraper: ProviderScraper = {
     ).catch(() => {});
 
     // Check for login redirect
-    if (page.url().includes('/signin') || page.url().includes('/login')) {
-      throw new Error('Not authenticated - please log in to Ancestry');
-    }
+    requireAncestrySignIn(page.url());
 
     return extractAncestryPerson(page, externalId);
-  },
-
-  async *scrapeAncestors(
-    page: Page,
-    rootId: string,
-    maxGenerations = 10
-  ): AsyncGenerator<ScrapedPersonData, void, undefined> {
-    yield* scrapeAncestorsBFS(page, rootId, (p, id) => this.scrapePersonById(p, id), {
-      maxGenerations,
-      ...PROVIDER_INFO.rateLimitDefaults,
-    });
   },
 
   async extractParentIds(page: Page, externalId: string): Promise<{
@@ -203,8 +200,6 @@ async function extractAncestryPerson(page: Page, personId: string): Promise<Scra
     data.name = await page.$eval('h1', el => el.textContent?.trim() || '').catch(() => '');
   }
 
-  logger.data('ancestry', `Extracted name: "${data.name}"`);
-
   // Extract photo from the PROFILE image only (not family members)
   // The profile photo is in #profileImage or within the .personCardContainer header
   // IMPORTANT: Do NOT match photos in .researchList (those are family members)
@@ -246,7 +241,7 @@ async function extractAncestryPerson(page: Page, personId: string): Promise<Scra
       normalizedUrl = 'https://www.ancestry.com' + photoSrc;
     }
     data.photoUrl = normalizedUrl;
-    logger.photo('ancestry', `Extracted profile photo: ${normalizedUrl.substring(0, 80)}...`);
+    logger.photo('ancestry', `Found profile photo for ${personId}`);
   } else {
     logger.data('ancestry', `No profile photo found (person has placeholder icon)`);
   }
@@ -423,8 +418,6 @@ async function extractAncestryPerson(page: Page, personId: string): Promise<Scra
     data.death = { date: vitalInfo.deathDate, place: vitalInfo.deathPlace };
   }
 
-  logger.data('ancestry', `Extracted birth: ${vitalInfo.birthDate} @ ${vitalInfo.birthPlace}, death: ${vitalInfo.deathDate} @ ${vitalInfo.deathPlace}`);
-
   // Extract parent IDs and names from Relationships section
   const parents = await extractAncestryParents(page);
   data.fatherExternalId = parents.fatherId;
@@ -432,11 +425,10 @@ async function extractAncestryPerson(page: Page, personId: string): Promise<Scra
   data.fatherName = parents.fatherName;
   data.motherName = parents.motherName;
 
-  logger.data('ancestry', `Extracted parents: father=${parents.fatherId}(${parents.fatherName}), mother=${parents.motherId}(${parents.motherName})`);
+  logger.data('ancestry', `Extracted parents for ${personId}: father=${parents.fatherId ?? 'none'}, mother=${parents.motherId ?? 'none'}`);
 
   return data;
 }
-
 
 /**
  * Extract parent IDs and names from Ancestry Relationships section

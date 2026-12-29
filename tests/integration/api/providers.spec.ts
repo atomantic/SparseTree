@@ -5,8 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   providerService: {
     checkSession: vi.fn(),
-    checkAllSessions: vi.fn(),
     discoverTrees: vi.fn(),
+    ensureAuthenticated: vi.fn(),
   },
 }));
 
@@ -43,12 +43,22 @@ describe('Provider routes', () => {
     vi.clearAllMocks();
   });
 
+  it('allows the explicit Login Now request to sign in with auto-login disabled', async () => {
+    mocks.providerService.ensureAuthenticated.mockResolvedValue({ authenticated: true });
+
+    const response = await request(app)
+      .post('/api/scrape-providers/familysearch/auto-login')
+      .expect(200);
+
+    expect(mocks.providerService.ensureAuthenticated).toHaveBeenCalledWith('familysearch', { manualLogin: true });
+    expect(response.body).toEqual({ success: true, data: { loggedIn: true } });
+  });
+
   it('returns a successful logged-out session only when it was verified', async () => {
     mocks.providerService.checkSession.mockResolvedValue({
       success: true,
       data: {
         provider: 'familysearch',
-        enabled: true,
         loggedIn: false,
         lastChecked: '2026-08-30T00:00:00.000Z',
       },
@@ -62,7 +72,6 @@ describe('Provider routes', () => {
       success: true,
       data: {
         provider: 'familysearch',
-        enabled: true,
         loggedIn: false,
         lastChecked: '2026-08-30T00:00:00.000Z',
       },
@@ -86,47 +95,6 @@ describe('Provider routes', () => {
         provider: 'familysearch',
         operation: 'check-session',
         message: 'CDP refused connection',
-      },
-    });
-  });
-
-  it('returns successful statuses and structured failures from aggregate checks', async () => {
-    mocks.providerService.checkAllSessions.mockResolvedValue({
-      statuses: {
-        ancestry: {
-          provider: 'ancestry',
-          enabled: true,
-          loggedIn: true,
-        },
-      },
-      failures: {
-        familysearch: failure('check-session', 'CDP refused connection').error,
-      },
-    });
-
-    const response = await request(app)
-      .post('/api/scrape-providers/check-all-sessions')
-      .expect(503);
-
-    expect(response.body).toEqual({
-      success: false,
-      error: 'Failed to check 1 provider session',
-      details: {
-        statuses: {
-          ancestry: {
-            provider: 'ancestry',
-            enabled: true,
-            loggedIn: true,
-          },
-        },
-        failures: {
-          familysearch: {
-            code: 'PROVIDER_OPERATION_FAILED',
-            provider: 'familysearch',
-            operation: 'check-session',
-            message: 'CDP refused connection',
-          },
-        },
       },
     });
   });

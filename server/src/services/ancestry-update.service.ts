@@ -2,10 +2,10 @@
  * Ancestry Update Service
  *
  * Orchestrates BFS traversal of ancestors to synchronize with Ancestry.com.
- * Processes free hints, ensures records exist, and downloads provider data.
+ * Processes free hints and downloads provider data.
  */
 
-import type { AncestryUpdateProgress } from '@fsf/shared';
+import type { AncestryUpdateProgress, AncestryUpdateStatus } from '@fsf/shared';
 import { postgresService } from '../db/postgres.service.js';
 import { idMappingService } from './id-mapping.service.js';
 import { augmentationService } from './augmentation.service.js';
@@ -281,7 +281,7 @@ async function* runAncestryUpdate(
       signal?.throwIfAborted();
       yield activeProgress;
 
-      logger.browser('ancestry-update', `Processing ${person.personName} (gen ${person.generation}, ${i + 1}/${queue.length})`);
+      logger.browser('ancestry-update', `Processing ${person.personId} (gen ${person.generation}, ${i + 1}/${queue.length})`);
 
       // Step 1: Check if person has Ancestry link
       const ancestryLink = await getAncestryLink(person.personId);
@@ -317,7 +317,7 @@ async function* runAncestryUpdate(
       if (ancestryLink && !isTestMode) {
         signal?.throwIfAborted();
         const hintResult = await ancestryHintsService.processPersonHints(person.personId, signal).catch(err => {
-          logger.error('ancestry-update', `Error processing hints for ${person.personName}: ${err.message}`);
+          logger.error('ancestry-update', `Error processing hints for ${person.personId}`);
           return {
             personId: person.personId,
             treeId: ancestryLink.treeId,
@@ -392,12 +392,14 @@ async function* runAncestryUpdate(
           signal?.throwIfAborted();
           const refreshResult = await multiPlatformComparisonService
             .refreshFromProvider(dbId, person.personId, 'ancestry')
-            .catch(err => {
-              logger.error('ancestry-update', `Error downloading data for ${person.personName}: ${err.message}`);
-              return null;
+            .catch((err: Error) => {
+              logger.error('ancestry-update', `Error downloading data for ${person.personId}: ${err.message}`);
+              return { error: err.message };
             });
 
-          if (refreshResult) {
+          if (refreshResult && 'error' in refreshResult) {
+            downloadMessage = `Failed to download data: ${refreshResult.error}`;
+          } else if (refreshResult) {
             dataDownloaded = true;
             downloadMessage = 'Downloaded Ancestry data';
           } else {
@@ -511,10 +513,11 @@ async function* runAncestryUpdate(
 /**
  * Get current progress status.
  */
-function getStatus(): { running: boolean; operationId: string | null; progress: AncestryUpdateProgress | null } {
+function getStatus(): AncestryUpdateStatus {
   return {
     running: tracker.isRunning(),
     operationId: tracker.getActiveId(),
+    dbId: activeProgress?.dbId,
     progress: activeProgress,
   };
 }

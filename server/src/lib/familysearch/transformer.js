@@ -517,11 +517,9 @@ export const json2person = (json) => {
 
   // Extract parent IDs
   const parentData = (display?.familiesAsChild || [{}])[0];
-  const parents = [];
   const parent1 = parentData?.parent1?.resourceId;
   const parent2 = parentData?.parent2?.resourceId;
-  if (parent1) parents.push(parent1);
-  if (parent2) parents.push(parent2);
+  const parents = parent2 ? [parent1 || null, parent2] : parent1 ? [parent1] : [];
 
   // Primary name (from display or first name form)
   const name = display?.name || selfRef?.names?.[0]?.nameForms?.[0]?.fullText || "unknown";

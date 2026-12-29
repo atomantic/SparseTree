@@ -1,12 +1,17 @@
+import type { Page } from 'playwright';
+import { ancestryScraper } from '../../../server/src/services/scrapers/ancestry.scraper.js';
+import { wikiTreeScraper } from '../../../server/src/services/scrapers/wikitree.scraper.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   page: {
     goto: vi.fn(),
+    url: vi.fn(),
     waitForTimeout: vi.fn(),
     close: vi.fn(),
   },
   scraper: {
+    displayName: 'Ancestry',
     scrapePersonById: vi.fn(),
   },
   browserService: {
@@ -21,7 +26,7 @@ const mocks = vi.hoisted(() => ({
   idMappingService: {
     resolveId: vi.fn(),
     getExternalId: vi.fn(),
-    registerExternalId: vi.fn(),
+    registerMissingExternalId: vi.fn(),
   },
   databaseService: {
     getPerson: vi.fn(),
@@ -42,6 +47,7 @@ const mocks = vi.hoisted(() => ({
   getCachedProviderData: vi.fn<(...args: unknown[]) => { scrapedData: Record<string, unknown> } | null>(() => null),
   downloadImage: vi.fn(),
   hasLocalPhoto: vi.fn(() => false),
+  removeOtherPhotoExtension: vi.fn(),
   ensureDir: vi.fn(),
 }));
 
@@ -93,6 +99,7 @@ vi.mock('../../../server/src/utils/paths.js', async (importOriginal) => ({
   PHOTOS_DIR: '/tmp/sparsetree-test-photos',
   PROVIDER_CACHE_DIR: '/tmp/sparsetree-test-provider-cache',
   hasLocalPhoto: mocks.hasLocalPhoto,
+  removeOtherPhotoExtension: mocks.removeOtherPhotoExtension,
   ensureDir: mocks.ensureDir,
 }));
 
@@ -125,7 +132,7 @@ function expectNoPartialMutation(): void {
   expect(mocks.downloadImage).not.toHaveBeenCalled();
   expect(mocks.augmentationService.saveAugmentation).not.toHaveBeenCalled();
   expect(mocks.augmentationService.addPlatform).not.toHaveBeenCalled();
-  expect(mocks.idMappingService.registerExternalId).not.toHaveBeenCalled();
+  expect(mocks.idMappingService.registerMissingExternalId).not.toHaveBeenCalled();
 }
 
 describe('multiPlatformComparisonService.getProviderData', () => {
@@ -134,6 +141,7 @@ describe('multiPlatformComparisonService.getProviderData', () => {
     mocks.browserService.isConnected.mockReturnValue(true);
     mocks.browserService.createPage.mockResolvedValue(mocks.page);
     mocks.databaseService.getPerson.mockResolvedValue(null);
+    const photoUrl = 'https://example.test/saved-photo.jpg';
     mocks.augmentationService.getAugmentation.mockReturnValue({
       personId: 'person-1',
       platforms: [
@@ -141,12 +149,15 @@ describe('multiPlatformComparisonService.getProviderData', () => {
           platform: 'ancestry',
           externalId: 'ancestry-1',
           url: 'https://www.ancestry.com/family-tree/person/tree/123/person/456/facts',
+          photoUrl,
         },
       ],
-      photos: [],
+      photos: [{ source: 'ancestry', url: photoUrl, localPath: 'person-1-ancestry.jpg' }],
     });
     mocks.idMappingService.resolveId.mockReturnValue(null);
-    mocks.page.goto.mockResolvedValue(undefined);
+    mocks.fs.existsSync.mockReturnValue(true);
+    mocks.page.goto.mockResolvedValue(null);
+    mocks.page.url.mockReturnValue('https://www.ancestry.com/family-tree/person/tree/123/person/456/facts');
     mocks.page.waitForTimeout.mockResolvedValue(undefined);
     mocks.page.close.mockResolvedValue(undefined);
     mocks.scraper.scrapePersonById.mockResolvedValue({
@@ -155,6 +166,47 @@ describe('multiPlatformComparisonService.getProviderData', () => {
       name: 'Example Person',
       scrapedAt: '2026-08-30T00:00:00.000Z',
     });
+  });
+
+  it('registers a scraped parent identity only for a matching local name', async () => {
+    const people: Record<string, { name?: string; parents?: string[] }> = {
+      'person-1': { parents: ['father', 'mother'] },
+      father: { name: 'Example Father' },
+      mother: { name: 'Example Mother' },
+    };
+    mocks.databaseService.getPerson.mockImplementation(async (_dbId: string, personId: string) => people[personId]);
+    mocks.idMappingService.registerMissingExternalId.mockResolvedValue(true);
+    mocks.scraper.scrapePersonById.mockResolvedValue({
+      externalId: '456', name: 'Example Child',
+      fatherExternalId: '789', fatherName: ' Example Fáther ',
+      motherExternalId: '790', motherName: 'Unrelated Profile',
+    });
+
+    await getProviderData();
+
+    const fatherUrl = 'https://www.ancestry.com/family-tree/person/tree/123/person/789/facts';
+    expect(mocks.idMappingService.registerMissingExternalId).toHaveBeenCalledExactlyOnceWith('father', 'ancestry', '789', fatherUrl);
+    expect(mocks.augmentationService.addPlatform).toHaveBeenCalledExactlyOnceWith('father', 'ancestry', fatherUrl, '789', { registerIdentity: false });
+  });
+
+  it('refreshes only the mother when the local father is unknown', async () => {
+    const people: Record<string, { name: string; parents?: (string | null)[] }> = {
+      'person-1': { name: 'Example Child', parents: [null, 'mother'] },
+      mother: { name: 'Example Mother' },
+    };
+    mocks.databaseService.getPerson.mockImplementation(async (_dbId: string, personId: string) => people[personId]);
+    mocks.idMappingService.registerMissingExternalId.mockResolvedValue(true);
+    mocks.scraper.scrapePersonById.mockResolvedValue({
+      externalId: '456', name: 'Example Child',
+      fatherExternalId: '789', fatherName: 'Example Father',
+      motherExternalId: '790', motherName: 'Example Mother',
+    });
+
+    await getProviderData();
+
+    const motherUrl = 'https://www.ancestry.com/family-tree/person/tree/123/person/790/facts';
+    expect(mocks.idMappingService.registerMissingExternalId).toHaveBeenCalledExactlyOnceWith('mother', 'ancestry', '790', motherUrl);
+    expect(mocks.augmentationService.addPlatform).toHaveBeenCalledExactlyOnceWith('mother', 'ancestry', motherUrl, '790', { registerIdentity: false });
   });
 
   it('closes the page and preserves the navigation error when Ancestry setup fails', async () => {
@@ -173,19 +225,45 @@ describe('multiPlatformComparisonService.getProviderData', () => {
     expectNoPartialMutation();
   });
 
-  it('closes the page and returns null when the scraper rejects', async () => {
-    mocks.scraper.scrapePersonById.mockRejectedValue(new Error('scrape failed'));
+  it.each([404, 503])('keeps saved data and photos when the Ancestry link returns HTTP %s', async (status) => {
+    mocks.page.goto.mockResolvedValue({ ok: () => false, status: () => status });
 
-    await expect(getProviderData()).resolves.toBeNull();
+    await expect(getProviderData()).rejects.toThrow(`Ancestry profile request failed (HTTP ${status})`);
 
-    expect(mocks.page.goto).toHaveBeenCalledTimes(1);
-    expect(mocks.page.waitForTimeout).toHaveBeenCalledTimes(1);
+    expect(mocks.scraper.scrapePersonById).not.toHaveBeenCalled();
     expect(mocks.page.close).toHaveBeenCalledTimes(1);
-    expect(mocks.logger.error).toHaveBeenCalledWith(
-      'compare',
-      'Failed to scrape ancestry/ancestry-1: scrape failed'
-    );
     expectNoPartialMutation();
+  });
+
+  it('closes the page and preserves the sign-in error after an Ancestry redirect', async () => {
+    mocks.page.url.mockReturnValue('https://www.ancestry.com/account/signin');
+    mocks.scraper.scrapePersonById.mockImplementationOnce(ancestryScraper.scrapePersonById);
+
+    await expect(getProviderData()).rejects.toThrow('Not authenticated - please log in to Ancestry');
+
+    expect(mocks.page.close).toHaveBeenCalledTimes(1);
+    expectNoPartialMutation();
+  });
+
+  it('keeps saved data and photos when the profile has no name', async () => {
+    mocks.scraper.scrapePersonById.mockResolvedValueOnce({ name: '  ' });
+
+    await expect(getProviderData()).rejects.toThrow('Ancestry profile has no person name');
+
+    expect(mocks.page.close).toHaveBeenCalledTimes(1);
+    expectNoPartialMutation();
+  });
+
+  it('removes the old provider photo when a valid profile has no photo', async () => {
+    const augmentation = await mocks.augmentationService.getAugmentation('person-1');
+
+    await expect(getProviderData()).resolves.toMatchObject({ scrapedData: { name: 'Example Person' } });
+
+    expect(mocks.fs.unlinkSync).toHaveBeenCalledWith('/tmp/sparsetree-test-photos/person-1-ancestry.jpg');
+    expect(augmentation.photos).toEqual([]);
+    expect(augmentation.platforms[0].photoUrl).toBeUndefined();
+    expect(mocks.augmentationService.saveAugmentation).toHaveBeenCalledWith(augmentation);
+    expect(mocks.fs.writeFileSync).toHaveBeenCalled();
   });
 
   it('uses the shared local-photo lookup before downloading an existing provider photo', async () => {
@@ -202,6 +280,57 @@ describe('multiPlatformComparisonService.getProviderData', () => {
 
     expect(mocks.hasLocalPhoto).toHaveBeenCalledWith('person-1', 'ancestry');
     expect(mocks.downloadImage).not.toHaveBeenCalled();
+  });
+
+  it('removes the alternate provider-photo extension after a successful refresh', async () => {
+    mocks.scraper.scrapePersonById.mockResolvedValue({
+      externalId: 'ancestry-1',
+      provider: 'ancestry',
+      name: 'Example Person',
+      photoUrl: 'https://example.test/photo.png',
+      scrapedAt: '2026-08-30T00:00:00.000Z',
+    });
+    mocks.downloadImage.mockResolvedValue(undefined);
+    mocks.fs.existsSync.mockReturnValue(true);
+
+    await getProviderData();
+
+    expect(mocks.removeOtherPhotoExtension).toHaveBeenCalledWith('person-1', 'ancestry', 'png');
+  });
+
+  it('keeps the alternate provider-photo extension when a refresh download fails', async () => {
+    mocks.scraper.scrapePersonById.mockResolvedValue({
+      externalId: 'ancestry-1',
+      provider: 'ancestry',
+      name: 'Example Person',
+      photoUrl: 'https://example.test/photo.png',
+      scrapedAt: '2026-08-30T00:00:00.000Z',
+    });
+    mocks.downloadImage.mockRejectedValue(new Error('network failed'));
+    mocks.fs.existsSync.mockReturnValue(true);
+
+    await getProviderData();
+
+    expect(mocks.removeOtherPhotoExtension).not.toHaveBeenCalled();
+  });
+});
+
+describe('provider person navigation', () => {
+  it.each([
+    { scraper: ancestryScraper, status: 404 },
+    { scraper: ancestryScraper, status: 503 },
+    { scraper: wikiTreeScraper, status: 404 },
+    { scraper: wikiTreeScraper, status: 503 },
+  ])('rejects HTTP $status from $scraper.displayName before parsing', async ({ scraper, status }) => {
+    const page = {
+      url: () => 'https://www.ancestry.com/family-tree/tree/123',
+      goto: vi.fn().mockResolvedValue({ ok: () => false, status: () => status }),
+      waitForTimeout: vi.fn(),
+    };
+
+    await expect(scraper.scrapePersonById(page as unknown as Page, '456'))
+      .rejects.toThrow(`${scraper.displayName} profile request failed (HTTP ${status})`);
+    expect(page.waitForTimeout).not.toHaveBeenCalled();
   });
 });
 

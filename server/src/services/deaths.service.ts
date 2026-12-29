@@ -15,6 +15,7 @@
 
 import { postgresService, type createPostgresService } from '../db/postgres.service.js';
 import { createLocalOverrideService } from './local-override.service.js';
+import { createPostgresDatabase } from './postgres-database.js';
 
 export interface DeathInfo {
   personId: string;
@@ -222,7 +223,7 @@ export function createDeathsService(store: ReturnType<typeof createPostgresServi
       let dbJoin = '';
       if (opts.dbId) {
         dbJoin = 'INNER JOIN database_membership dm ON dm.person_id = p.person_id AND dm.db_id = @dbId';
-        params.dbId = opts.dbId;
+        params.dbId = await createPostgresDatabase(store).resolveDbId(opts.dbId) ?? opts.dbId;
       }
 
       let qFilter = '';

@@ -11,8 +11,8 @@ import { augmentationService } from './augmentation.service.js';
 import { parseAncestryUrl } from './platform-linking.service.js';
 import { idMappingService } from './id-mapping.service.js';
 import { credentialsService } from './credentials.service.js';
+import { providerService } from './provider.service.js';
 import { personService } from './person.service.js';
-import { localOverrideService } from './local-override.service.js';
 import { getScraper } from './scrapers/index.js';
 import { logger } from '../lib/logger.js';
 import type { FieldDifference, PhotoComparison, UploadResult } from './familysearch-upload.service.js';
@@ -90,20 +90,12 @@ export const ancestryUploadService = {
       throw new Error('Person not found in database');
     }
 
-    // Get local overrides
-    const overrides = await localOverrideService.getAllOverridesForPerson(canonical);
-    const birthDateOverride = overrides.eventOverrides.find(o => o.fieldName === 'birth_date');
-    const birthPlaceOverride = overrides.eventOverrides.find(o => o.fieldName === 'birth_place');
-    const deathDateOverride = overrides.eventOverrides.find(o => o.fieldName === 'death_date');
-    const deathPlaceOverride = overrides.eventOverrides.find(o => o.fieldName === 'death_place');
-    const nameOverride = overrides.personOverrides.find(o => o.fieldName === 'display_name');
-
     const localData = {
-      name: nameOverride?.overrideValue || person.name,
-      birthDate: birthDateOverride?.overrideValue || person.birth?.date || undefined,
-      birthPlace: birthPlaceOverride?.overrideValue || person.birth?.place || undefined,
-      deathDate: deathDateOverride?.overrideValue || person.death?.date || undefined,
-      deathPlace: deathPlaceOverride?.overrideValue || person.death?.place || undefined,
+      name: person.name,
+      birthDate: person.birth?.date,
+      birthPlace: person.birth?.place,
+      deathDate: person.death?.date,
+      deathPlace: person.death?.place,
     };
 
     // Get cached Ancestry data
@@ -427,12 +419,6 @@ export const ancestryUploadService = {
 
     switch (field) {
       case 'name': {
-        // Name is split into first/middle and last in Ancestry's Quick Edit
-        // We'll put the full name in the first name field (Ancestry will parse it)
-        const nameParts = (localData.name || '').split(' ');
-        const lastName = nameParts.pop() || '';
-        const firstName = nameParts.join(' ');
-
         const fnameInput = await page.$('#fname');
         const lnameInput = await page.$('#lname');
 
@@ -440,9 +426,24 @@ export const ancestryUploadService = {
           return { success: false, error: 'Could not find name input fields' };
         }
 
-        await fnameInput.fill(firstName);
-        await lnameInput.fill(lastName);
-        logger.browser('ancestry-upload', `Filled name: "${firstName}" "${lastName}"`);
+        const name = (localData.name ?? '').trim().replace(/\s+/g, ' ');
+        const currentSurname = (await lnameInput.inputValue()).trim().replace(/\s+/g, ' ').toLowerCase();
+        const nameParts = name.split(' ');
+        const givenNameWordCount = nameParts.length - currentSurname.split(' ').length;
+        let splitAt: number;
+
+        if (currentSurname && name.toLowerCase().endsWith(` ${currentSurname}`)) {
+          splitAt = nameParts.slice(0, givenNameWordCount).join(' ').length;
+        } else if (nameParts.length === 2 && name.toLowerCase() !== currentSurname &&
+                   !/^(jr|sr|ii|iii|iv)\.?$/i.test(nameParts[1])) {
+          splitAt = nameParts[0].length;
+        } else {
+          return { success: false, error: 'Cannot tell which part is the last name. Change the name on Ancestry.' };
+        }
+
+        await fnameInput.fill(name.slice(0, splitAt));
+        await lnameInput.fill(name.slice(splitAt + 1));
+        logger.browser('ancestry-upload', 'Filled name fields');
         return { success: true };
       }
 
@@ -507,18 +508,25 @@ export const ancestryUploadService = {
       await input.fill(value);
     }
 
-    logger.browser('ancestry-upload', `Filled ${field}: "${value}"`);
+    logger.browser('ancestry-upload', `Filled ${field}`);
     return { success: true };
   },
 
   /**
    * Detect Ancestry login page and auto-login using stored credentials.
    * Returns true if login succeeded, false if login failed, null if already logged in.
+   * Closes the page and throws if the user has not enabled auto-login.
    */
   async handleLoginIfNeeded(page: Page, returnUrl: string): Promise<boolean | null> {
     let currentUrl = page.url();
     if (!currentUrl.includes('/signin') && !currentUrl.includes('/login') && !currentUrl.includes('/account/signin')) {
       return null; // Already logged in
+    }
+
+    const autoLoginError = providerService.getAutoLoginError('ancestry');
+    if (autoLoginError) {
+      await page.close();
+      throw new Error(autoLoginError);
     }
 
     logger.auth('ancestry-upload', 'Login page detected, attempting auto-login...');

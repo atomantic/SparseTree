@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { PHOTO_EXTENSIONS, type PhotoExtension } from './photo-formats.js';
 
 export const DATA_DIR = path.resolve(import.meta.dirname, '../../../data');
 export const PHOTOS_DIR = path.join(DATA_DIR, 'photos');
@@ -48,12 +49,16 @@ export function requireFileId(id: string): string {
 }
 
 export type PhotoSource = 'familysearch' | 'ancestry' | 'wikitree' | 'wiki' | 'generic' | 'linkedin';
-type PhotoLookupSource = PhotoSource | '23andme';
+type PhotoLookupSource = PhotoSource | '23andme' | 'findagrave';
 
-export interface LocalPhoto {
-  source: PhotoSource;
+export const BROWSER_PHOTO_SOURCES = [
+  'generic', 'familysearch', 'wiki', 'ancestry', 'wikitree', 'linkedin', '23andme', 'findagrave',
+] as const;
+
+export interface LocalPhoto<Source extends PhotoLookupSource = PhotoSource> {
+  source: Source;
   path: string;
-  extension: 'jpg' | 'png';
+  extension: PhotoExtension;
 }
 
 const PHOTO_SUFFIXES: Record<PhotoLookupSource, string> = {
@@ -64,6 +69,7 @@ const PHOTO_SUFFIXES: Record<PhotoLookupSource, string> = {
   generic: '',
   linkedin: 'linkedin',
   '23andme': '23andme',
+  findagrave: 'findagrave',
 };
 
 const PHOTO_ROUTE_SUFFIXES: Partial<Record<PhotoSource, string>> = {
@@ -89,7 +95,7 @@ for (const dir of [DATA_DIR, PHOTOS_DIR, AUGMENT_DIR, PROVIDER_CACHE_DIR, SCRAPE
 }
 
 /**
- * Check if a photo file exists for a person, trying jpg then png.
+ * Check if a photo file exists for a person in a supported format.
  * Returns the full path if found, null otherwise.
  */
 export function findPhoto(personId: string, suffix?: string): string | null {
@@ -98,13 +104,13 @@ export function findPhoto(personId: string, suffix?: string): string | null {
 
 /**
  * Find the first available local photo according to the caller's source priority.
- * For each source, jpg takes precedence over png.
+ * For each source, prefer jpg then png before older formats.
  */
-export function findLocalPhoto(
+export function findLocalPhoto<Source extends PhotoLookupSource>(
   personId: string,
-  sources: readonly PhotoSource[],
+  sources: readonly Source[],
   photosDir = PHOTOS_DIR,
-): LocalPhoto | null {
+): LocalPhoto<Source> | null {
   for (const source of sources) {
     const photo = resolvePhotoFile(personId, getLocalPhotoSuffix(source), photosDir);
     if (photo) return { source, ...photo };
@@ -121,14 +127,31 @@ function resolvePhotoFile(
   personId: string,
   suffix: string,
   photosDir: string,
-): { path: string; extension: 'jpg' | 'png' } | null {
+): { path: string; extension: PhotoExtension } | null {
   const id = requireFileId(personId);
   const base = suffix ? `${id}-${requireFileId(suffix)}` : id;
-  for (const extension of ['jpg', 'png'] as const) {
+  for (const extension of PHOTO_EXTENSIONS) {
     const photoPath = resolveInside(photosDir, `${base}.${extension}`);
     if (fs.existsSync(photoPath)) return { path: photoPath, extension };
   }
   return null;
+}
+
+/** Remove the stale alternate extension after a replacement photo is written. */
+export function removeOtherPhotoExtension(
+  personId: string,
+  source: PhotoLookupSource,
+  extension: PhotoExtension,
+  photosDir = PHOTOS_DIR,
+): void {
+  const id = requireFileId(personId);
+  const suffix = getLocalPhotoSuffix(source);
+  const base = suffix ? `${id}-${requireFileId(suffix)}` : id;
+  for (const otherExtension of PHOTO_EXTENSIONS) {
+    if (otherExtension === extension) continue;
+    const otherPath = resolveInside(photosDir, `${base}.${otherExtension}`);
+    if (fs.existsSync(otherPath)) fs.unlinkSync(otherPath);
+  }
 }
 
 /**
