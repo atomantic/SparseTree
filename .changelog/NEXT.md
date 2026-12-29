@@ -1,5 +1,7 @@
 # Unreleased Changes
 
+- **[issue-355] Reload person data after reverting edits** — Reverting a name, birth date, or death date reloads the person so the original value appears immediately.
+
 - **[issue-359] Replace the AI toolkit runner** — AI discovery and prompt runs handle split streaming replies, recover from rate limits on the selected provider, and pass prompts directly to CLI providers. Provider responses report whether a key is saved.
 - **[issue-373] Audit controls work immediately after starting a run** — Pause and Cancel use the new run ID as soon as it appears in run history; pausing and resuming refreshes the controls without a page reload.
 - **[issue-398] Attribute imported facts to GEDCOM** — New imports record GEDCOM as the fact source. The database upgrade corrects older rows for people with GEDCOM identities and no FamilySearch identity while preserving local edits.

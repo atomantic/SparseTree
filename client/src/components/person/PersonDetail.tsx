@@ -472,8 +472,9 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
       fieldName,
     });
     await refreshOverrides();
+    await reload().catch(() => toast.error('Failed to refresh the person'));
     toast.success('Reverted to original');
-  }, [dbId, personId, refreshOverrides]);
+  }, [dbId, personId, refreshOverrides, reload]);
 
   const handleSaveVitalEventField = useCallback(async (eventType: string, fieldName: string, value: string, originalValue: string | null) => {
     await api.setPersonOverride(dbId, personId, {
@@ -492,12 +493,12 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
       fieldName: `${eventType}_${fieldName}`,
     });
     await refreshOverrides();
+    await reload().catch(() => toast.error('Failed to refresh the person'));
     toast.success('Reverted to original');
-  }, [dbId, personId, refreshOverrides]);
+  }, [dbId, personId, refreshOverrides, reload]);
 
   const handleRevertPlace = async (eventType: 'birth' | 'death') => {
     await handleRevertVitalEventField(eventType, 'place');
-    await reload().catch(() => toast.error('Failed to refresh the person'));
   };
 
   const handleAddClaim = useCallback(async (predicate: string, value: string) => {
