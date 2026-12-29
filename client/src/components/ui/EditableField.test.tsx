@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EditableDate } from './EditableDate';
 import { EditableField } from './EditableField';
 
-vi.mock('react-hot-toast', () => ({ default: { error: vi.fn() } }));
+vi.mock('../../lib/toast', () => ({ default: { error: vi.fn() } }));
 
 afterEach(() => cleanup());
 

@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import type { EditablePlatform, PersonAugmentation } from '@fsf/shared';
-import toast from 'react-hot-toast';
+import toast from '../../lib/toast';
 import { getProviderDisplay } from '../../constants/providers';
 import { api } from '../../services/api';
 import { AccessibleDialog } from '../ui/AccessibleDialog';

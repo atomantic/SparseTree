@@ -18,7 +18,7 @@ import {
   CheckCheck,
   XCircle,
 } from '../../lib/icons';
-import toast from 'react-hot-toast';
+import toast from '../../lib/toast';
 import { api } from '../../services/api';
 import { AuditTreeView } from './AuditTreeView';
 import type {

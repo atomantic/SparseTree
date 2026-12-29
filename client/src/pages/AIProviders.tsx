@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import toast from 'react-hot-toast';
+import toast from '../lib/toast';
 import { ProviderForm } from '../components/ai/ProviderForm';
 import { RunPrompt } from '../components/ai/RunPrompt';
 import { AccessibleDialog } from '../components/ui/AccessibleDialog';
