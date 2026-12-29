@@ -1,8 +1,8 @@
-import { Router } from 'express';
-import { testRunnerService } from '../services/test-runner.service.js';
-import { logger } from '../lib/logger.js';
+import { createRouter } from '../lib/http.ts';
+import { testRunnerService } from '../services/test-runner.service.ts';
+import { logger } from '../lib/logger.ts';
 
-export const testRunnerRouter = Router();
+export const testRunnerRouter = createRouter();
 
 // Gate all test-runner endpoints behind non-production environment
 testRunnerRouter.use((_req, res, next) => {

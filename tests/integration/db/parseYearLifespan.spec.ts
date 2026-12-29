@@ -4,10 +4,10 @@ import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Database } from '@fsf/shared';
-import { createPostgresService } from '../../../server/src/db/postgres.service.js';
+import { createPostgresService } from '../../../server/src/db/postgres.service.ts';
 import json2person from '../../../server/src/lib/familysearch/transformer.js';
-import { createPostgresWriter } from '../../../server/src/lib/postgres-writer.js';
-import { createPostgresDatabase } from '../../../server/src/services/postgres-database.js';
+import { createPostgresWriter } from '../../../server/src/lib/postgres-writer.ts';
+import { createPostgresDatabase } from '../../../server/src/services/postgres-database.ts';
 
 const connectionString = process.env.SPARSETREE_TEST_DATABASE_URL;
 const describePostgres = connectionString ? describe : describe.skip;

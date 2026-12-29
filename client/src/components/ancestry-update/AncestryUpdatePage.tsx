@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, useCallback, useId } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams } from '../../lib/router';
 import {
   RefreshCw,
   Loader2,
@@ -9,7 +9,7 @@ import {
   CheckCircle2,
   Info,
   User,
-} from 'lucide-react';
+} from '../../lib/icons';
 import toast from 'react-hot-toast';
 import { api } from '../../services/api';
 import type { DatabaseInfo, AncestryUpdateProgress } from '@fsf/shared';

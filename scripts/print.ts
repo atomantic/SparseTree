@@ -1,29 +1,27 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env node
 /**
  * Print out the graph in a flat list, ordered by birth/death dates
  *
  * Usage:
- *   npx tsx scripts/print.ts DB_ID [--bio]
+ *   node scripts/print.ts DB_ID [--bio]
  */
 
 import fs from 'fs';
-import { parseCliArgs } from './utils/args.js';
+import { parseCliArgs } from './utils/args.ts';
 
-import { config } from '../server/src/lib/config.js';
-import { logPerson } from './utils/logPerson.js';
-import { parseYear } from '../server/src/utils/parseYear.js';
+import { config } from '../server/src/lib/config.ts';
+import { logPerson } from './utils/logPerson.ts';
+import { parseYear } from '../server/src/utils/parseYear.ts';
 import type { Person, Database } from '@fsf/shared';
 
 interface SortedPerson extends Person {
   id: string;
-  birth: number;
-  death: number;
   year: number;
 }
 
 const argv = parseCliArgs(process.argv.slice(2), {
   bio: { type: 'boolean' },
-}, 'Usage: npx tsx scripts/print.ts DB_ID [--bio]') as {
+}, 'Usage: node scripts/print.ts DB_ID [--bio]') as {
   _: (string | number)[];
   bio?: boolean;
 };
@@ -32,7 +30,7 @@ const [id] = argv._ as string[];
 const bio = !!argv.bio;
 
 if (!id) {
-  console.error('Usage: npx tsx scripts/print.ts DB_ID [--bio]');
+  console.error('Usage: node scripts/print.ts DB_ID [--bio]');
   process.exit(1);
 }
 
@@ -51,7 +49,7 @@ Object.keys(db).forEach((personId) => {
   const birth = parseYear(dates[0]) ?? 0;
   const death = parseYear(dates[1]) ?? 0;
   const year = birth || death;
-  sortedPeople.push({ ...db[personId], id: personId, birth, death, year });
+  sortedPeople.push({ ...db[personId], id: personId, year });
 });
 
 sortedPeople.sort((a, b) => (a.year < b.year ? -1 : 1));

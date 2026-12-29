@@ -1,9 +1,9 @@
-import { Router, type Response, type NextFunction } from 'express';
+import { createRouter, type Response, type NextFunction } from '../lib/http.ts';
 import type { VerificationDecision as DecisionValue, VerificationDecisionInput, VerificationSubject } from '@fsf/shared';
-import { postgresService } from '../db/postgres.service.js';
-import { isQueryStoreUnavailable } from '../services/database.service.js';
-import type { PostgresStore } from '../services/postgres-database.js';
-import { createVerificationService, VerificationError } from '../services/verification.service.js';
+import { postgresService } from '../db/postgres.service.ts';
+import { isQueryStoreUnavailable } from '../services/database.service.ts';
+import type { PostgresStore } from '../services/postgres-database.ts';
+import { createVerificationService, VerificationError } from '../services/verification.service.ts';
 
 const DECISIONS = new Set(['confirmed', 'rejected', 'needs_research']);
 function validDecision(value: unknown): value is DecisionValue {
@@ -38,7 +38,7 @@ function parseDecision(value: unknown): VerificationDecisionInput | null {
 }
 
 export function createVerificationRouter(store: PostgresStore = postgresService) {
-  const router = Router();
+  const router = createRouter();
   const verification = createVerificationService(store);
 
   router.use('/:dbId', async (_req, _res, next) => {

@@ -10,9 +10,9 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { postgresService, type createPostgresService } from '../db/postgres.service.js';
-import { createBlobService } from '../services/blob.service.js';
-import { DATA_DIR, getLocalPhotoSuffix, requireFileId } from '../utils/paths.js';
+import { postgresService, type createPostgresService } from '../db/postgres.service.ts';
+import { createBlobService } from '../services/blob.service.ts';
+import { DATA_DIR, getLocalPhotoSuffix, requireFileId } from '../utils/paths.ts';
 
 type Store = ReturnType<typeof createPostgresService>;
 type Transaction = Parameters<Parameters<Store['transaction']>[0]>[0];
@@ -119,7 +119,6 @@ function idsFor({ identities, protectedIds }: Matcher, source: string): string[]
 function matchCacheFiles(dataDir: string, matcher: Matcher): string[] {
   const providerCache = path.join(dataDir, 'provider-cache');
   const candidates = [
-    ...listFiles(path.join(dataDir, 'person')),
     ...listFiles(path.join(dataDir, 'scrape')),
     ...listFiles(providerCache),
     ...treeFiles(dataDir),

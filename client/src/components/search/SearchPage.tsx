@@ -1,6 +1,6 @@
 import { useId, useState, useMemo } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { ChevronDown, ChevronUp, Sparkles, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
+import { useParams, Link } from '../../lib/router';
+import { ChevronDown, ChevronUp, Sparkles, ArrowUpDown, ArrowUp, ArrowDown } from '../../lib/icons';
 import type { PersonWithId, SearchParams } from '@fsf/shared';
 import { api } from '../../services/api';
 import { AiDiscoveryModal } from '../ai/AiDiscoveryModal';

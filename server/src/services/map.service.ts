@@ -6,12 +6,12 @@
  */
 
 import type { AncestryFamilyUnit, MapCoords, MapPerson, MapData } from '@fsf/shared';
-import { databaseService } from './database.service.js';
-import { postgresService } from '../db/postgres.service.js';
-import { geocodeService } from './geocode.service.js';
-import { ancestryTreeService } from './ancestry-tree.service.js';
-import { sparseTreeService } from './sparse-tree.service.js';
-import { logger } from '../lib/logger.js';
+import { databaseService } from './database.service.ts';
+import { postgresService } from '../db/postgres.service.ts';
+import { geocodeService } from './geocode.service.ts';
+import { ancestryTreeService } from './ancestry-tree.service.ts';
+import { sparseTreeService } from './sparse-tree.service.ts';
+import { logger } from '../lib/logger.ts';
 
 export type { MapCoords, MapPerson, MapData } from '@fsf/shared';
 
@@ -33,10 +33,6 @@ async function getPersonsWithPlaces(personIds: string[]): Promise<Map<string, {
   const CHUNK = 500;
   for (let i = 0; i < personIds.length; i += CHUNK) {
     const chunk = personIds.slice(i, i + CHUNK);
-    const placeholders = chunk.map((_, j) => `@id${j}`).join(',');
-    const params: Record<string, string> = {};
-    chunk.forEach((id, j) => { params[`id${j}`] = id; });
-
     const rows = await postgresService.queryAll<{
       person_id: string;
       display_name: string;
@@ -46,26 +42,18 @@ async function getPersonsWithPlaces(personIds: string[]): Promise<Map<string, {
       death_place: string | null;
       death_year: number | null;
     }>(
-      `SELECT p.person_id, p.display_name, p.gender,
+      `WITH events AS (
+         SELECT person_id, event_type, place, date_year FROM vital_event_effective
+         WHERE person_id = ANY(@chunk::text[]) AND event_type IN ('birth', 'death')
+       )
+       SELECT p.person_id, p.display_name, p.gender,
         vb.place AS birth_place, vb.date_year AS birth_year,
         vd.place AS death_place, vd.date_year AS death_year
-       FROM person p
-       LEFT JOIN (
-         SELECT person_id, place, date_year FROM (
-           SELECT person_id, place, date_year,
-                  ROW_NUMBER() OVER (PARTITION BY person_id ORDER BY id) AS rn
-           FROM vital_event WHERE event_type = 'birth'
-         ) ranked WHERE rn = 1
-       ) vb ON vb.person_id = p.person_id
-       LEFT JOIN (
-         SELECT person_id, place, date_year FROM (
-           SELECT person_id, place, date_year,
-                  ROW_NUMBER() OVER (PARTITION BY person_id ORDER BY id) AS rn
-           FROM vital_event WHERE event_type = 'death'
-         ) ranked WHERE rn = 1
-       ) vd ON vd.person_id = p.person_id
-       WHERE p.person_id IN (${placeholders})`,
-      params
+       FROM person_effective p
+       LEFT JOIN events vb ON vb.person_id = p.person_id AND vb.event_type = 'birth'
+       LEFT JOIN events vd ON vd.person_id = p.person_id AND vd.event_type = 'death'
+       WHERE p.person_id = ANY(@chunk::text[])`,
+      { chunk }
     );
 
     for (const row of rows) {
@@ -296,7 +284,7 @@ export const mapService = {
 
     // Get all unique places from persons in this database
     const rows = await postgresService.queryAll<{ place: string }>(
-      `SELECT DISTINCT ve.place FROM vital_event ve
+      `SELECT DISTINCT ve.place FROM vital_event_effective ve
        JOIN database_membership dm ON dm.person_id = ve.person_id
        WHERE dm.db_id = @dbId AND ve.place IS NOT NULL AND ve.place != ''`,
       { dbId: resolvedDbId }

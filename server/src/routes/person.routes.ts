@@ -1,23 +1,23 @@
-import { searchService as defaultSearchService } from '../services/search.service.js';
-import { databaseService as defaultDatabaseService } from '../services/database.service.js';
-import { Router, type Response } from 'express';
+import { searchService as defaultSearchService } from '../services/search.service.ts';
+import { databaseService as defaultDatabaseService } from '../services/database.service.ts';
+import { createRouter, type Response } from '../lib/http.ts';
 import fs from 'fs';
-import { ulid } from '../utils/ulid.js';
-import { relationshipService as defaultRelationshipService } from '../services/relationship.service.js';
-import { personService as defaultPersonService } from '../services/person.service.js';
-import { idMappingService as defaultIdMappingService } from '../services/id-mapping.service.js';
-import { localOverrideService as defaultLocalOverrideService } from '../services/local-override.service.js';
-import { familySearchRefreshService as defaultFamilySearchRefreshService } from '../services/familysearch-refresh.service.js';
-import { augmentationService as defaultAugmentationService } from '../services/augmentation.service.js';
-import { postgresService as defaultPostgresService } from '../db/postgres.service.js';
-import { logger } from '../lib/logger.js';
-import { lockPostgresRebuild } from '../lib/postgres-writer.js';
+import { ulid } from '../utils/ulid.ts';
+import { relationshipService as defaultRelationshipService } from '../services/relationship.service.ts';
+import { personService as defaultPersonService } from '../services/person.service.ts';
+import { idMappingService as defaultIdMappingService } from '../services/id-mapping.service.ts';
+import { localOverrideService as defaultLocalOverrideService } from '../services/local-override.service.ts';
+import { familySearchRefreshService as defaultFamilySearchRefreshService } from '../services/familysearch-refresh.service.ts';
+import { augmentationService as defaultAugmentationService } from '../services/augmentation.service.ts';
+import { postgresService as defaultPostgresService } from '../db/postgres.service.ts';
+import { logger } from '../lib/logger.ts';
+import { lockPostgresRebuild } from '../lib/postgres-writer.ts';
 import { BUILT_IN_PROVIDERS, type BuiltInProvider, type PersonFamily } from '@fsf/shared';
-import { BROWSER_PHOTO_SOURCES, findLocalPhoto, hasLocalPhoto, InvalidPathError, PHOTOS_DIR, removeOtherPhotoExtension, requireFileId, resolveInside } from '../utils/paths.js';
-import { resolveCanonicalOrFail as resolveCanonicalWithService } from '../utils/resolveCanonical.js';
-import { isCanonicalId } from '../utils/validation.js';
-import { getCachedProviderData } from '../utils/providerCache.js';
-import { providerPersonUrl } from '../utils/providerPersonUrl.js';
+import { BROWSER_PHOTO_SOURCES, findLocalPhoto, hasLocalPhoto, InvalidPathError, PHOTOS_DIR, removeOtherPhotoExtension, requireFileId, resolveInside } from '../utils/paths.ts';
+import { resolveCanonicalOrFail as resolveCanonicalWithService } from '../utils/resolveCanonical.ts';
+import { isCanonicalId } from '../utils/validation.ts';
+import { getCachedProviderData } from '../utils/providerCache.ts';
+import { providerPersonUrl } from '../utils/providerPersonUrl.ts';
 
 const VALID_RELATIONSHIP_TYPES = ['father', 'mother', 'spouse', 'child'] as const;
 
@@ -54,7 +54,7 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
     augmentationService = defaultAugmentationService,
     postgresService = defaultPostgresService,
   } = services;
-  const personRoutes = Router();
+  const personRoutes = createRouter();
   const resolveCanonicalOrFail = (personId: string, res: Response) =>
     resolveCanonicalWithService(personId, res, idMappingService);
 
@@ -89,7 +89,7 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
    * Verify a claim exists and belongs to the given person. Sends 404 if not.
    * Returns the claim if valid, null otherwise.
    */
-  async function verifyClaimOwnership(claimId: string, canonical: string, res: import('express').Response) {
+  async function verifyClaimOwnership(claimId: string, canonical: string, res: Response) {
     const existingClaim = await localOverrideService.getClaim(claimId);
     if (!existingClaim || existingClaim.personId !== canonical) {
       res.status(404).json({

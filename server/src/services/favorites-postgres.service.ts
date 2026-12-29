@@ -1,29 +1,26 @@
 import fs from 'fs';
 import path from 'path';
 import type { FavoriteData, FavoriteWithPerson, FavoritesList, PersonAugmentation } from '@fsf/shared';
-import { postgresService } from '../db/postgres.service.js';
-import { augmentationService } from './augmentation.service.js';
-import { databaseService } from './database.service.js';
-import { PRESET_TAGS } from './favorites.constants.js';
-import { readLegacyFavoriteFiles } from './legacy-favorites.js';
-import { DATA_DIR } from '../utils/paths.js';
-import { buildLifespan } from '../utils/lifespan.js';
-import { parseYear } from '../utils/parseYear.js';
+import { postgresService } from '../db/postgres.service.ts';
+import { augmentationService } from './augmentation.service.ts';
+import { databaseService } from './database.service.ts';
+import { PRESET_TAGS } from './favorites.constants.ts';
+import { readLegacyFavoriteFiles } from './legacy-favorites.ts';
+import { DATA_DIR } from '../utils/paths.ts';
+import { buildLifespan } from '../utils/lifespan.ts';
 
 const FAVORITES_DIR = path.join(DATA_DIR, 'favorites');
 // Each relation contributes one display value so provider duplicates cannot
 // multiply favorites or consume slots in a page.
 const FAVORITE_PERSON_JOINS = `
-  LEFT JOIN person p ON f.person_id = p.person_id
+  LEFT JOIN person_effective p ON f.person_id = p.person_id
   LEFT JOIN LATERAL (
-    SELECT date_original FROM vital_event
+    SELECT date_year FROM vital_event_effective
     WHERE person_id = f.person_id AND event_type = 'birth'
-    ORDER BY confidence DESC NULLS LAST, id DESC LIMIT 1
   ) birth ON TRUE
   LEFT JOIN LATERAL (
-    SELECT date_original FROM vital_event
+    SELECT date_year FROM vital_event_effective
     WHERE person_id = f.person_id AND event_type = 'death'
-    ORDER BY confidence DESC NULLS LAST, id DESC LIMIT 1
   ) death ON TRUE
   LEFT JOIN LATERAL (
     SELECT external_id FROM external_identity
@@ -42,8 +39,8 @@ type PostgresFavoriteRow = {
 type PostgresFavoritePersonRow = PostgresFavoriteRow & {
   person_id: string;
   display_name: string;
-  birth_date: string | null;
-  death_date: string | null;
+  birth_year: number | null;
+  death_year: number | null;
   external_id: string | null;
   db_ids?: string[];
 };
@@ -260,7 +257,7 @@ export async function listDbFavoritesPostgres(dbId: string, page: number, limit:
 
   const rows = await postgresService.queryAll<PostgresFavoritePersonRow>(
     `SELECT f.person_id, f.why_interesting, f.tags, f.added_at, p.display_name,
-            birth.date_original AS birth_date, death.date_original AS death_date,
+            birth.date_year AS birth_year, death.date_year AS death_year,
             ei.external_id
      FROM favorite f
      ${FAVORITE_PERSON_JOINS}
@@ -277,7 +274,7 @@ export async function listDbFavoritesPostgres(dbId: string, page: number, limit:
       personId: row.person_id,
       externalId: row.external_id ?? undefined,
       name: row.display_name,
-      lifespan: buildLifespan(parseYear(row.birth_date), parseYear(row.death_date)),
+      lifespan: buildLifespan(row.birth_year, row.death_year),
       photoUrl: photoResolver(row.person_id, augmentation || undefined),
       favorite: mapPostgresFavorite(row),
       databases: [internalDbId],
@@ -385,7 +382,7 @@ export async function listFavoritesPostgres(page: number, limit: number, photoRe
        ORDER BY added_at DESC NULLS LAST, person_id LIMIT @limit OFFSET @offset
      )
      SELECT f.person_id, f.why_interesting, f.tags, f.added_at, COALESCE(p.display_name, f.person_id) AS display_name,
-            birth.date_original AS birth_date, death.date_original AS death_date,
+            birth.date_year AS birth_year, death.date_year AS death_year,
             ei.external_id, scopes.db_ids
      FROM favorite_page f
      ${FAVORITE_PERSON_JOINS}
@@ -404,7 +401,7 @@ export async function listFavoritesPostgres(page: number, limit: number, photoRe
       personId: row.person_id,
       externalId: row.external_id ?? undefined,
       name: row.display_name,
-      lifespan: buildLifespan(parseYear(row.birth_date), parseYear(row.death_date)),
+      lifespan: buildLifespan(row.birth_year, row.death_year),
       photoUrl: photoResolver(row.person_id, augmentation || undefined),
       favorite: mapPostgresFavorite(row),
       databases: row.db_ids ?? [],
@@ -424,7 +421,7 @@ export async function getFavoritesInDatabasePostgres(dbId: string): Promise<Favo
 
   const rows = await postgresService.queryAll<PostgresFavoritePersonRow>(
     `SELECT f.person_id, f.why_interesting, f.tags, f.added_at, p.display_name,
-            birth.date_original AS birth_date, death.date_original AS death_date,
+            birth.date_year AS birth_year, death.date_year AS death_year,
             ei.external_id
      FROM favorite f
      ${FAVORITE_PERSON_JOINS}
@@ -436,7 +433,7 @@ export async function getFavoritesInDatabasePostgres(dbId: string): Promise<Favo
     personId: row.person_id,
     externalId: row.external_id ?? undefined,
     name: row.display_name,
-    lifespan: buildLifespan(parseYear(row.birth_date), parseYear(row.death_date)),
+    lifespan: buildLifespan(row.birth_year, row.death_year),
     photoUrl: undefined,
     favorite: mapPostgresFavorite(row),
     databases: [internalDbId],

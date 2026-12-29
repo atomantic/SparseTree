@@ -1,4 +1,4 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env node
 /**
  * Migration Script: FamilySearch Data to Unified Provider Cache
  *
@@ -11,16 +11,16 @@
  *   data/provider-cache/{provider}/{externalId}.json
  *
  * Usage:
- *   npx tsx scripts/migrate-provider-cache.ts [--dry-run]
+ *   node scripts/migrate-provider-cache.ts [--dry-run]
  */
 
 import fs from 'fs';
 import path from 'path';
-import { parseCliArgs } from './utils/args.js';
+import { parseCliArgs } from './utils/args.ts';
 
 const argv = parseCliArgs(process.argv.slice(2), {
   'dry-run': { type: 'boolean' },
-}, 'Usage: npx tsx scripts/migrate-provider-cache.ts [--dry-run]') as { 'dry-run'?: boolean };
+}, 'Usage: node scripts/migrate-provider-cache.ts [--dry-run]') as { 'dry-run'?: boolean };
 
 const DATA_DIR = path.resolve(import.meta.dirname, '../data');
 const OLD_PERSON_DIR = path.join(DATA_DIR, 'person');

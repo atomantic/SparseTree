@@ -17,23 +17,23 @@ import {
   type ProviderCache,
   type ScrapedPersonData,
 } from '@fsf/shared';
-import { databaseService } from './database.service.js';
-import { augmentationService } from './augmentation.service.js';
-import { idMappingService } from './id-mapping.service.js';
-import { familySearchRefreshService } from './familysearch-refresh.service.js';
-import { browserService } from './browser.service.js';
-import { getScraper, getProviderInfo } from './scrapers/index.js';
-import { json2person } from '../lib/familysearch/index.js';
-import { logger } from '../lib/logger.js';
-import { namesMatch } from '../utils/normalizeName.js';
-import { localOverrideService } from './local-override.service.js';
-import { applyLocalOverrides } from '../utils/applyOverrides.js';
-import { PHOTOS_DIR, PROVIDER_CACHE_DIR, ensureDir, hasLocalPhoto as hasLocalPhotoForSource, removeOtherPhotoExtension, requireFileId, resolveInside } from '../utils/paths.js';
-import { downloadImage } from '../utils/downloadImage.js';
-import { getPhotoSuffix, getCachedProviderData, resolveProviderCacheFile, saveProviderCache } from '../utils/providerCache.js';
-import { normalizePhotoUrl } from '../utils/normalizePhotoUrl.js';
-import { normalizePlace, placeContains } from '../utils/normalizePlace.js';
-import { providerPersonUrl } from '../utils/providerPersonUrl.js';
+import { databaseService } from './database.service.ts';
+import { augmentationService } from './augmentation.service.ts';
+import { idMappingService } from './id-mapping.service.ts';
+import { familySearchRefreshService } from './familysearch-refresh.service.ts';
+import { browserService } from './browser.service.ts';
+import { getScraper, getProviderInfo } from './scrapers/index.ts';
+import { json2person } from '../lib/familysearch/index.ts';
+import { logger } from '../lib/logger.ts';
+import { namesMatch } from '../utils/normalizeName.ts';
+import { localOverrideService } from './local-override.service.ts';
+import { applyLocalOverrides } from '../utils/applyOverrides.ts';
+import { PHOTOS_DIR, PROVIDER_CACHE_DIR, ensureDir, hasLocalPhoto as hasLocalPhotoForSource, removeOtherPhotoExtension, requireFileId, resolveInside } from '../utils/paths.ts';
+import { downloadImage } from '../utils/downloadImage.ts';
+import { getPhotoSuffix, getCachedProviderData, resolveProviderCacheFile, saveProviderCache } from '../utils/providerCache.ts';
+import { normalizePhotoUrl } from '../utils/normalizePhotoUrl.ts';
+import { normalizePlace, placeContains } from '../utils/normalizePlace.ts';
+import { providerPersonUrl } from '../utils/providerPersonUrl.ts';
 
 /**
  * Check if photo exists locally for a person from a provider
@@ -49,7 +49,8 @@ async function downloadProviderPhoto(
   personId: string,
   provider: BuiltInProvider,
   photoUrl: string,
-  forceRefresh = false
+  forceRefresh = false,
+  signal?: AbortSignal
 ): Promise<string | null> {
   // Check if we already have this photo (skip if forcing refresh)
   if (!forceRefresh && hasLocalPhoto(personId, provider)) {
@@ -64,9 +65,10 @@ async function downloadProviderPhoto(
   const photoPath = resolveInside(PHOTOS_DIR, `${requireFileId(personId)}${suffix}.${ext}`);
 
   let downloaded = false;
-  await downloadImage(normalizedUrl, photoPath).then(() => {
+  await downloadImage(normalizedUrl, photoPath, signal).then(() => {
     downloaded = true;
   }).catch(err => {
+    signal?.throwIfAborted();
     logger.error('compare', `Failed to download ${provider} photo: ${err.message}`);
   });
 
@@ -561,7 +563,8 @@ export const multiPlatformComparisonService = {
     personId: string,
     provider: BuiltInProvider,
     forceRefresh = false,
-    dbId?: string
+    dbId?: string,
+    signal?: AbortSignal
   ): Promise<ProviderCache | null> {
     // Get the external ID for this provider
     const canonicalId = await idMappingService.resolveId(personId, 'familysearch') || personId;
@@ -627,6 +630,8 @@ export const multiPlatformComparisonService = {
       throw new Error(`${getProviderInfo(provider).displayName} profile has no person name`);
     }
 
+    signal?.throwIfAborted();
+
     // Extract tree ID for Ancestry parent URLs
     let treeId: string | undefined;
     if (provider === 'ancestry' && platformRef.url) {
@@ -656,7 +661,7 @@ export const multiPlatformComparisonService = {
       }
 
       // Download the photo (force re-download on refresh to get updated content)
-      const photoPath = await downloadProviderPhoto(canonicalId, provider, scrapedData.photoUrl, forceRefresh);
+      const photoPath = await downloadProviderPhoto(canonicalId, provider, scrapedData.photoUrl, forceRefresh, signal);
       if (photoPath) {
         // Update augmentation photos array - never auto-set as primary
         const aug = await augmentationService.getAugmentation(personId);
@@ -919,7 +924,8 @@ export const multiPlatformComparisonService = {
   async refreshFromProvider(
     dbId: string,
     personId: string,
-    provider: BuiltInProvider
+    provider: BuiltInProvider,
+    signal?: AbortSignal
   ): Promise<ProviderCache | null> {
     // FamilySearch uses a different refresh mechanism
     if (provider === 'familysearch') {
@@ -938,7 +944,7 @@ export const multiPlatformComparisonService = {
     }
 
     // For other providers, force refresh
-    return this.getProviderData(personId, provider, true, dbId);
+    return this.getProviderData(personId, provider, true, dbId, signal);
   },
 
   /**

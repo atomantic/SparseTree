@@ -1,8 +1,8 @@
-import { ulid } from '../utils/ulid.js';
+import { ulid } from '../utils/ulid.ts';
 import type { AuditCursor, AuditIssue, AuditIssueSeverity, AuditIssueType, AuditRun, AuditRunConfig, AuditRunStatus } from '@fsf/shared';
-import type { createPostgresService } from '../db/postgres.service.js';
-import { configureAudit, type StoredAuditConfig } from './audit-config.js';
-import { createPostgresDatabase } from './postgres-database.js';
+import type { createPostgresService } from '../db/postgres.service.ts';
+import { configureAudit, type StoredAuditConfig } from './audit-config.ts';
+import { createPostgresDatabase } from './postgres-database.ts';
 
 export type AuditStore = ReturnType<typeof createPostgresService>;
 export type AuditQuery = Parameters<Parameters<AuditStore['transaction']>[0]>[0];
@@ -11,7 +11,12 @@ export type AuditCheckpoint = AuditCursor & {
 };
 
 export class AuditStartError extends Error {
-  constructor(message: string, public readonly status: number) { super(message); }
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
 }
 
 interface RunRow {
@@ -198,14 +203,14 @@ export function createAuditPersistence(store: AuditStore) {
     }
     return (await store.queryAll<IssueRow>(
       `SELECT ai.*, p.display_name FROM audit_issue ai JOIN audit_run ar ON ai.run_id = ar.run_id
-       LEFT JOIN person p ON ai.person_id = p.person_id WHERE ${conditions.join(' AND ')}
+       LEFT JOIN person_effective p ON ai.person_id = p.person_id WHERE ${conditions.join(' AND ')}
        ORDER BY CASE ai.severity WHEN 'error' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END, ai.created_at DESC LIMIT 500`, params,
     )).map(rowToIssue);
   };
 
   const getIssue = async (issueId: string) => {
     const row = await store.queryOne<IssueRow>(
-      `SELECT ai.*, p.display_name FROM audit_issue ai LEFT JOIN person p ON ai.person_id = p.person_id
+      `SELECT ai.*, p.display_name FROM audit_issue ai LEFT JOIN person_effective p ON ai.person_id = p.person_id
        WHERE ai.issue_id = @issueId`, { issueId },
     );
     return row && rowToIssue(row);

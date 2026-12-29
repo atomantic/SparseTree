@@ -1,5 +1,5 @@
-import { ulid } from '../utils/ulid.js';
-import type { AuditQuery, AuditStore, IssueRow } from './audit-persistence.js';
+import { ulid } from '../utils/ulid.ts';
+import type { AuditQuery, AuditStore, IssueRow } from './audit-persistence.ts';
 
 const ALLOWED_UNDO_TARGETS: Record<string, Set<string>> = {
   person: new Set(['gender', 'display_name', 'birth_name']),
@@ -118,7 +118,7 @@ export function createAuditMutations(store: AuditStore, dbKey: (id: string) => P
 
   const getChanges = async (dbId: string) => (await store.queryAll<ChangeRow>(
     `SELECT ac.*, p.display_name FROM audit_change ac JOIN audit_issue ai ON ac.issue_id = ai.issue_id
-     JOIN audit_run ar ON ai.run_id = ar.run_id LEFT JOIN person p ON ac.person_id = p.person_id
+     JOIN audit_run ar ON ai.run_id = ar.run_id LEFT JOIN person_effective p ON ac.person_id = p.person_id
      WHERE ar.db_id = @dbId ORDER BY ac.applied_at DESC LIMIT 500`, { dbId: await dbKey(dbId) },
   )).map(r => ({
     changeId: r.change_id, issueId: r.issue_id, personId: r.person_id, personName: r.display_name ?? null,

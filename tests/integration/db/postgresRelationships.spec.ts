@@ -3,40 +3,40 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Page } from 'playwright';
 import { Pool } from 'pg';
-import express from 'express';
+import { createServerApp, jsonBody } from '../../../server/src/lib/http.ts';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Database } from '@fsf/shared';
-import { createPostgresService, postgresService } from '../../../server/src/db/postgres.service.js';
-import { createPostgresWriter } from '../../../server/src/lib/postgres-writer.js';
-import { loadFamilySearchTreeFromJson } from '../../../server/src/lib/json-tree-loader.js';
-import { createPostgresSearch } from '../../../server/src/services/postgres-search.js';
-import { createPostgresDatabase } from '../../../server/src/services/postgres-database.js';
-import { databaseService } from '../../../server/src/services/database.service.js';
-import { createIdMappingService } from '../../../server/src/services/id-mapping.service.js';
-import { createRelationshipService } from '../../../server/src/services/relationship.service.js';
-import { pathService } from '../../../server/src/services/path.service.js';
-import { sparseTreeService } from '../../../server/src/services/sparse-tree.service.js';
-import { favoritesService } from '../../../server/src/services/favorites.service.js';
-import { augmentationService } from '../../../server/src/services/augmentation.service.js';
-import { ancestryUpdateService } from '../../../server/src/services/ancestry-update.service.js';
-import { personService } from '../../../server/src/services/person.service.js';
-import { browserService } from '../../../server/src/services/browser.service.js';
-import { getScraper } from '../../../server/src/services/scrapers/index.js';
-import * as providerCache from '../../../server/src/utils/providerCache.js';
-import { exportRoutes } from '../../../server/src/routes/export.routes.js';
-import { personRoutes } from '../../../server/src/routes/person.routes.js';
-import { augmentationRouter } from '../../../server/src/routes/augmentation.routes.js';
-import { pathRoutes } from '../../../server/src/routes/path.routes.js';
-import { mapRouter } from '../../../server/src/routes/map.routes.js';
-import { integrityRouter } from '../../../server/src/routes/integrity.routes.js';
-import { ancestryUpdateRouter } from '../../../server/src/routes/ancestry-update.routes.js';
-import { errorHandler } from '../../../server/src/middleware/errorHandler.js';
-import { createFamilySearchResponse } from '../../utils/fixtures.js';
+import { createPostgresService, postgresService } from '../../../server/src/db/postgres.service.ts';
+import { createPostgresWriter } from '../../../server/src/lib/postgres-writer.ts';
+import { loadFamilySearchTreeFromJson } from '../../../server/src/lib/json-tree-loader.ts';
+import { createPostgresSearch } from '../../../server/src/services/postgres-search.ts';
+import { createPostgresDatabase } from '../../../server/src/services/postgres-database.ts';
+import { databaseService } from '../../../server/src/services/database.service.ts';
+import { createIdMappingService } from '../../../server/src/services/id-mapping.service.ts';
+import { createRelationshipService } from '../../../server/src/services/relationship.service.ts';
+import { pathService } from '../../../server/src/services/path.service.ts';
+import { sparseTreeService } from '../../../server/src/services/sparse-tree.service.ts';
+import { favoritesService } from '../../../server/src/services/favorites.service.ts';
+import { augmentationService } from '../../../server/src/services/augmentation.service.ts';
+import { ancestryUpdateService } from '../../../server/src/services/ancestry-update.service.ts';
+import { personService } from '../../../server/src/services/person.service.ts';
+import { browserService } from '../../../server/src/services/browser.service.ts';
+import { getScraper } from '../../../server/src/services/scrapers/index.ts';
+import * as providerCache from '../../../server/src/utils/providerCache.ts';
+import { exportRoutes } from '../../../server/src/routes/export.routes.ts';
+import { personRoutes } from '../../../server/src/routes/person.routes.ts';
+import { augmentationRouter } from '../../../server/src/routes/augmentation.routes.ts';
+import { pathRoutes } from '../../../server/src/routes/path.routes.ts';
+import { mapRouter } from '../../../server/src/routes/map.routes.ts';
+import { integrityRouter } from '../../../server/src/routes/integrity.routes.ts';
+import { ancestryUpdateRouter } from '../../../server/src/routes/ancestry-update.routes.ts';
+import { errorHandler } from '../../../server/src/middleware/errorHandler.ts';
+import { createFamilySearchResponse } from '../../utils/fixtures.ts';
 
-vi.mock('../../../server/src/services/scraper.service.js', () => ({ scraperService: { hasPhoto: () => false } }));
-vi.mock('../../../server/src/services/browser.service.js', () => ({ browserService: { verifyAndReconnect: async () => true, createPage: vi.fn() } }));
-vi.mock('../../../server/src/services/provider.service.js', () => ({ providerService: { ensureAuthenticated: async () => ({ authenticated: true }) } }));
+vi.mock('../../../server/src/services/scraper.service.ts', () => ({ scraperService: { hasPhoto: () => false } }));
+vi.mock('../../../server/src/services/browser.service.ts', () => ({ browserService: { verifyAndReconnect: async () => true, createPage: vi.fn() } }));
+vi.mock('../../../server/src/services/provider.service.ts', () => ({ providerService: { ensureAuthenticated: async () => ({ authenticated: true }) } }));
 
 const connectionString = process.env.SPARSETREE_TEST_DATABASE_URL;
 const describePostgres = connectionString ? describe : describe.skip;
@@ -94,8 +94,8 @@ describePostgres('PostgreSQL relationship and identity services', () => {
   });
 
   const app = () => {
-    const server = express();
-    server.use(express.json());
+    const server = createServerApp();
+    server.use(jsonBody());
     server.use('/api/persons', personRoutes);
     server.use('/api/augment', augmentationRouter);
     server.use('/api/export', exportRoutes);
@@ -283,8 +283,31 @@ describePostgres('PostgreSQL relationship and identity services', () => {
     await request(server).post(`/api/persons/${root}/${root}/link-relationship`).send({ relationshipType: 'child', targetId: child }).expect(409);
     await request(server).delete(`/api/persons/${root}/${root}/unlink-relationship`).send({ relationshipType: 'child', targetId: child }).expect(200);
     expect(await store.queryOne('SELECT id FROM parent_edge WHERE child_id = @child', { child })).toBeUndefined();
+    const missing = await request(server).delete(`/api/persons/${root}/${root}/unlink-relationship`)
+      .send({ relationshipType: 'child', targetId: child }).expect(404);
+    expect(missing.body).toEqual({ success: false, error: 'Relationship not found' });
+  });
+
+  it('links an existing member and rejects sources or targets outside the selected database', async () => {
+    const server = app();
     const stranger = await identities.createPersonStub('Other Database');
-    await request(server).post(`/api/persons/${root}/${root}/link-relationship`).send({ relationshipType: 'spouse', targetId: stranger }).expect(403);
+    await store.run('INSERT INTO database_info (db_id, root_id) VALUES (@id, @id)', { id: stranger });
+    await store.run('INSERT INTO database_membership (db_id, person_id) VALUES (@id, @id)', { id: stranger });
+
+    const sourceError = await request(server).post(`/api/persons/${root}/${stranger}/link-relationship`)
+      .send({ relationshipType: 'spouse', targetId: mother }).expect(403);
+    expect(sourceError.body.error).toBe('Person does not belong to the specified database');
+    const targetError = await request(server).post(`/api/persons/${root}/${root}/link-relationship`)
+      .send({ relationshipType: 'spouse', targetId: stranger }).expect(403);
+    expect(targetError.body.error).toBe('Target person does not belong to the specified database');
+    expect(await store.queryAll('SELECT person1_id FROM spouse_edge')).toEqual([]);
+
+    const linked = await request(server).post(`/api/persons/${root}/${root}/link-relationship`)
+      .send({ relationshipType: 'spouse', targetId: mother }).expect(200);
+    expect(linked.body.data).toMatchObject({ personId: root, targetId: mother, relationshipType: 'spouse', createdNew: false });
+    const [first, second] = [root, mother].sort();
+    expect(await store.queryAll('SELECT person1_id, person2_id FROM spouse_edge'))
+      .toEqual([{ person1_id: first, person2_id: second }]);
   });
 
   it('rolls back the stub, search row and edge when membership insertion fails', async () => {
@@ -505,13 +528,12 @@ describePostgres('PostgreSQL relationship and identity services', () => {
     await store.run(`INSERT INTO place_geocode (place_text, lat, lng, display_name, geocode_status) VALUES
       ('london', 51.5, -0.1, 'London', 'resolved'), ('york', 53.9, -1.1, 'York', 'resolved'),
       ('missing place', NULL, NULL, NULL, 'not_found'), ('pending place', NULL, NULL, NULL, 'error')`);
-    // Multiple provider events for one person must retain a single map entry.
+    // A secondary provider event must not add a map entry or geocoding work.
     await store.run("INSERT INTO vital_event (person_id, event_type, place, source) VALUES (@root, 'birth', 'Other', 'ancestry')", { root });
     const map = await request(app()).get(`/api/map/ROOT-152/ROOT-152?depth=2`).expect(200);
     expect(map.body.data.persons).toHaveLength(2);
     expect(map.body.data.persons[0]).toMatchObject({ id: root, birthCoords: { lat: 51.5, lng: -0.1 }, lineage: 'self' });
-    expect(map.body.data.ungeocoded).toEqual(expect.arrayContaining(['Other', 'Pending Place']));
-    expect(map.body.data.ungeocoded).not.toContain('Missing Place');
+    expect(map.body.data.ungeocoded).toEqual(['Pending Place']);
     expect(map.body.data.geocodeStats).toEqual({ resolved: 2, pending: 0, notFound: 1, error: 1, total: 4 });
     const reset = await request(app()).post('/api/map/geocode/reset-not-found').expect(200);
     expect(reset.body.data.reset).toBe(1);

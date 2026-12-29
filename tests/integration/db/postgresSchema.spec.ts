@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   POSTGRES_SCHEMA_PATH,
   createPostgresService,
-} from '../../../server/src/db/postgres.service.js';
+} from '../../../server/src/db/postgres.service.ts';
 
 const connectionString = process.env.SPARSETREE_TEST_DATABASE_URL;
 const describePostgres = connectionString ? describe : describe.skip;

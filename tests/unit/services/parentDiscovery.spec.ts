@@ -1,12 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { postgresService } from '../../../server/src/db/postgres.service.js';
-import { augmentationService } from '../../../server/src/services/augmentation.service.js';
-import { browserService } from '../../../server/src/services/browser.service.js';
-import { databaseService } from '../../../server/src/services/database.service.js';
-import { idMappingService } from '../../../server/src/services/id-mapping.service.js';
-import { parentDiscoveryService } from '../../../server/src/services/parent-discovery.service.js';
-import { providerService } from '../../../server/src/services/provider.service.js';
-import { familySearchScraper } from '../../../server/src/services/scrapers/familysearch.scraper.js';
+import { postgresService } from '../../../server/src/db/postgres.service.ts';
+import { augmentationService } from '../../../server/src/services/augmentation.service.ts';
+import { browserService } from '../../../server/src/services/browser.service.ts';
+import { databaseService } from '../../../server/src/services/database.service.ts';
+import { idMappingService } from '../../../server/src/services/id-mapping.service.ts';
+import { parentDiscoveryService } from '../../../server/src/services/parent-discovery.service.ts';
+import { providerService } from '../../../server/src/services/provider.service.ts';
+import { familySearchScraper } from '../../../server/src/services/scrapers/familysearch.scraper.ts';
 
 afterEach(() => vi.restoreAllMocks());
 

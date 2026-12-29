@@ -1,10 +1,23 @@
 # Unreleased Changes
 
+- **[issue-431] Keep the full tree when refreshing fewer generations** — Max Gens limits the refresh and keeps previously saved people in JSON and PostgreSQL.
+
+- **[issue-449] Keep local people linked when FamilySearch merges records** — Downloads keep the retired ID as an alias, so rebuilds preserve edits and favorites and links use the surviving ID. Downloads and scrapes stop when the surviving ID belongs to another local person.
+
+- **[issue-441] Preserve person IDs when moving to PostgreSQL** — The first rebuild reuses IDs from the old SQLite database so bookmarked person pages, saved photos, and augmentation files still work.
+
+- **[issue-369] Replace Express with a Node HTTP router** — API routing, request bodies, and UI asset delivery use Node.js directly, preserving authorization, timeouts, and live progress streams.
+
+- **[issue-405] Simplify Ancestry update progress and hint processing** — Progress events share a common format, and Ancestry hint processing checks for cancellation before clicks, navigation, and waits.
+
+- **[issue-368] Replace React Router with local navigation** — SparseTree uses browser history and an app-specific route matcher, preserving deep links, filters, focus, and Back and Forward navigation.
 - **[issue-426] Clear tree-scoped page results when switching trees** — Search, Find Path, and Data Integrity remount for a different tree, clearing results while preserving state across tabs within the same tree.
 
 - **[issue-419] Load more ancestors in Focus view** — Focus navigation fetches a person's parents when reaching the loaded generation limit and shows a loading state until they arrive.
 
 - **[issue-410] Remove unused code** — Deleted unused components, service methods, shared types, and test helpers while keeping the types still used by the person page.
+
+- **[issue-408] Verify API service behavior on PostgreSQL** — Route tests check validation and parameter forwarding with simple stubs. The PostgreSQL suite covers search, favorites, trees, and relationship persistence. Removed the in-memory SQLite test harness.
 
 - **[issue-360] Replace small dependencies with Node built-ins** — CLI parsing, terminal colors, ULID generation, CORS handling, SQLite test storage, and route input checks now use Node APIs or local validation, removing the six direct packages and their type packages.
 - **[issue-391] Show failed searches clearly** — Search errors announce the failure, clear earlier results, and offer a retry with the same filters.
@@ -66,7 +79,6 @@
 - **[issue-427] Search pagination keeps submitted filters** — Next and Previous keep browsing the same results while you edit the fields. Search and Enter apply the edits from page 1.
 
 - **[issue-421] Missing trees show an error** — Opening a missing tree offers a way back to the dashboard, and opening another tree starts a fresh load.
-
 - **[issue-439] Cancel Ancestry updates from another tab** — Opening the update page for the same tree shows the running update and enables Cancel.
 
 - **[issue-415] Load ancestors in tree views** — Horizontal, vertical, and columns views show newly loaded ancestors on the selected branch, including trees with a missing parent.
@@ -76,6 +88,8 @@
 - **[issue-428] Keep Causes of Death results in sync with the search** — Late responses are ignored, and typing no longer adds browser history entries.
 
 - **[issue-414] Keep the vertical tree visible when branches share ancestors** — Closing shared branches keeps the tree on screen and lets you reopen those branches.
+
+- **[issue-393] Preserve saved trees during a rebuild** — Rebuild uses the FamilySearch provider cache, keeps people whose raw records are missing, and skips GEDCOM trees. Run `node scripts/migrate-legacy-cache.ts` first if raw records are still in `data/person`.
 
 ## Privacy
 
@@ -122,6 +136,8 @@
 - The app now falls back to reading family-tree data from JSON files when the SQLite database driver can't be loaded, instead of every page failing to load. Previously a missing/incompatible native SQLite binary caused all data endpoints (and avatars on the dashboard and sidebar) to return errors.
 
 ## Internal
+
+- **[issue-461] Test FamilySearch and Ancestry uploads** — Offline browser tests check submitted names, dates, and places. PostgreSQL tests verify the upload comparison after local edits and for living people.
 
 - **[issue-463] Smoke-test every application page in CI** — Replaced the old browser suite with mocked route rendering tests and removed the obsolete E2E and handwritten feature coverage reports (#409).
 
@@ -189,6 +205,13 @@
 - Unlinked provider issue detail shows linked providers with checkmarks and missing provider as addition
 
 ## Fixed
+
+- **[issue-420] Keep ancestry views in sync with navigation** — History and tree links open the person in the address, and late responses cannot replace the current view.
+
+- **[issue-435] Keep provider downloads moving** — Wikipedia and WikiTree fetches follow HTTPS redirects, report failed responses, and time out. Canceling Ancestry Update interrupts its active photo download.
+
+- **[issue-443] Import local edits from large SQLite trees** — The PostgreSQL importer skips unused provider records, keeps edited provider facts, and reports why a legacy snapshot could not be read.
+- **[issue-442] Preserve relatives and links from legacy SQLite trees** — The PostgreSQL importer brings over non-FamilySearch IDs, people, tree memberships, relationships, and favorites. To recover data missed by an earlier import, use a separate empty PostgreSQL database.
 
 - **[issue-460] Keep Ancestry upload comparisons current** — Successful uploads update the local comparison. Equivalent date formats match, and replacement photos are optional.
 
@@ -261,7 +284,7 @@
 - **[issue-290] Provider comparison highlights added detail** in blue for compatible names, dates, and places, with a Use action and separate conflict counts.
 - `isLegacyFormat` augmentation type guard no longer crashes on string/null input
 - DELETE database route no longer sends success response on error (headers-already-sent crash)
-- **[issue-281] Day-first dates keep the real year** — Lifespans now use the year from dates such as "3 May 1979" instead of the day, and `npx tsx scripts/rebuild.ts --all` corrects the stored date years.
+- **[issue-281] Day-first dates keep the real year** — Lifespans now use the year from dates such as "3 May 1979" instead of the day, and `node scripts/rebuild.ts --all` corrects the stored date years.
 
 - **[issue-318] Purge works again and can erase a person** — `scripts/purge.ts` no longer crashes on nested data folders or deletes your augmentation data by default, and the new `--erase` option removes a person from PostgreSQL, data files and unshared photos.
 - **[issue-326] Keyboard access for narrow provider cards** — Profile links and provider actions respond to the keyboard, and expanding or collapsing a card keeps focus on its toggle.
@@ -331,3 +354,8 @@
 - Removed the legacy genealogy provider registry API and service. Existing `data/genealogy-providers.json` files are no longer read or modified; the provider screen continues to use `/api/scrape-providers`.
 
 - **[issue-451] Restore saved photos after enabling PostgreSQL** — Migrate FamilySearch photo filenames and recover pictures previously moved to blob storage while preserving existing photos.
+
+- **[issue-361] Run the API and CLI directly on Node.js** — Removed the runtime TypeScript loader and added build checks for syntax that Node cannot strip.
+- **[issue-366] Keep the client icons locally** — Replaced `lucide-react` with the 89 icons used by the app, preserving Lucide SVG defaults and adding a render regression test.
+
+- **[issue-395] Use corrected person details across the tree** — Search, favorites, paths, maps, statistics, anniversaries, verification, and the auditor now use local edits. Reverting a field restores the provider value.

@@ -1,6 +1,6 @@
 import { getProviderDisplay } from '../constants/providers';
 import { useEffect, useState, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../lib/router';
 import {
   Database,
   RefreshCw,
@@ -18,7 +18,7 @@ import {
   ExternalLink,
   Monitor,
   AlertCircle
-} from 'lucide-react';
+} from '../lib/icons';
 import toast from 'react-hot-toast';
 import { api, CredentialsStatus } from '../services/api';
 import type { BuiltInProvider, ProviderSessionStatus, UserProviderConfig, AutoLoginMethod } from '@fsf/shared';

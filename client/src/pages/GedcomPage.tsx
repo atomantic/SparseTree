@@ -1,5 +1,5 @@
 import { useId, useState, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../lib/router';
 import {
   FileText,
   Upload,
@@ -10,7 +10,7 @@ import {
   AlertCircle,
   Users,
   Home
-} from 'lucide-react';
+} from '../lib/icons';
 import toast from 'react-hot-toast';
 import { AccessibleDialog } from '../components/ui/AccessibleDialog';
 import { api } from '../services/api';

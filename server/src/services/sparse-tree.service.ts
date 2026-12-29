@@ -1,11 +1,11 @@
 import type { SparseTreeNode, SparseTreeResult } from '@fsf/shared';
-import { databaseService } from './database.service.js';
-import { favoritesService } from './favorites.service.js';
-import { deathsService } from './deaths.service.js';
-import { postgresService } from '../db/postgres.service.js';
-import { idMappingService } from './id-mapping.service.js';
-import { PHOTOS_DIR, findLocalPhoto, localPhotoRoute } from '../utils/paths.js';
-import { batchFetchPersons } from '../utils/batchFetchPersons.js';
+import { databaseService } from './database.service.ts';
+import { favoritesService } from './favorites.service.ts';
+import { deathsService } from './deaths.service.ts';
+import { postgresService } from '../db/postgres.service.ts';
+import { idMappingService } from './id-mapping.service.ts';
+import { PHOTOS_DIR, findLocalPhoto, localPhotoRoute } from '../utils/paths.ts';
+import { batchFetchPersons } from '../utils/batchFetchPersons.ts';
 
 // Path step with lineage information
 interface PathStep {

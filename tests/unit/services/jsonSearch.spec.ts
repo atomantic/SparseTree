@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createJsonSearch } from '../../../server/src/services/json-search.js';
+import { createJsonSearch } from '../../../server/src/services/json-search.ts';
 
 const search = createJsonSearch(async () => ({
   person: { name: 'Example Person', living: false, parents: [], children: [], lifespan: '' },

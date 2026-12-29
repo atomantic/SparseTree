@@ -1,8 +1,8 @@
-import { Router, type Response } from 'express';
-import { logger } from '../lib/logger.js';
-import { MAX_AI_TIMEOUT_MS } from '../services/ai-provider-transport.js';
-import { aiProvidersService } from '../services/ai-providers.service.js';
-import { aiRunner } from '../services/ai-runner.service.js';
+import { createRouter, type Response } from '../lib/http.ts';
+import { logger } from '../lib/logger.ts';
+import { MAX_AI_TIMEOUT_MS } from '../services/ai-provider-transport.ts';
+import { aiProvidersService } from '../services/ai-providers.service.ts';
+import { aiRunner } from '../services/ai-runner.service.ts';
 
 function validateRunInput(value: unknown): { data?: { providerId: string; prompt: string; model?: string; timeout?: number }; error?: string } {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Invalid input' };
@@ -29,7 +29,7 @@ const positiveInt = (value: unknown, fallback: number) => {
 };
 
 export function createAiRunsRouter(providers = aiProvidersService, runner: typeof aiRunner = aiRunner) {
-  const router = Router();
+  const router = createRouter();
   const debug = () => process.env.ENABLE_AI_DEBUG === '1';
   const visible = async (id: string) => {
     const metadata = await runner.get(id);

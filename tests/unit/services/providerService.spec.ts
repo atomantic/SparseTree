@@ -15,27 +15,27 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('../../../server/src/services/browser.service.js', () => ({
+vi.mock('../../../server/src/services/browser.service.ts', () => ({
   browserService: mocks.browserService,
   isFamilySearchAuthUrl: vi.fn(),
 }));
 
-vi.mock('../../../server/src/services/credentials.service.js', () => ({
+vi.mock('../../../server/src/services/credentials.service.ts', () => ({
   credentialsService: {},
 }));
 
-vi.mock('../../../server/src/services/scrapers/index.js', () => ({
+vi.mock('../../../server/src/services/scrapers/index.ts', () => ({
   getScraper: vi.fn(() => mocks.scraper),
   getProviderInfo: vi.fn(),
   listProviders: vi.fn(() => ['familysearch']),
   PROVIDER_DEFAULTS: {},
 }));
 
-vi.mock('../../../server/src/lib/logger.js', () => ({
+vi.mock('../../../server/src/lib/logger.ts', () => ({
   logger: mocks.logger,
 }));
 
-const { providerService } = await import('../../../server/src/services/provider.service.js');
+const { providerService } = await import('../../../server/src/services/provider.service.ts');
 
 describe('providerService operational failures', () => {
   beforeEach(() => {

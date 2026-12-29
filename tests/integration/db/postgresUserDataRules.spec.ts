@@ -1,15 +1,15 @@
-import express from 'express';
+import { createServerApp, jsonBody } from '../../../server/src/lib/http.ts';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createPostgresService } from '../../../server/src/db/postgres.service.js';
-import { createPostgresWriter } from '../../../server/src/lib/postgres-writer.js';
-import type { WritablePerson } from '../../../server/src/lib/postgres-writer.types.js';
-import { createPersonRoutes } from '../../../server/src/routes/person.routes.js';
-import { createIdMappingService } from '../../../server/src/services/id-mapping.service.js';
-import { createDatabaseService } from '../../../server/src/services/database.service.js';
-import { createLocalOverrideService } from '../../../server/src/services/local-override.service.js';
-import { createPostgresDatabase } from '../../../server/src/services/postgres-database.js';
+import { createPostgresService } from '../../../server/src/db/postgres.service.ts';
+import { createPostgresWriter } from '../../../server/src/lib/postgres-writer.ts';
+import type { WritablePerson } from '../../../server/src/lib/postgres-writer.types.ts';
+import { createPersonRoutes } from '../../../server/src/routes/person.routes.ts';
+import { createIdMappingService } from '../../../server/src/services/id-mapping.service.ts';
+import { createDatabaseService } from '../../../server/src/services/database.service.ts';
+import { createLocalOverrideService } from '../../../server/src/services/local-override.service.ts';
+import { createPostgresDatabase } from '../../../server/src/services/postgres-database.ts';
 
 const connectionString = process.env.SPARSETREE_TEST_DATABASE_URL;
 const describePostgres = connectionString ? describe : describe.skip;
@@ -143,7 +143,7 @@ describePostgres('PostgreSQL rules that protect user data', () => {
 
   it('keeps manually linked relatives searchable after rebuilding tree membership', async () => {
     const databaseService = createDatabaseService(store);
-    const app = express().use(express.json()).use('/persons', createPersonRoutes({
+    const app = createServerApp().use(jsonBody()).use('/persons', createPersonRoutes({
       databaseService,
       searchService: databaseService,
       idMappingService: createIdMappingService(store),
@@ -188,7 +188,7 @@ describePostgres('PostgreSQL rules that protect user data', () => {
   });
 
   it('stores death edits on the death event and protects ownership of aliases and occupations', async () => {
-    const app = express().use(express.json()).use('/persons', createPersonRoutes({
+    const app = createServerApp().use(jsonBody()).use('/persons', createPersonRoutes({
       localOverrideService: overrides,
       idMappingService: createIdMappingService(store),
       postgresService: store,

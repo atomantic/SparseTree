@@ -11,7 +11,7 @@ import {
   Globe,
   Settings,
   Terminal
-} from 'lucide-react';
+} from '../lib/icons';
 import toast from 'react-hot-toast';
 import { api, BrowserConfig } from '../services/api';
 import { useBrowserConnection } from '../hooks/useBrowserConnection';

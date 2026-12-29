@@ -1,13 +1,13 @@
 import type { Page } from 'playwright';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { urlForLog } from '../../../server/src/lib/logger.js';
-import { browserService } from '../../../server/src/services/browser.service.js';
-import { credentialsService } from '../../../server/src/services/credentials.service.js';
-import { familySearchUploadService } from '../../../server/src/services/familysearch-upload.service.js';
-import { linkAncestry } from '../../../server/src/services/platform-linking.service.js';
-import { providerService } from '../../../server/src/services/provider.service.js';
-import { handleLoginIfNeeded } from '../../../server/src/services/scraper.service.js';
-import { getScraper } from '../../../server/src/services/scrapers/index.js';
+import { urlForLog } from '../../../server/src/lib/logger.ts';
+import { browserService } from '../../../server/src/services/browser.service.ts';
+import { credentialsService } from '../../../server/src/services/credentials.service.ts';
+import { familySearchUploadService } from '../../../server/src/services/familysearch-upload.service.ts';
+import { linkAncestry } from '../../../server/src/services/platform-linking.service.ts';
+import { providerService } from '../../../server/src/services/provider.service.ts';
+import { handleLoginIfNeeded } from '../../../server/src/services/scraper.service.ts';
+import { getScraper } from '../../../server/src/services/scrapers/index.ts';
 
 function captureConsole() {
   const streams = [

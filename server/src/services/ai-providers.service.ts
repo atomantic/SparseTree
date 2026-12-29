@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { DATA_DIR } from '../utils/paths.js';
+import { DATA_DIR } from '../utils/paths.ts';
 import {
   DEFAULT_AI_TIMEOUT_MS, providerHeaders, providerUrl, redactProviderKey, runAiCommand, type AiProvider,
-} from './ai-provider-transport.js';
+} from './ai-provider-transport.ts';
 
 export const AI_DATA_DIR = path.join(DATA_DIR, 'ai');
 type ProviderFields = Omit<AiProvider, 'id' | 'enabled'> & { id?: string; enabled?: boolean };

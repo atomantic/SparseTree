@@ -1,6 +1,6 @@
 import type { Database, Person } from '@fsf/shared';
 import type { QueryResult, QueryResultRow } from 'pg';
-import type { QueryParams } from '../db/postgres.service.js';
+import type { QueryParams } from '../db/postgres.service.ts';
 
 export type CanonicalIds = ReadonlyMap<string, string> | Readonly<Record<string, string>>;
 

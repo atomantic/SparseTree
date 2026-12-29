@@ -1,10 +1,10 @@
-import { assertWritable, databaseService } from './database.service.js';
+import { assertWritable, databaseService } from './database.service.ts';
 import fs from 'fs';
 import type { PersonAugmentation, PlatformType, PersonPhoto, PersonDescription, PlatformReference, EditablePlatform } from '@fsf/shared';
-import { idMappingService, type IdentityTransaction } from './id-mapping.service.js';
-import { sanitizePersonId } from '../utils/validation.js';
-import { AUGMENT_DIR, resolveInside } from '../utils/paths.js';
-import { postgresService, type createPostgresService } from '../db/postgres.service.js';
+import { idMappingService, type IdentityTransaction } from './id-mapping.service.ts';
+import { sanitizePersonId } from '../utils/validation.ts';
+import { AUGMENT_DIR, resolveInside } from '../utils/paths.ts';
+import { postgresService, type createPostgresService } from '../db/postgres.service.ts';
 
 // Legacy interface for migration
 interface LegacyAugmentation {

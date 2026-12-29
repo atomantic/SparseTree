@@ -1,6 +1,6 @@
 import type { Page } from 'playwright';
-import { ancestryScraper } from '../../../server/src/services/scrapers/ancestry.scraper.js';
-import { wikiTreeScraper } from '../../../server/src/services/scrapers/wikitree.scraper.js';
+import { ancestryScraper } from '../../../server/src/services/scrapers/ancestry.scraper.ts';
+import { wikiTreeScraper } from '../../../server/src/services/scrapers/wikitree.scraper.ts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -52,50 +52,50 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('fs', () => ({ default: { ...mocks.fs, mkdirSync: vi.fn() } }));
 
-vi.mock('../../../server/src/services/browser.service.js', () => ({
+vi.mock('../../../server/src/services/browser.service.ts', () => ({
   browserService: mocks.browserService,
 }));
 
-vi.mock('../../../server/src/services/scrapers/index.js', () => ({
+vi.mock('../../../server/src/services/scrapers/index.ts', () => ({
   getScraper: vi.fn(() => mocks.scraper),
   getProviderInfo: vi.fn(provider => ({ displayName: provider === 'ancestry' ? 'Ancestry' : 'WikiTree' })),
 }));
 
-vi.mock('../../../server/src/services/augmentation.service.js', () => ({
+vi.mock('../../../server/src/services/augmentation.service.ts', () => ({
   augmentationService: mocks.augmentationService,
 }));
 
-vi.mock('../../../server/src/services/id-mapping.service.js', () => ({
+vi.mock('../../../server/src/services/id-mapping.service.ts', () => ({
   idMappingService: mocks.idMappingService,
 }));
 
-vi.mock('../../../server/src/services/database.service.js', () => ({
+vi.mock('../../../server/src/services/database.service.ts', () => ({
   databaseService: mocks.databaseService,
 }));
 
 
-vi.mock('../../../server/src/services/familysearch-refresh.service.js', () => ({
+vi.mock('../../../server/src/services/familysearch-refresh.service.ts', () => ({
   familySearchRefreshService: {},
 }));
 
-vi.mock('../../../server/src/lib/familysearch/index.js', () => ({
+vi.mock('../../../server/src/lib/familysearch/index.ts', () => ({
   json2person: vi.fn(),
 }));
 
-vi.mock('../../../server/src/lib/logger.js', () => ({
+vi.mock('../../../server/src/lib/logger.ts', () => ({
   logger: mocks.logger,
 }));
 
-vi.mock('../../../server/src/services/local-override.service.js', () => ({
+vi.mock('../../../server/src/services/local-override.service.ts', () => ({
   localOverrideService: {},
 }));
 
-vi.mock('../../../server/src/utils/applyOverrides.js', () => ({
+vi.mock('../../../server/src/utils/applyOverrides.ts', () => ({
   applyLocalOverrides: vi.fn(),
 }));
 
-vi.mock('../../../server/src/utils/paths.js', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../../../server/src/utils/paths.js')>(),
+vi.mock('../../../server/src/utils/paths.ts', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../server/src/utils/paths.ts')>(),
   PHOTOS_DIR: '/tmp/sparsetree-test-photos',
   PROVIDER_CACHE_DIR: '/tmp/sparsetree-test-provider-cache',
   hasLocalPhoto: mocks.hasLocalPhoto,
@@ -103,22 +103,22 @@ vi.mock('../../../server/src/utils/paths.js', async (importOriginal) => ({
   ensureDir: mocks.ensureDir,
 }));
 
-vi.mock('../../../server/src/utils/downloadImage.js', () => ({
+vi.mock('../../../server/src/utils/downloadImage.ts', () => ({
   downloadImage: mocks.downloadImage,
 }));
 
-vi.mock('../../../server/src/utils/providerCache.js', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../../../server/src/utils/providerCache.js')>(),
+vi.mock('../../../server/src/utils/providerCache.ts', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../server/src/utils/providerCache.ts')>(),
   getPhotoSuffix: vi.fn(() => '-ancestry'),
   getCachedProviderData: mocks.getCachedProviderData,
 }));
 
-vi.mock('../../../server/src/utils/normalizePhotoUrl.js', () => ({
+vi.mock('../../../server/src/utils/normalizePhotoUrl.ts', () => ({
   normalizePhotoUrl: vi.fn((url: string) => url),
 }));
 
 const { multiPlatformComparisonService } = await import(
-  '../../../server/src/services/multi-platform-comparison.service.js'
+  '../../../server/src/services/multi-platform-comparison.service.ts'
 );
 
 const getProviderData = () =>
@@ -296,6 +296,43 @@ describe('multiPlatformComparisonService.getProviderData', () => {
     await getProviderData();
 
     expect(mocks.removeOtherPhotoExtension).toHaveBeenCalledWith('person-1', 'ancestry', 'png');
+  });
+
+  it('caches scraped Ancestry data after the photo download times out', async () => {
+    const scrapedData = {
+      externalId: 'ancestry-1',
+      provider: 'ancestry',
+      name: 'Example Person',
+      photoUrl: 'https://example.test/photo.jpg',
+      scrapedAt: '2026-08-30T00:00:00.000Z',
+    };
+    const { signal } = new AbortController();
+    mocks.scraper.scrapePersonById.mockResolvedValue(scrapedData);
+    mocks.downloadImage.mockRejectedValue(new DOMException('Photo download timed out', 'TimeoutError'));
+
+    await expect(multiPlatformComparisonService.refreshFromProvider('db-1', 'person-1', 'ancestry', signal))
+      .resolves.toMatchObject({ scrapedData });
+    expect(mocks.downloadImage).toHaveBeenCalledWith(scrapedData.photoUrl, expect.any(String), signal);
+    expect(mocks.fs.writeFileSync).toHaveBeenCalled();
+  });
+
+  it('propagates cancellation during the Ancestry photo download', async () => {
+    const controller = new AbortController();
+    mocks.scraper.scrapePersonById.mockResolvedValue({
+      externalId: 'ancestry-1',
+      provider: 'ancestry',
+      name: 'Example Person',
+      photoUrl: 'https://example.test/photo.jpg',
+      scrapedAt: '2026-08-30T00:00:00.000Z',
+    });
+    mocks.downloadImage.mockImplementationOnce(async () => {
+      controller.abort();
+      controller.signal.throwIfAborted();
+    });
+
+    await expect(multiPlatformComparisonService.refreshFromProvider('db-1', 'person-1', 'ancestry', controller.signal))
+      .rejects.toMatchObject({ name: 'AbortError' });
+    expect(mocks.fs.writeFileSync).not.toHaveBeenCalled();
   });
 
   it('keeps the alternate provider-photo extension when a refresh download fails', async () => {

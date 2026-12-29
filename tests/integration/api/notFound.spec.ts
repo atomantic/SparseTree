@@ -1,13 +1,13 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
-import type { Express } from 'express';
+import type { ServerApp } from '../../../server/src/lib/http.ts';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createApp } from '../../../server/src/app.js';
+import { createApp } from '../../../server/src/app.ts';
 
 describe('terminal API boundary', () => {
-  let app: Express;
+  let app: ServerApp;
   let clientDist: string;
 
   beforeAll(() => {

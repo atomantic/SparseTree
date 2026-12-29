@@ -1,11 +1,11 @@
-import { Router, Request, Response } from 'express';
+import { createRouter, type Request, type Response } from '../lib/http.ts';
 import type { BuiltInProvider, ProviderCredentials, AutoLoginMethod } from '@fsf/shared';
-import { providerService } from '../services/provider.service';
-import { browserService } from '../services/browser.service';
-import { credentialsService } from '../services/credentials.service';
-import { asyncHandler } from '../utils/asyncHandler.js';
+import { providerService } from '../services/provider.service.ts';
+import { browserService } from '../services/browser.service.ts';
+import { credentialsService } from '../services/credentials.service.ts';
+import { asyncHandler } from '../utils/asyncHandler.ts';
 
-const router = Router();
+const router = createRouter();
 
 /**
  * List all providers with their configs and session status

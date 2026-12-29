@@ -18,7 +18,7 @@ import { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import { MapContainer, TileLayer, Marker, Polyline, Popup, useMap } from 'react-leaflet';
 import type { MapPerson, MapData } from '@fsf/shared';
 import { GeocodeProgressBar } from '../../map/GeocodeProgressBar';
-import { Link } from 'react-router-dom';
+import { Link } from '../../../lib/router';
 import {
   createPersonMarker,
   getMigrationLineStyle,

@@ -1,14 +1,14 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import express from 'express';
+import { createServerApp, jsonBody } from '../../../server/src/lib/http.ts';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { POSTGRES_MIGRATIONS_DIR, postgresService } from '../../../server/src/db/postgres.service.js';
-import { createPostgresWriter } from '../../../server/src/lib/postgres-writer.js';
-import { createPersonRoutes } from '../../../server/src/routes/person.routes.js';
-import { syncRouter } from '../../../server/src/routes/sync.routes.js';
-import { localOverrideService } from '../../../server/src/services/local-override.service.js';
+import { POSTGRES_MIGRATIONS_DIR, postgresService } from '../../../server/src/db/postgres.service.ts';
+import { createPostgresWriter } from '../../../server/src/lib/postgres-writer.ts';
+import { createPersonRoutes } from '../../../server/src/routes/person.routes.ts';
+import { syncRouter } from '../../../server/src/routes/sync.routes.ts';
+import { localOverrideService } from '../../../server/src/services/local-override.service.ts';
 
 const { connectionString, schema } = vi.hoisted(() => ({
   connectionString: process.env.SPARSETREE_TEST_DATABASE_URL,
@@ -16,7 +16,7 @@ const { connectionString, schema } = vi.hoisted(() => ({
 }));
 
 // Point the real person and upload services at the same isolated schema.
-vi.mock(import('../../../server/src/db/postgres.service.js'), async importOriginal => {
+vi.mock(import('../../../server/src/db/postgres.service.ts'), async importOriginal => {
   const actual = await importOriginal();
   if (!connectionString) return actual;
   const { Pool } = await import('pg');
@@ -36,8 +36,8 @@ describePostgres('PostgreSQL person overrides', () => {
   const dbId = 'test-override-tree';
   const externalId = 'MOCK-345';
 
-  const app = express()
-    .use(express.json())
+  const app = createServerApp()
+    .use(jsonBody())
     .use('/persons', createPersonRoutes())
     .use('/sync', syncRouter);
 

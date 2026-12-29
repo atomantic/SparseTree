@@ -1,6 +1,6 @@
 import { useState, useEffect, useId, useRef } from 'react';
-import { X, Sparkles, Check, Loader2, ChevronDown, ChevronUp, ThumbsDown } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { X, Sparkles, Check, Loader2, ChevronDown, ChevronUp, ThumbsDown } from '../../lib/icons';
+import { Link } from '../../lib/router';
 import { api } from '../../services/api';
 import type { DiscoveryResult, DiscoveryCandidate, DismissedCandidate } from '../../services/api';
 import toast from 'react-hot-toast';

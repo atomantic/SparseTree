@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate } from '../../lib/router';
 import {
   Scan,
   Play,
@@ -17,7 +17,7 @@ import {
   Undo2,
   CheckCheck,
   XCircle,
-} from 'lucide-react';
+} from '../../lib/icons';
 import toast from 'react-hot-toast';
 import { api } from '../../services/api';
 import { AuditTreeView } from './AuditTreeView';

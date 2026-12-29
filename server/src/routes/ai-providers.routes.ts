@@ -1,6 +1,6 @@
-import { Router, type Response } from 'express';
-import { MAX_AI_TIMEOUT_MS } from '../services/ai-provider-transport.js';
-import { aiProvidersService, publicAiProvider } from '../services/ai-providers.service.js';
+import { createRouter, type Response } from '../lib/http.ts';
+import { MAX_AI_TIMEOUT_MS } from '../services/ai-provider-transport.ts';
+import { aiProvidersService, publicAiProvider } from '../services/ai-providers.service.ts';
 
 type ProviderInput = {
   name: string; type: 'api' | 'cli'; command?: string | null; args?: string[]; endpoint?: string | null;
@@ -67,7 +67,7 @@ function validateProvider(value: unknown, create: boolean): { data?: Partial<Pro
 }
 
 export function createAiProvidersRouter(service = aiProvidersService) {
-  const router = Router();
+  const router = createRouter();
   const send = (res: Response, provider: Awaited<ReturnType<typeof service.get>>, status = 200) => {
     if (provider) res.status(status).json(publicAiProvider(provider));
     else res.status(404).json({ error: 'Provider not found' });

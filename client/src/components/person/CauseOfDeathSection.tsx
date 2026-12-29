@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Skull, Sparkles } from 'lucide-react';
+import { Skull, Sparkles } from '../../lib/icons';
 import { EditableField } from '../ui/EditableField';
 import { deathsApi } from '../../services/deaths-api';
 import type { DeathInfo } from '../../services/deaths-api';

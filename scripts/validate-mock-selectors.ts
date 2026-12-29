@@ -1,4 +1,4 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env node
 
 /**
  * Mock Selector Validation Script
@@ -7,12 +7,12 @@
  * Run periodically to detect when providers update their DOM structure.
  *
  * Usage:
- *   npx tsx scripts/validate-mock-selectors.ts
- *   npx tsx scripts/validate-mock-selectors.ts --provider=wikitree
- *   npx tsx scripts/validate-mock-selectors.ts --dry-run
+ *   node scripts/validate-mock-selectors.ts
+ *   node scripts/validate-mock-selectors.ts --provider=wikitree
+ *   node scripts/validate-mock-selectors.ts --dry-run
  */
 
-import { chromium, Browser, Page } from 'playwright';
+import { chromium, type Browser, type Page } from 'playwright';
 import { readFileSync, writeFileSync, existsSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';

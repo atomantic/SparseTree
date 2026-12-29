@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from '../../lib/router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { VerificationItem, VerificationSavedDecision } from '@fsf/shared';
 import { verificationApi } from '../../services/verification-api';

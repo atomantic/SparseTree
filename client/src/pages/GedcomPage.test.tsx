@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter } from '../lib/router';
 import { afterEach, expect, it, vi } from 'vitest';
 import { api } from '../services/api';
 import { GedcomPage } from './GedcomPage';

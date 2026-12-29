@@ -1,5 +1,5 @@
 import { Fragment, lazy, Suspense, type ReactNode } from 'react';
-import { Routes, Route, Navigate, useParams } from 'react-router-dom';
+import { Routes, Route, Navigate, useParams } from './lib/router';
 import { Layout } from './components/layout/Layout';
 import { usePageTitle } from './hooks/usePageTitle';
 
