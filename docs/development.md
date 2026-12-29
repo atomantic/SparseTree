@@ -108,7 +108,7 @@ the photo migration after the import to recover any photos held in blob storage.
 
 #### Transfer local data from an older installation
 
-Stop application writes, rebuild provider identities in PostgreSQL, and then run
+Stop application writes, rebuild FamilySearch data in PostgreSQL, and then run
 the explicit one-time importer against the old database file. It opens the source
 read-only using Python's standard `sqlite3` module; the server and supported tools
 do not load a SQLite driver.
@@ -118,10 +118,16 @@ node scripts/migrate-local-data-to-postgres.ts --sqlite data/sparsetree.db --dry
 node scripts/migrate-local-data-to-postgres.ts --sqlite data/sparsetree.db
 ```
 
-Keep the legacy file as a backup until the imported data has been checked. The
-import is transactional, maps old identities to rebuilt PostgreSQL identities,
-and leaves the source file and blob files in place. There is no automatic import,
-conversion, or deletion of legacy database files.
+The importer maps people to their rebuilt FamilySearch identities and restores
+other provider IDs, people without a FamilySearch ID, their tree memberships,
+and non-FamilySearch relationships. The dry run reports what the import would
+copy and what PostgreSQL already has. Keep the legacy file and blob files as backups.
+
+If an older importer already completed and left some of this data behind, create
+a separate empty PostgreSQL database, apply migrations, rebuild FamilySearch,
+and run the import from the original SQLite snapshot using the new database URL.
+Keep the current database, including any changes made since the earlier import,
+until you have checked the recovered data and reconciled those changes.
 
 #### Backups and recovery
 

@@ -11,9 +11,11 @@ const connectionString = process.env.SPARSETREE_TEST_DATABASE_URL;
 const describePostgres = connectionString ? describe : describe.skip;
 const hash = 'a'.repeat(64);
 const legacySchema = `
-  CREATE TABLE person (person_id TEXT PRIMARY KEY, display_name TEXT NOT NULL, is_unusual_death INTEGER DEFAULT 0);
+  CREATE TABLE person (person_id TEXT PRIMARY KEY, display_name TEXT NOT NULL, birth_name TEXT, gender TEXT, living INTEGER DEFAULT 0,
+    bio TEXT, is_unusual_death INTEGER DEFAULT 0, created_at TEXT, updated_at TEXT);
   CREATE TABLE external_identity (person_id TEXT, source TEXT, external_id TEXT, url TEXT, confidence REAL, last_seen_at TEXT);
-  CREATE TABLE database_info (db_id TEXT, root_id TEXT, source_provider TEXT, max_generations INTEGER, person_count INTEGER, is_sample INTEGER);
+  CREATE TABLE database_info (db_id TEXT, root_id TEXT, root_name TEXT, source_provider TEXT, max_generations INTEGER,
+    person_count INTEGER, is_sample INTEGER, created_at TEXT, updated_at TEXT);
   CREATE TABLE database_membership (db_id TEXT, person_id TEXT, is_root INTEGER, generation INTEGER);
   CREATE TABLE vital_event (id INTEGER PRIMARY KEY, person_id TEXT, event_type TEXT, date_original TEXT, date_formal TEXT, date_year INTEGER, place TEXT, place_id TEXT, source TEXT, confidence REAL);
   CREATE TABLE claim (claim_id TEXT PRIMARY KEY, person_id TEXT, predicate TEXT, value_text TEXT, value_date TEXT, source TEXT, confidence REAL, created_at TEXT DEFAULT '2000-01-01 12:00:00');
@@ -162,6 +164,72 @@ describePostgres('explicit SQLite local-data import into PostgreSQL', () => {
     expect(await store.queryOne('SELECT lat, lng FROM place_geocode')).toEqual({ lat: 1.25, lng: 2.5 });
   });
 
+  it('imports non-FamilySearch identities, people, memberships, and relationships with their favorites', async () => {
+    modifyLegacy(`INSERT INTO person(person_id, display_name, birth_name, gender, living, bio, is_unusual_death, created_at, updated_at)
+        VALUES ('ancestry-parent', 'Recorded ancestor', 'Birth name', 'male', 1, 'Local biography', 1,
+          '1999-01-01 12:00:00', '2000-01-01 12:00:00');
+      INSERT INTO person(person_id, display_name) VALUES ('manual-spouse', 'Hand-added spouse'), ('standalone', 'Unlinked person');
+      INSERT INTO external_identity(person_id, source, external_id, url, confidence, last_seen_at) VALUES
+        ('old-person', 'ancestry', 'MATCHED', 'https://example.com/older', 0.5, '1999-01-01 12:00:00'),
+        ('old-person', 'wikitree', 'Old-Family-2', 'https://example.com/wikitree', 0.8, '2000-01-01 12:00:00'),
+        ('ancestry-parent', 'ancestry', 'PARENT', NULL, 1.0, NULL);
+      INSERT INTO database_membership(db_id, person_id, is_root, generation) VALUES
+        ('old-db', 'ancestry-parent', 0, 2), ('old-db', 'manual-spouse', 0, 1);
+      INSERT INTO parent_edge(child_id, parent_id, parent_role, source) VALUES
+        ('old-person', 'ancestry-parent', 'father', 'ancestry');
+      INSERT INTO spouse_edge(person1_id, person2_id, source) VALUES ('old-person', 'manual-spouse', 'manual');
+      INSERT INTO favorite(db_id, person_id, why_interesting, added_at)
+        VALUES ('old-db', 'ancestry-parent', 'Ancestor from Ancestry', '2000-01-01 12:00:00');`);
+    await store.run(`INSERT INTO external_identity(person_id, source, external_id, url, confidence)
+        VALUES ('new-person', 'ancestry', 'MATCHED', 'https://example.com/newer', 0.9);
+      INSERT INTO database_membership(db_id, person_id, is_root, generation) VALUES ('new-db', 'new-root', TRUE, 0);`);
+
+    const counts = { person: 3, external_identity: 2, database_membership: 2, parent_edge: 2, spouse_edge: 2, favorite: 2 };
+    expect(await importPostgresLocalData(filename, { store, dryRun: true })).toMatchObject({ imported: counts });
+    expect(await store.queryAll("SELECT person_id FROM person WHERE person_id IN ('ancestry-parent', 'manual-spouse', 'standalone')")).toEqual([]);
+    expect(await store.queryAll("SELECT external_id FROM external_identity WHERE external_id IN ('PARENT', 'Old-Family-2')")).toEqual([]);
+    expect(await importPostgresLocalData(filename, { store })).toMatchObject({ imported: counts, preserved: { external_identity: 1 } });
+    expect(await store.queryAll(`SELECT person_id, source, external_id, url, confidence, last_seen_at FROM external_identity
+      WHERE source <> 'familysearch' ORDER BY source, external_id`)).toEqual([
+      { person_id: 'new-person', source: 'ancestry', external_id: 'MATCHED', url: 'https://example.com/newer', confidence: 0.9, last_seen_at: null },
+      { person_id: 'ancestry-parent', source: 'ancestry', external_id: 'PARENT', url: null, confidence: 1, last_seen_at: null },
+      { person_id: 'new-person', source: 'wikitree', external_id: 'Old-Family-2', url: 'https://example.com/wikitree', confidence: 0.8, last_seen_at: new Date('2000-01-01T12:00:00Z') },
+    ]);
+    expect(await store.queryOne("SELECT * FROM person WHERE person_id = 'ancestry-parent'")).toMatchObject({
+      display_name: 'Recorded ancestor', birth_name: 'Birth name', gender: 'male', living: true, bio: 'Local biography',
+      is_unusual_death: true, created_at: new Date('1999-01-01T12:00:00Z'), updated_at: new Date('2000-01-01T12:00:00Z'),
+    });
+    expect(await store.queryOne("SELECT display_name FROM person WHERE person_id = 'standalone'")).toEqual({ display_name: 'Unlinked person' });
+    expect(await store.queryAll('SELECT db_id, person_id, is_root, generation FROM database_membership ORDER BY person_id')).toEqual([
+      { db_id: 'new-db', person_id: 'ancestry-parent', is_root: false, generation: 2 },
+      { db_id: 'new-db', person_id: 'manual-spouse', is_root: false, generation: 1 },
+      { db_id: 'new-db', person_id: 'new-root', is_root: true, generation: 0 },
+    ]);
+    expect(await store.queryOne("SELECT person_count FROM database_info WHERE db_id = 'new-db'")).toEqual({ person_count: 3 });
+    expect(await store.queryOne("SELECT child_id, parent_id, parent_role FROM parent_edge WHERE source = 'ancestry'"))
+      .toEqual({ child_id: 'new-person', parent_id: 'ancestry-parent', parent_role: 'father' });
+    expect(await store.queryOne("SELECT person1_id, person2_id FROM spouse_edge WHERE source = 'manual'"))
+      .toEqual({ person1_id: 'manual-spouse', person2_id: 'new-person' });
+    expect(await store.queryOne("SELECT db_id, why_interesting FROM favorite WHERE person_id = 'ancestry-parent'"))
+      .toEqual({ db_id: 'new-db', why_interesting: 'Ancestor from Ancestry' });
+  });
+
+  it('restores a tree rooted in a legacy-only person with both local and rebuilt members', async () => {
+    modifyLegacy(`INSERT INTO person(person_id, display_name) VALUES ('manual-root', 'Hand-added root');
+      INSERT INTO database_info(db_id, root_id, root_name, max_generations, person_count, is_sample)
+        VALUES ('manual-tree', 'manual-root', 'Hand-added root', 5, 17, 0);
+      INSERT INTO database_membership(db_id, person_id, is_root, generation) VALUES
+        ('manual-tree', 'old-person', 0, 1), ('manual-tree', 'manual-root', 1, 0);`);
+
+    expect(await importPostgresLocalData(filename, { store })).toMatchObject({
+      imported: { person: 1, database_info: 1, database_membership: 2 },
+    });
+    expect(await store.queryOne("SELECT root_id, root_name, person_count, max_generations FROM database_info WHERE db_id = 'manual-tree'"))
+      .toEqual({ root_id: 'manual-root', root_name: 'Hand-added root', person_count: 2, max_generations: 5 });
+    expect(await store.queryAll("SELECT person_id, is_root, generation FROM database_membership WHERE db_id = 'manual-tree' ORDER BY person_id"))
+      .toEqual([{ person_id: 'manual-root', is_root: true, generation: 0 }, { person_id: 'new-person', is_root: false, generation: 1 }]);
+  });
+
   it('imports a snapshot with over 128 MiB of unused provider facts', async () => {
     // ASCII padding alone exceeds the old JSON output limit. SQLite builds the
     // fixture without allocating a large string in the test process.
@@ -170,6 +238,7 @@ describePostgres('explicit SQLite local-data import into PostgreSQL', () => {
       )
       INSERT INTO claim(claim_id, person_id, predicate, value_text, source)
       SELECT 'unused-' || n, 'old-person', 'bio', printf('%1048576s', 'x'), 'familysearch' FROM sequence;
+      UPDATE person SET bio = printf('%65536s', 'x') WHERE person_id = 'old-person';
       INSERT INTO vital_event(id, person_id, event_type, source) VALUES (99, 'old-other', 'burial', 'familysearch');
       INSERT INTO parent_edge(child_id, parent_id, source) VALUES ('old-root', 'old-other', 'familysearch');
       INSERT INTO spouse_edge(person1_id, person2_id, source) VALUES ('old-person', 'old-other', 'familysearch');`);
@@ -281,11 +350,12 @@ describePostgres('explicit SQLite local-data import into PostgreSQL', () => {
     expect(await store.queryOne('SELECT COUNT(*)::int AS count FROM favorite')).toEqual({ count: 1 });
   });
 
-  it('aborts all writes when any local edit has an unmapped person', async () => {
-    modifyLegacy(`INSERT INTO person(person_id, display_name) VALUES ('unmapped', 'Unmapped');
-      INSERT INTO local_override(override_id, entity_type, entity_id, field_name, override_value) VALUES ('bad', 'person', 'unmapped', 'bio', 'Keep me');`);
+  it('aborts all writes when a FamilySearch person was not rebuilt, even with the same person ID', async () => {
+    modifyLegacy(`INSERT INTO person(person_id, display_name) VALUES ('standalone', 'Unlinked person');
+      INSERT INTO external_identity(person_id, source, external_id) VALUES ('same-id', 'familysearch', 'MISSING');`);
     await expect(importPostgresLocalData(filename, { store })).rejects.toThrow('unmapped or ambiguous person');
     await assertRolledBack();
+    expect(await store.queryOne("SELECT person_id FROM person WHERE person_id = 'standalone'")).toBeUndefined();
   });
 
   it('aborts when provider identities disagree about the target person', async () => {

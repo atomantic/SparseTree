@@ -15,12 +15,14 @@ TABLES = (
 )
 
 
-# These columns are used only for identity reconciliation and the unusual-death flag.
+# Keep the columns used for identity reconciliation and local-data transfer.
 PROJECTIONS = {
-    'person': ('person_id', 'is_unusual_death'),
-    'external_identity': ('person_id', 'source', 'external_id'),
-    'database_info': ('db_id', 'root_id', 'source_provider'),
-    'database_membership': ('db_id', 'person_id', 'is_root'),
+    'person': ('person_id', 'display_name', 'birth_name', 'gender', 'living', 'bio',
+               'is_unusual_death', 'created_at', 'updated_at'),
+    'external_identity': ('person_id', 'source', 'external_id', 'url', 'confidence', 'last_seen_at'),
+    'database_info': ('db_id', 'root_id', 'root_name', 'source_provider', 'max_generations',
+                      'is_sample', 'created_at', 'updated_at'),
+    'database_membership': ('db_id', 'person_id', 'is_root', 'generation'),
 }
 OVERRIDABLE = {'vital_event': 'id', 'claim': 'claim_id'}
 
@@ -33,11 +35,17 @@ def rows_for(source, table, tables):
         available = {row['name'] for row in source.execute(f'PRAGMA table_info("{table}")')}
         selected = [column for column in PROJECTIONS[table] if column in available]
         if selected:
+            if table == 'person' and 'bio' in selected and 'external_identity' in tables:
+                # Rebuilt FamilySearch people do not need their potentially large legacy biographies.
+                selected[selected.index('bio')] = """CASE WHEN EXISTS (
+                    SELECT 1 FROM external_identity WHERE external_identity.person_id = person.person_id
+                    AND source = 'familysearch'
+                ) THEN NULL ELSE bio END AS bio"""
             columns = ', '.join(selected)
 
     query = f'SELECT {columns} FROM "{table}"'
     if table in ('parent_edge', 'spouse_edge'):
-        query += " WHERE source = 'local'"
+        query += " WHERE source IS NOT 'familysearch'"
     elif table in OVERRIDABLE:
         query += " WHERE source = 'local'"
         if 'local_override' in tables:
