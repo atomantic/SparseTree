@@ -190,10 +190,10 @@ export function createAuditPersistence(store: AuditStore) {
     { runId, owner, status: error ? 'error' : 'paused', error: error ?? null },
   );
 
-  const getIssues = async (dbId: string, filters: { type?: AuditIssueType; severity?: AuditIssueSeverity; status?: string; runId?: string } = {}) => {
+  const getIssues = async (dbId: string, filters: { type?: AuditIssueType; severity?: AuditIssueSeverity; status?: string; runId?: string; personId?: string } = {}) => {
     const conditions = ['ar.db_id = @dbId'];
     const params: Record<string, unknown> = { dbId: await dbKey(dbId) };
-    for (const [key, column] of [['type', 'issue_type'], ['severity', 'severity'], ['status', 'status'], ['runId', 'run_id']] as const) {
+    for (const [key, column] of [['type', 'issue_type'], ['severity', 'severity'], ['status', 'status'], ['runId', 'run_id'], ['personId', 'person_id']] as const) {
       if (filters[key]) { conditions.push(`ai.${column} = @${key}`); params[key] = filters[key]; }
     }
     return (await store.queryAll<IssueRow>(
