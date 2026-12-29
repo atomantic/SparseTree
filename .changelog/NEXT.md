@@ -2,6 +2,8 @@
 
 - **[issue-364] Pan and zoom family trees without D3** — All four tree views share mouse and touch navigation. Sparse-tree cards open from the keyboard, and the vertical view gains a reset control.
 
+- **[issue-365] Draw the migration map without Leaflet** — Explore the same light and dark maps with shared pan and zoom controls, keyboard-accessible ancestor markers, and person details.
+
 - **[issue-367] Replace react-hot-toast with a local notifier** — Toasts keep their durations, IDs, hover pause, theme colors, and screen reader announcements without react-hot-toast or goober.
 
 - **[issue-431] Keep the full tree when refreshing fewer generations** — Max Gens limits the refresh and keeps previously saved people in JSON and PostgreSQL.
@@ -143,6 +145,8 @@
 - The app now falls back to reading family-tree data from JSON files when the SQLite database driver can't be loaded, instead of every page failing to load. Previously a missing/incompatible native SQLite binary caused all data endpoints (and avatars on the dashboard and sidebar) to return errors.
 
 ## Internal
+
+- **[issue-404] Test production page readers** — Scraper tests run the Ancestry and FamilySearch readers on synthetic pages. Removed the unused mock selector checks and the coverage upload that had no generated report.
 
 - **[issue-461] Test FamilySearch and Ancestry uploads** — Offline browser tests check submitted names, dates, and places. PostgreSQL tests verify the upload comparison after local edits and for living people.
 
