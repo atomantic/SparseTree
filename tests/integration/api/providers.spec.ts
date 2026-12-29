@@ -5,7 +5,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   providerService: {
     checkSession: vi.fn(),
-    discoverTrees: vi.fn(),
     ensureAuthenticated: vi.fn(),
   },
 }));
@@ -28,7 +27,7 @@ const app = express();
 app.use(express.json());
 app.use('/api/scrape-providers', providerRouter);
 
-const failure = (operation: 'check-session' | 'discover-trees', message: string) => ({
+const failure = (operation: 'check-session', message: string) => ({
   success: false as const,
   error: {
     code: 'PROVIDER_OPERATION_FAILED' as const,
@@ -99,34 +98,4 @@ describe('Provider routes', () => {
     });
   });
 
-  it('returns an empty tree list only when discovery succeeded', async () => {
-    mocks.providerService.discoverTrees.mockResolvedValue({ success: true, data: [] });
-
-    const response = await request(app)
-      .get('/api/scrape-providers/familysearch/trees')
-      .expect(200);
-
-    expect(response.body).toEqual({ success: true, data: [] });
-  });
-
-  it('returns a non-2xx error envelope when tree discovery fails', async () => {
-    mocks.providerService.discoverTrees.mockResolvedValue(
-      failure('discover-trees', 'Tree scraper failed')
-    );
-
-    const response = await request(app)
-      .get('/api/scrape-providers/familysearch/trees')
-      .expect(503);
-
-    expect(response.body).toEqual({
-      success: false,
-      error: 'Tree scraper failed',
-      details: {
-        code: 'PROVIDER_OPERATION_FAILED',
-        provider: 'familysearch',
-        operation: 'discover-trees',
-        message: 'Tree scraper failed',
-      },
-    });
-  });
 });

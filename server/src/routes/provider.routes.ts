@@ -4,7 +4,6 @@ import { providerService } from '../services/provider.service';
 import { browserService } from '../services/browser.service';
 import { credentialsService } from '../services/credentials.service';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { initSSE } from '../utils/sseHelpers.js';
 
 const router = Router();
 
@@ -79,92 +78,6 @@ router.post('/:provider/login', async (req: Request, res: Response) => {
   }
 
   res.json({ success: true, data: result });
-});
-
-/**
- * List available trees for provider
- */
-router.get('/:provider/trees', async (req: Request, res: Response) => {
-  const { provider } = req.params as { provider: BuiltInProvider };
-
-  const result = await providerService.discoverTrees(provider);
-  if (!result.success) {
-    res.status(503).json({
-      success: false,
-      error: result.error.message,
-      details: result.error
-    });
-    return;
-  }
-
-  res.json({ success: true, data: result.data });
-});
-
-/**
- * Scrape a single person (returns scraped data)
- */
-router.post('/:provider/scrape/:personId', async (req: Request, res: Response) => {
-  const { provider, personId } = req.params as { provider: BuiltInProvider; personId: string };
-
-  const scraper = providerService.getScraper(provider);
-
-  if (!browserService.isConnected()) {
-    await browserService.connect().catch(() => null);
-  }
-
-  if (!browserService.isConnected()) {
-    res.status(503).json({ success: false, error: 'Browser not connected' });
-    return;
-  }
-
-  const page = await browserService.getWorkerPage();
-  const data = await scraper.scrapePersonById(page, personId)
-    .catch(err => ({ error: err.message }));
-
-  if ('error' in data) {
-    res.status(500).json({ success: false, error: data.error });
-    return;
-  }
-
-  res.json({ success: true, data });
-});
-
-/**
- * SSE endpoint for scraping with progress
- */
-router.get('/:provider/scrape/:personId', async (req: Request, res: Response) => {
-  const { provider, personId } = req.params as { provider: BuiltInProvider; personId: string };
-
-  const sendEvent = initSSE(res);
-
-  sendEvent('started', { provider, personId });
-
-  const scraper = providerService.getScraper(provider);
-
-  if (!browserService.isConnected()) {
-    await browserService.connect().catch(() => null);
-  }
-
-  if (!browserService.isConnected()) {
-    sendEvent('error', { message: 'Browser not connected' });
-    res.end();
-    return;
-  }
-
-  const page = await browserService.getWorkerPage();
-
-  sendEvent('progress', { phase: 'navigating', message: 'Loading page...' });
-
-  const data = await scraper.scrapePersonById(page, personId)
-    .catch(err => ({ error: err.message }));
-
-  if ('error' in data) {
-    sendEvent('error', { message: data.error });
-  } else {
-    sendEvent('complete', data);
-  }
-
-  res.end();
 });
 
 /**

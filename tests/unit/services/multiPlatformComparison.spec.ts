@@ -11,7 +11,6 @@ const mocks = vi.hoisted(() => ({
     close: vi.fn(),
   },
   scraper: {
-    displayName: 'Ancestry',
     scrapePersonById: vi.fn(),
   },
   browserService: {
@@ -59,6 +58,7 @@ vi.mock('../../../server/src/services/browser.service.js', () => ({
 
 vi.mock('../../../server/src/services/scrapers/index.js', () => ({
   getScraper: vi.fn(() => mocks.scraper),
+  getProviderInfo: vi.fn(provider => ({ displayName: provider === 'ancestry' ? 'Ancestry' : 'WikiTree' })),
 }));
 
 vi.mock('../../../server/src/services/augmentation.service.js', () => ({
@@ -317,11 +317,11 @@ describe('multiPlatformComparisonService.getProviderData', () => {
 
 describe('provider person navigation', () => {
   it.each([
-    { scraper: ancestryScraper, status: 404 },
-    { scraper: ancestryScraper, status: 503 },
-    { scraper: wikiTreeScraper, status: 404 },
-    { scraper: wikiTreeScraper, status: 503 },
-  ])('rejects HTTP $status from $scraper.displayName before parsing', async ({ scraper, status }) => {
+    { scraper: ancestryScraper, displayName: 'Ancestry', status: 404 },
+    { scraper: ancestryScraper, displayName: 'Ancestry', status: 503 },
+    { scraper: wikiTreeScraper, displayName: 'WikiTree', status: 404 },
+    { scraper: wikiTreeScraper, displayName: 'WikiTree', status: 503 },
+  ])('rejects HTTP $status from $scraper.displayName before parsing', async ({ scraper, displayName, status }) => {
     const page = {
       url: () => 'https://www.ancestry.com/family-tree/tree/123',
       goto: vi.fn().mockResolvedValue({ ok: () => false, status: () => status }),
@@ -329,7 +329,7 @@ describe('provider person navigation', () => {
     };
 
     await expect(scraper.scrapePersonById(page as unknown as Page, '456'))
-      .rejects.toThrow(`${scraper.displayName} profile request failed (HTTP ${status})`);
+      .rejects.toThrow(`${displayName} profile request failed (HTTP ${status})`);
     expect(page.waitForTimeout).not.toHaveBeenCalled();
   });
 });

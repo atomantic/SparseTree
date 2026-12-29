@@ -207,14 +207,4 @@ router.get('/photos/:personId', async (req: Request<{ personId: string }>, res: 
   fs.createReadStream(photoPath).pipe(res);
 });
 
-// Check if photo exists
-router.get('/photos/:personId/exists', async (req: Request<{ personId: string }>, res: Response) => {
-  const personId = sanitizePersonId(req.params.personId);
-  const exists = scraperService.hasPhoto(personId);
-  const fsExists = scraperService.hasFsPhoto(personId);
-  // Disable caching so changes are detected immediately
-  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-  res.json({ success: true, data: { exists, fsExists } });
-});
-
 export const browserRouter = router;

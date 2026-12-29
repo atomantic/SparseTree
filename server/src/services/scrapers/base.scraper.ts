@@ -1,5 +1,5 @@
 import { Page } from 'playwright';
-import type { BuiltInProvider, ProviderTreeInfo, ScrapedPersonData } from '@fsf/shared';
+import type { BuiltInProvider, ScrapedPersonData } from '@fsf/shared';
 
 /**
  * Login form selectors for auto-login
@@ -11,8 +11,6 @@ export interface LoginSelectors {
   passwordInput: string;
   /** Selector for submit button */
   submitButton: string;
-  /** Selector that indicates successful login (visible when logged in) */
-  successIndicator: string;
   /** Optional selector that indicates login error */
   errorIndicator?: string;
 }
@@ -25,17 +23,8 @@ export interface ProviderScraper {
   /** Provider identifier */
   readonly provider: BuiltInProvider;
 
-  /** Human-readable provider name */
-  readonly displayName: string;
-
   /** URL to provider login page */
   readonly loginUrl: string;
-
-  /** URL pattern for tree pages (with placeholders) */
-  readonly treeUrlPattern: string;
-
-  /** Login form selectors for auto-login */
-  readonly loginSelectors: LoginSelectors;
 
   /**
    * Check if user is logged in to this provider
@@ -48,14 +37,9 @@ export interface ProviderScraper {
   getLoggedInUser(page: Page): Promise<{ name?: string; userId?: string } | null>;
 
   /**
-   * List available trees for the user (if provider supports multiple trees)
-   */
-  listTrees(page: Page): Promise<ProviderTreeInfo[]>;
-
-  /**
    * Scrape a single person by their external ID
    */
-  scrapePersonById(page: Page, externalId: string): Promise<ScrapedPersonData>;
+  scrapePersonById?(page: Page, externalId: string): Promise<ScrapedPersonData>;
 
   /**
    * Extract parent external IDs and names from a person's provider page.
@@ -69,39 +53,11 @@ export interface ProviderScraper {
   }>;
 
   /**
-   * Build URL to view a person on this provider
-   */
-  getPersonUrl(externalId: string): string;
-
-  /**
-   * Build URL to edit a person on this provider
-   */
-  getPersonEditUrl(externalId: string): string;
-
-  /**
    * Perform login with credentials
    * Returns true if login succeeded, false otherwise
    */
   performLogin(page: Page, username: string, password: string): Promise<boolean>;
 }
-
-/**
- * Progress callback for scraping operations
- */
-export interface ScrapeProgress {
-  phase: 'connecting' | 'navigating' | 'scraping' | 'downloading' | 'complete' | 'error';
-  message: string;
-  personId?: string;
-  data?: ScrapedPersonData;
-  error?: string;
-  generation?: number;
-  progress?: {
-    current: number;
-    total?: number;
-  };
-}
-
-export type ProgressCallback = (progress: ScrapeProgress) => void;
 
 /**
  * Provider metadata for UI display
@@ -111,7 +67,6 @@ export interface ProviderInfo {
   displayName: string;
   loginUrl: string;
   treeUrlPattern: string;
-  logoUrl?: string;
   supportsMultipleTrees: boolean;
   rateLimitDefaults: {
     minDelayMs: number;

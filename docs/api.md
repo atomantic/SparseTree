@@ -106,8 +106,6 @@ Backend runs on port 6374 by default. SparseTree JSON endpoints use the envelope
 | GET | `/api/scrape-providers/:provider` | Get provider config |
 | POST | `/api/scrape-providers/:provider/check-session` | Check login status |
 | POST | `/api/scrape-providers/:provider/login` | Open login page |
-| GET | `/api/scrape-providers/:provider/trees` | List available trees |
-| POST | `/api/scrape-providers/:provider/scrape/:personId` | Scrape person |
 
 ### Provider Credentials
 
@@ -249,7 +247,6 @@ canonical person also clears decisions about that person and their links.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/scrape-providers/:provider/scrape/:personId` | Get cached scrape data for a person |
 
 ## Additional AI Discovery Endpoints
 
