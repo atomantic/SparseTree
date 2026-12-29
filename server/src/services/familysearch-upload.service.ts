@@ -14,6 +14,7 @@ import { localOverrideService } from './local-override.service.js';
 import { idMappingService } from './id-mapping.service.js';
 import { familySearchRefreshService } from './familysearch-refresh.service.js';
 import { postgresService } from '../db/postgres.service.js';
+import { providerService } from './provider.service.js';
 import { logger, urlForLog } from '../lib/logger.js';
 import { DATA_DIR, PHOTOS_DIR, findLocalPhoto, hasLocalPhoto, localPhotoRoute } from '../utils/paths.js';
 
@@ -575,6 +576,9 @@ export const familySearchUploadService = {
       logger.auth('upload', 'Not on login page, no login needed');
       return null;
     }
+
+    const autoLoginError = providerService.getAutoLoginError('familysearch');
+    if (autoLoginError) throw new Error(autoLoginError);
 
     logger.auth('upload', '🔐 Login page detected, looking for Google button...');
 

@@ -59,6 +59,8 @@
 
 ## Browser automation
 
+- **[issue-379] Respect provider auto-login settings** — Background jobs need auto-login enabled to sign in when a provider session expires. Existing sessions and the Providers page’s Login Now actions still work with auto-login off.
+
 - **[issue-403] Report Ancestry hints that could not be saved** — Hint counts include confirmed saves, and the person page shows the first failure even when other hints were saved.
 
 - **[issue-456] Ancestry name uploads preserve known surnames** — Quick Edit uses the existing surname to split names and reports an error when the split is ambiguous.
