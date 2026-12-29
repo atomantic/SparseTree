@@ -471,8 +471,9 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
       fieldName,
     });
     await refreshOverrides();
+    await reload();
     toast.success('Reverted to original');
-  }, [dbId, personId, refreshOverrides]);
+  }, [dbId, personId, refreshOverrides, reload]);
 
   const handleSaveVitalEventField = useCallback(async (eventType: string, fieldName: string, value: string, originalValue: string | null) => {
     await api.setPersonOverride(dbId, personId, {
@@ -491,8 +492,9 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
       fieldName: `${eventType}_${fieldName}`,
     });
     await refreshOverrides();
+    await reload();
     toast.success('Reverted to original');
-  }, [dbId, personId, refreshOverrides]);
+  }, [dbId, personId, refreshOverrides, reload]);
 
   const handleAddClaim = useCallback(async (predicate: string, value: string) => {
     try {
