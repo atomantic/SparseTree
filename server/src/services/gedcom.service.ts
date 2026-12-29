@@ -478,24 +478,6 @@ export const gedcomService = {
     return person;
   },
 
-  /**
-   * Convert a Person to GEDCOM person
-   */
-  personToGedcom(person: Person, id: string): GedcomPerson {
-    const nameParts = parseNameParts(person.name);
-
-    return {
-      id,
-      name: person.name,
-      givenName: nameParts.given,
-      surname: nameParts.surname,
-      gender: person.gender === 'male' ? 'M' : person.gender === 'female' ? 'F' : 'U',
-      birth: person.birth ? { date: person.birth.date, place: person.birth.place } : undefined,
-      death: person.death ? { date: person.death.date, place: person.death.place } : undefined,
-      burial: person.burial ? { date: person.burial.date, place: person.burial.place } : undefined,
-      notes: person.bio
-    };
-  }
 };
 
 /**

@@ -827,10 +827,6 @@ export interface UploadComparisonResult {
   };
 }
 
-export interface UploadToFamilySearchRequest {
-  fields: string[];  // Selected fields to upload
-}
-
 export interface UploadToFamilySearchResult {
   success: boolean;
   uploaded: string[];

@@ -183,8 +183,6 @@ describePostgres('PostgreSQL relationship and identity services', () => {
     expect(await identities.batchGetCanonicalIds('familysearch', ['ROOT-152', 'missing'])).toEqual(new Map([['ROOT-152', root]]));
     const response = await request(app()).get(`/api/persons/${root}/ROOT-152/identities`).expect(200);
     expect(response.body.data.identities).toContainEqual(expect.objectContaining({ source: 'ancestry', externalId: 'same-id' }));
-    expect(await personService.inferParentRole(father)).toBe('father');
-    expect(await personService.inferParentRole(mother)).toBe('mother');
     expect(await identities.resolveId('missing')).toBeUndefined();
   });
 
@@ -203,10 +201,6 @@ describePostgres('PostgreSQL relationship and identity services', () => {
 
   it('walks cycles under the existing depth bounds and returns resolved path metadata', async () => {
     await store.run("INSERT INTO parent_edge (child_id, parent_id, parent_role) VALUES (@father, @root, 'mother')", { father, root });
-    expect(await pathService.findAncestors(root, 'ROOT-152', 100)).toEqual([{ id: father, depth: 1 }, { id: mother, depth: 1 }]);
-    expect(await pathService.findDescendants(root, father, 100)).toEqual([{ id: root, depth: 1 }]);
-    expect(await pathService.findAncestors(root, root, 0)).toEqual([]);
-    expect(await pathService.findAncestors(root, 'missing', 10)).toEqual([]);
     for (const method of ['shortest', 'longest', 'random'] as const) {
       const result = await pathService.findPath(root, root, father, method);
       expect(result.path[0].name).toBe('Root Person');

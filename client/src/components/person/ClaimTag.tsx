@@ -1,4 +1,10 @@
-import type { ListItem } from '../ui/EditableList';
+export interface ListItem {
+  id: string;
+  value: string;
+  source: string;
+  isOverridden?: boolean;
+  originalValue?: string;
+}
 
 interface ClaimTagProps {
   item: ListItem;

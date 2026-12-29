@@ -10,8 +10,6 @@ import { usePageTitle } from '../../hooks/usePageTitle';
 import { useSidebar } from '../../context/SidebarContext';
 import { EditableField } from '../ui/EditableField';
 import { EditableDate } from '../ui/EditableDate';
-import type { ListItem } from '../ui/EditableList';
-import type { VitalEventOverrides } from './VitalEventCard';
 import { VitalPlace } from './VitalPlace';
 import { UploadToFamilySearchDialog } from './UploadToFamilySearchDialog';
 import { UploadToAncestryDialog } from './UploadToAncestryDialog';
@@ -23,7 +21,20 @@ import type { RelationshipType } from '../../types/relationship';
 
 import { PersonAuditIssues } from './PersonAuditIssues';
 import { CauseOfDeathSection } from './CauseOfDeathSection';
-import { ClaimTag } from './ClaimTag';
+import { ClaimTag, type ListItem } from './ClaimTag';
+
+interface VitalEventOverrides {
+  date?: {
+    value: string | null;
+    originalValue: string | null;
+    isOverridden: boolean;
+  };
+  place?: {
+    value: string | null;
+    originalValue: string | null;
+    isOverridden: boolean;
+  };
+}
 
 interface CachedLineage {
   path: PathResult;
@@ -371,15 +382,13 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
       if (result.hintsProcessed > 0) {
         toast.success(`Processed ${result.hintsProcessed} free hints on Ancestry`);
         // Refresh data from Ancestry after processing hints
-        await handleRefreshProvider('ancestry');
+        await api.refreshFromProvider(dbId, personId, 'ancestry').catch(err => {
+          toast.error(`Failed to refresh from Ancestry: ${err.message}`);
+        });
       }
     }
 
     setHintsProcessing(false);
-  };
-
-  const handleRefreshProvider = async (provider: 'ancestry' | 'wikitree' | 'familysearch') => {
-    await api.refreshFromProvider(dbId, personId, provider).catch(() => null);
   };
 
   // =============================================================================
@@ -514,7 +523,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
     };
   };
 
-  // Build ListItem array from claims for EditableList
+  // Build list item data from claims
   const buildClaimsListItems = (predicate: string): ListItem[] => {
     return claims
       .filter(c => c.predicate === predicate)

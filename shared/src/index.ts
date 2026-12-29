@@ -10,25 +10,6 @@ export interface VitalEvent {
 // Expanded Data Model (Phase 15.6+)
 // ============================================================================
 
-// Note - for LifeSketch, stories, research notes
-export interface Note {
-  noteId: string;              // ULID
-  personId: string;
-  noteType: string;            // 'life_sketch', 'research', 'story', 'memorial', 'custom'
-  title?: string;
-  content: string;
-  contentType?: string;        // 'text', 'markdown', 'html'
-  language?: string;
-
-  // Provenance
-  source: string;              // 'familysearch', 'local', 'ai_generated'
-  sourceId?: string;           // Provider's note/memory ID
-  author?: string;
-
-  createdAt?: string;
-  updatedAt?: string;
-}
-
 // Local override - user edits that survive re-sync from providers
 export interface LocalOverride {
   overrideId: string;          // ULID
@@ -366,16 +347,6 @@ export interface PersonAugmentation {
   favorite?: FavoriteData;
 
   updatedAt: string;
-}
-
-// Claim/fact with provenance
-export interface Claim {
-  claimId: string;             // ULID
-  predicate: string;           // 'occupation', 'religion', 'alias', etc.
-  valueText?: string;
-  valueDate?: string;
-  source?: string;
-  confidence?: number;
 }
 
 // Graph database format (db-{id}.json)

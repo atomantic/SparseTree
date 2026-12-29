@@ -63,18 +63,6 @@ async function getPathToAncestorWithLineage(rootId: string, ancestorId: string, 
 }
 
 /**
- * Determine the overall lineage of a path based on the first step from root
- */
-function getPathLineage(path: PathStep[]): 'paternal' | 'maternal' | 'unknown' {
-  if (path.length < 2) return 'unknown';
-  const firstStep = path[1]?.roleFromPrevious;
-  if (firstStep === 'father') return 'paternal';
-  if (firstStep === 'mother') return 'maternal';
-  return 'unknown';
-}
-
-
-/**
  * Get photo URL for a person
  */
 export function getPhotoUrl(personId: string, photosDir = PHOTOS_DIR): string | undefined {

@@ -30,6 +30,43 @@ const data: AncestryTreeResult = {
 afterEach(cleanup);
 
 describe('ancestry tree focus', () => {
+  it('limits horizontal ancestors to the selected generation count and follows newly loaded depth', () => {
+    const fifthGeneration = { ...father, id: 'fifth-generation', name: 'Fifth Generation' };
+    const fourthGeneration = { ...father, id: 'fourth-generation', name: 'Fourth Generation' };
+    const fullTree: AncestryTreeResult = {
+      ...data,
+      parentUnits: [{
+        id: 'parents', generation: 1, father,
+        fatherParentUnits: [{
+          id: 'grandparents', generation: 2, father: grandfather,
+          fatherParentUnits: [{
+            id: 'great-grandparents', generation: 3, father: greatGrandfather,
+            fatherParentUnits: [{
+              id: 'fourth-generation-parents', generation: 4, father: fourthGeneration,
+              fatherParentUnits: [{ id: 'fifth-generation-parents', generation: 5, father: fifthGeneration }],
+            }],
+          }],
+        }],
+      }],
+    };
+    const view = (treeData: AncestryTreeResult) => (
+      <MemoryRouter><HorizontalPedigreeView data={treeData} dbId="example" /></MemoryRouter>
+    );
+    const { rerender } = render(view(fullTree));
+
+    expect(screen.getByText('4', { selector: 'span' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /^Fourth Generation/ })).toBeTruthy();
+
+    fireEvent.click(screen.getByTitle('Show fewer generations'));
+    fireEvent.click(screen.getByTitle('Show fewer generations'));
+    expect(screen.getByText('2', { selector: 'span' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /^Great Grandfather/ })).toBeNull();
+
+    rerender(view({ ...fullTree, maxGenerationLoaded: 5 }));
+    expect(screen.getByText('5', { selector: 'span' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /^Fifth Generation/ })).toBeTruthy();
+  });
+
   it.each([
     ['one parent', undefined],
     ['two parents', greatGrandmother],

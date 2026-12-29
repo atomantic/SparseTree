@@ -96,6 +96,11 @@ applied migration whose source changes is rejected. Rebuilds are transactional a
 preserve canonical IDs and local rows. To rebuild a clean store, first create an
 empty PostgreSQL database, then run the migration and rebuild commands above.
 
+If you saved photos before enabling PostgreSQL, run the
+[photo filename migration](./cli.md#migrate-saved-photo-filenames) after the rebuild
+so those photos appear on person pages. If you also import a legacy database, run
+the photo migration after the import to recover any photos held in blob storage.
+
 #### Transfer local data from an older installation
 
 Stop application writes, rebuild provider identities in PostgreSQL, and then run

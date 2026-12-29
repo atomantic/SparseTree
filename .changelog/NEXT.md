@@ -1,5 +1,11 @@
 # Unreleased Changes
 
+- **[issue-426] Clear tree-scoped page results when switching trees** — Search, Find Path, and Data Integrity remount for a different tree, clearing results while preserving state across tabs within the same tree.
+
+- **[issue-419] Load more ancestors in Focus view** — Focus navigation fetches a person's parents when reaching the loaded generation limit and shows a loading state until they arrive.
+
+- **[issue-410] Remove unused code** — Deleted unused components, service methods, shared types, and test helpers while keeping the types still used by the person page.
+
 - **[issue-360] Replace small dependencies with Node built-ins** — CLI parsing, terminal colors, ULID generation, CORS handling, SQLite test storage, and route input checks now use Node APIs or local validation, removing the six direct packages and their type packages.
 - **[issue-391] Show failed searches clearly** — Search errors announce the failure, clear earlier results, and offer a retry with the same filters.
 - **[issue-400] Keep FamilySearch photos on the selected person** — Portrait lookup now checks only the person's portrait control and header. Previously saved photos may be wrong; review identical `*-familysearch.*` files belonging to two people.
@@ -54,6 +60,8 @@
 - **[issue-336] Person page controls have clear accessible names** — Edit, save, cancel, revert, provider-use, add, and audit actions identify their field or finding; the person name and family sections are headings, and invalid dates are announced.
 
 - **[issue-417] Show newly loaded ancestors in Columns view** — Expanding a branch reveals new generations and updates the loaded depth. The visible-generation controls can hide and restore columns.
+
+- **[issue-418] Make horizontal generation controls work** — The horizontal pedigree starts at the loaded depth, limits visible ancestors to the selected generation count, and updates when more ancestors load.
 
 - **[issue-427] Search pagination keeps submitted filters** — Next and Previous keep browsing the same results while you edit the fields. Search and Enter apply the edits from page 1.
 
@@ -179,6 +187,8 @@
 - Unlinked provider issue detail shows linked providers with checkmarks and missing provider as addition
 
 ## Fixed
+
+- **[issue-434] Keep saved profiles when provider downloads fail** — Failed Ancestry and WikiTree downloads show the reason and preserve saved facts and photos.
 
 - **[issue-377] Show accurate Tree Auditor summary counts** — Summary cards use database-wide SQL counts on page load and refresh after audits and issue or change updates.
 
@@ -307,3 +317,5 @@
 - Removed unused person relationship endpoints and their unused client dialog. Adding relatives continues through the checked `link-relationship` route; `unlink-relationship` remains available.
 - Removed unused ancestry hint progress, status, and cancel endpoints. Single-person hint processing remains available.
 - Removed the legacy genealogy provider registry API and service. Existing `data/genealogy-providers.json` files are no longer read or modified; the provider screen continues to use `/api/scrape-providers`.
+
+- **[issue-451] Restore saved photos after enabling PostgreSQL** — Migrate FamilySearch photo filenames and recover pictures previously moved to blob storage while preserving existing photos.

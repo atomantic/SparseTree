@@ -611,29 +611,28 @@ export const multiPlatformComparisonService = {
 
     // Scrape from provider - use the linked URL if available
     const scraper = getScraper(provider);
-    const personUrl = platformRef.url || `https://www.${provider}.com`;
     logger.browser('compare', `Scraping ${provider} profile for ${canonicalId}`);
     const page = await browserService.createPage();
-    let scrapedData: ScrapedPersonData | null = null;
+    let scrapedData: ScrapedPersonData;
 
     try {
       if (provider === 'ancestry' && platformRef.url) {
-        await page.goto(platformRef.url, { waitUntil: 'domcontentloaded' });
+        const response = await page.goto(platformRef.url, { waitUntil: 'domcontentloaded' });
+        if (response && !response.ok()) {
+          throw new Error(`Ancestry profile request failed (HTTP ${response.status()})`);
+        }
         await page.waitForTimeout(2000);
       }
 
-      scrapedData = await scraper.scrapePersonById(page, externalId).catch(err => {
-        logger.error('compare', `Failed to scrape ${provider}/${externalId}: ${err.message}`);
-        return null;
-      });
+      scrapedData = await scraper.scrapePersonById(page, externalId);
     } finally {
       await page.close().catch(err => {
         logger.warn('compare', `Failed to close scrape page for ${provider}/${externalId}: ${err.message}`);
       });
     }
 
-    if (!scrapedData) {
-      return null;
+    if (!scrapedData.name?.trim()) {
+      throw new Error(`${scraper.displayName} profile has no person name`);
     }
 
     // Extract tree ID for Ancestry parent URLs

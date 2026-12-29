@@ -6,6 +6,12 @@ import { logger } from '../../lib/logger.js';
 
 const PROVIDER_INFO = PROVIDER_DEFAULTS.ancestry;
 
+function requireAncestrySignIn(url: string): void {
+  if (url.includes('/signin') || url.includes('/login')) {
+    throw new Error('Not authenticated - please log in to Ancestry');
+  }
+}
+
 const LOGIN_SELECTORS: LoginSelectors = {
   usernameInput: '#username, input[name="username"]',
   passwordInput: '#password, input[name="password"]',
@@ -98,6 +104,7 @@ export const ancestryScraper: ProviderScraper = {
     // Format: https://www.ancestry.com/family-tree/person/tree/{treeId}/person/{personId}/facts
     // We need the full URL or parse from context
     const currentUrl = page.url();
+    requireAncestrySignIn(currentUrl);
     const treeMatch = currentUrl.match(/\/tree\/(\d+)/);
 
     if (!treeMatch) {
@@ -109,7 +116,10 @@ export const ancestryScraper: ProviderScraper = {
     const alreadyOnTarget = currentUrl.includes(`/tree/${treeId}/person/${externalId}/facts`);
 
     if (!alreadyOnTarget) {
-      await page.goto(url, { waitUntil: 'domcontentloaded' });
+      const response = await page.goto(url, { waitUntil: 'domcontentloaded' });
+      if (response && !response.ok()) {
+        throw new Error(`Ancestry profile request failed (HTTP ${response.status()})`);
+      }
       await page.waitForTimeout(2000);
     }
     // Wait for person card details to render (birth/death details can be lazy)
@@ -119,9 +129,7 @@ export const ancestryScraper: ProviderScraper = {
     ).catch(() => {});
 
     // Check for login redirect
-    if (page.url().includes('/signin') || page.url().includes('/login')) {
-      throw new Error('Not authenticated - please log in to Ancestry');
-    }
+    requireAncestrySignIn(page.url());
 
     return extractAncestryPerson(page, externalId);
   },
