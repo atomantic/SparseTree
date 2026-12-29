@@ -65,7 +65,7 @@ export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModal
     void loadDismissed();
   }, [dbId]);
 
-  const startDiscovery = async () => {
+  const runQuickDiscovery = async () => {
     setStatus('running');
     setError(null);
     setActionError(null);
@@ -384,7 +384,7 @@ export function AiDiscoveryModal({ dbId, onClose, onComplete }: AiDiscoveryModal
               </div>
 
               <button
-                onClick={startDiscovery}
+                onClick={runQuickDiscovery}
                 className="w-full py-3 bg-app-accent text-white rounded-lg hover:bg-app-accent-hover transition-colors flex items-center justify-center gap-2"
               >
                 <Sparkles size={18} />

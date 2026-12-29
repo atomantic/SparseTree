@@ -11,7 +11,6 @@ import { createDatabaseRoutes } from '../../server/src/routes/database.routes.js
 import { createFavoritesRouter } from '../../server/src/routes/favorites.routes.js';
 import { createPersonRoutes } from '../../server/src/routes/person.routes.js';
 import { createSearchRoutes } from '../../server/src/routes/search.routes.js';
-import { DiscoveryRunConflictError } from '../../server/src/services/ai-discovery.service.js';
 import { PRESET_TAGS } from '../../server/src/services/favorites.service.js';
 
 const TEST_DATABASE_SCHEMA = `
@@ -77,7 +76,7 @@ export interface TestContext {
   app: express.Express;
   db: SqliteTestDatabase;
   close: () => void;
-  aiDiscovery: { failQuick: boolean; failStart: boolean; reset: () => void };
+  aiDiscovery: { failQuick: boolean; reset: () => void };
 }
 
 type QueryResult = { rowCount: number | null; rows: unknown[] };
@@ -263,32 +262,11 @@ export const createTestApp = (): TestContext => {
   const personService = createPersonAdapter(db);
   const searchService = createSearchAdapter(db);
   const favoritesService = createFavoritesAdapter(db);
-  const aiDiscovery = { failQuick: false, failStart: false, reset: () => {} };
-  let runCounter = 0;
-  const activeRuns = new Map<string, string>();
-  const progress = new Map<string, unknown>();
-  aiDiscovery.reset = () => { activeRuns.clear(); progress.clear(); aiDiscovery.failQuick = false; aiDiscovery.failStart = false; };
+  const aiDiscovery = { failQuick: false, reset: () => { aiDiscovery.failQuick = false; } };
   const aiDiscoveryService = {
     async quickDiscovery() {
       if (aiDiscovery.failQuick) throw new Error('Discovery provider failed');
       return { totalAnalyzed: 1, candidates: [] };
-    },
-    async startDiscovery(dbId: string) {
-      if (aiDiscovery.failStart) throw new Error('Discovery provider failed');
-      const existing = activeRuns.get(dbId);
-      if (existing) throw new DiscoveryRunConflictError(existing);
-      const runId = `test-run-${++runCounter}`;
-      activeRuns.set(dbId, runId);
-      progress.set(runId, { status: 'pending', analyzedPersons: 0 });
-      return { runId, message: 'Discovery started' };
-    },
-    getProgress(runId: string) { return progress.get(runId) ?? null; },
-    cancelDiscovery(dbId: string) {
-      const runId = activeRuns.get(dbId);
-      if (!runId) return null;
-      activeRuns.delete(dbId);
-      progress.set(runId, { status: 'cancelled' });
-      return { runId };
     },
     dismissCandidate() { return { dismissed: true }; },
     dismissCandidatesBatch() { return { dismissed: 0 }; },

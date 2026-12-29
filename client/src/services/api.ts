@@ -494,12 +494,6 @@ export const api = {
       body: JSON.stringify({ sampleSize, ...options })
     }),
 
-  startDiscovery: (dbId: string, options?: { batchSize?: number; maxPersons?: number; model?: string }) =>
-    fetchJson<{ runId: string; message: string }>(`/ai-discovery/${dbId}/start`, {
-      method: 'POST',
-      body: JSON.stringify(options || {})
-    }),
-
   applyDiscoveryBatch: async (dbId: string, candidates: DiscoveryCandidate[]): Promise<{ applied: number }> => {
     const CHUNK_SIZE = 1000;
     let totalApplied = 0;
