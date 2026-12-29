@@ -47,9 +47,9 @@ beforeEach(() => {
   mocks.refreshFromProvider.mockResolvedValue({});
 });
 
-async function runUpdate(testMode = false) {
+async function runUpdate(testMode = false, signal?: AbortSignal) {
   const events = [];
-  for await (const event of ancestryUpdateService.runAncestryUpdate('tree', 'root', 'full', testMode)) {
+  for await (const event of ancestryUpdateService.runAncestryUpdate('tree', 'root', 'full', testMode, signal)) {
     events.push(structuredClone(event));
   }
   return events;
@@ -118,4 +118,14 @@ it('skips session checks in test mode and provider work for unlinked people', as
   expect(mocks.processPersonHints).not.toHaveBeenCalled();
   expect(mocks.refreshFromProvider).not.toHaveBeenCalled();
   expect(dryRunEvents.at(-1)).toMatchObject({ type: 'completed', stats: { errors: 0 } });
+});
+
+it('passes the update cancellation signal to each Ancestry refresh', async () => {
+  const { signal } = new AbortController();
+
+  const events = await runUpdate(false, signal);
+
+  expect(mocks.refreshFromProvider).toHaveBeenNthCalledWith(1, 'tree', 'root', 'ancestry', signal);
+  expect(mocks.refreshFromProvider).toHaveBeenCalledTimes(3);
+  expect(events.at(-1)).toMatchObject({ type: 'completed', stats: { dataDownloaded: 3, errors: 0 } });
 });

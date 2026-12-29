@@ -1,14 +1,19 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import type { AncestryFamilyUnit, AncestryPersonCard, AncestryTreeResult } from '@fsf/shared';
-import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import type { AncestryFamilyUnit, AncestryPersonCard, AncestryTreeResult, MapData } from '@fsf/shared';
+import { createMemoryRouter, Link, MemoryRouter, Route, RouterProvider, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../../services/api';
 import { AncestryTreeView } from './AncestryTreeView';
 
 vi.mock('../../services/api', () => ({
-  api: { getDatabase: vi.fn(), getAncestryTree: vi.fn(), expandAncestryGeneration: vi.fn() },
+  api: { getDatabase: vi.fn(), getAncestryTree: vi.fn(), getAncestryMapData: vi.fn(), expandAncestryGeneration: vi.fn() },
 }));
 vi.mock('./views/FanChartView', () => ({ FanChartView: () => null }));
+vi.mock('./views/MigrationMapView', () => ({
+  MigrationMapView: ({ onReload }: { onReload: () => void }) => (
+    <button onClick={onReload}>Reload map</button>
+  ),
+}));
 
 afterEach(cleanup);
 
@@ -77,6 +82,94 @@ const person = (name: string, hasMoreAncestors = false): AncestryPersonCard => (
   gender: 'male',
   lifespan: '',
   hasMoreAncestors,
+});
+
+function renderTreeRoute(initialPath: string) {
+  const router = createMemoryRouter([
+    { path: '/tree/:dbId', element: <AncestryTreeView /> },
+    { path: '/tree/:dbId/:personId', element: <AncestryTreeView /> },
+    { path: '/tree/:dbId/:personId/:viewMode', element: <AncestryTreeView /> },
+  ], { initialEntries: [initialPath] });
+  return { ...render(<RouterProvider router={router} />), router };
+}
+
+function ancestryResult(name: string): AncestryTreeResult {
+  return { rootPerson: person(name), parentUnits: [], maxGenerationLoaded: 1 };
+}
+
+it('follows person history and resolves the sidebar tree to its own root on a fresh mount', async () => {
+  vi.mocked(api.getDatabase).mockResolvedValue(existingDatabase);
+  vi.mocked(api.getAncestryTree).mockImplementation(async (_dbId, personId) => ancestryResult(personId));
+
+  const { router, unmount } = renderTreeRoute('/tree/first/person-one/fan');
+  expect(await screen.findByText('person-one')).toBeTruthy();
+  await act(() => router.navigate('/tree/first/person-two/fan'));
+  expect(await screen.findByText('person-two')).toBeTruthy();
+
+  await act(() => router.navigate(-1));
+  expect(await screen.findByText('person-one')).toBeTruthy();
+  await act(() => router.navigate(1));
+  expect(await screen.findByText('person-two')).toBeTruthy();
+
+  vi.mocked(api.getAncestryTree).mockClear();
+  await act(() => router.navigate('/tree/existing'));
+  expect(await screen.findByText('root')).toBeTruthy();
+  expect(api.getAncestryTree).toHaveBeenCalledExactlyOnceWith('existing', 'root', 10);
+  const canonicalPath = router.state.location.pathname;
+  expect(canonicalPath).toBe('/tree/existing/root/fan');
+
+  unmount();
+  renderTreeRoute(canonicalPath);
+  expect(await screen.findByText('root')).toBeTruthy();
+  expect(api.getDatabase).toHaveBeenCalledExactlyOnceWith('existing');
+});
+
+it.each([
+  ['/tree/example/second/fan', 'Second person'],
+  ['/tree/example/first/columns', 'Current view'],
+])('ignores an obsolete ancestry response after navigating to %s', async (nextPath, currentName) => {
+  let resolvePreviousRequest!: (result: AncestryTreeResult) => void;
+  const previousRequest = new Promise<AncestryTreeResult>(resolve => {
+    resolvePreviousRequest = resolve;
+  });
+  vi.mocked(api.getAncestryTree)
+    .mockReturnValueOnce(previousRequest)
+    .mockResolvedValueOnce(ancestryResult(currentName));
+
+  const { router } = renderTreeRoute('/tree/example/first/fan');
+  expect(api.getAncestryTree).toHaveBeenCalledExactlyOnceWith('example', 'first', 10);
+  await act(() => router.navigate(nextPath));
+  expect(await screen.findAllByText(currentName)).not.toHaveLength(0);
+
+  await act(async () => resolvePreviousRequest(ancestryResult('Obsolete person')));
+  expect(screen.queryAllByText('Obsolete person')).toHaveLength(0);
+  expect(screen.getAllByText(currentName)).not.toHaveLength(0);
+});
+
+it('reloads the map and ignores a late map error after returning to the tree', async () => {
+  let rejectMapReload!: (error: Error) => void;
+  const mapReload = new Promise<MapData>((_resolve, reject) => {
+    rejectMapReload = reject;
+  });
+  vi.mocked(api.getAncestryMapData)
+    .mockResolvedValueOnce({
+      persons: [],
+      ungeocoded: [],
+      notFoundPlaces: [],
+      geocodeStats: { resolved: 0, pending: 0, notFound: 0, error: 0, total: 0 },
+    })
+    .mockReturnValueOnce(mapReload);
+  vi.mocked(api.getAncestryTree).mockResolvedValueOnce(ancestryResult('Current person'));
+
+  const { router } = renderTreeRoute('/tree/example/first/map');
+  fireEvent.click(await screen.findByRole('button', { name: 'Reload map' }));
+  expect(api.getAncestryMapData).toHaveBeenCalledTimes(2);
+  await act(() => router.navigate('/tree/example/first/fan'));
+  expect(await screen.findByText('Current person')).toBeTruthy();
+
+  await act(async () => rejectMapReload(new Error('Obsolete map error')));
+  expect(screen.queryByText('Error: Obsolete map error')).toBeNull();
+  expect(screen.getByText('Current person')).toBeTruthy();
 });
 
 it('reveals expanded columns, updates loaded depth, and allows hiding and restoring columns', async () => {
