@@ -19,9 +19,6 @@ const signedOutMessage = (name: string) =>
 function setAutoLogin(autoLoginEnabled?: boolean) {
   return vi.spyOn(providerService, 'getConfig').mockImplementation(provider => ({
     provider,
-    enabled: true,
-    browserScrapeEnabled: true,
-    browserLoggedIn: false,
     rateLimit: { minDelayMs: 1000, maxDelayMs: 2000 },
     autoLoginEnabled,
   }));
@@ -65,7 +62,6 @@ describe('provider auto-login consent', () => {
     const page = {} as Page;
     stubSessionCheck(page);
     vi.spyOn(browserService, 'createPage').mockResolvedValue(page);
-    vi.spyOn(providerService, 'saveConfig').mockImplementation(config => config);
     vi.spyOn(credentialsService, 'getAutoLoginMethod').mockReturnValue('credentials');
     vi.spyOn(credentialsService, 'getCredentials').mockReturnValue({
       username: 'test-login',

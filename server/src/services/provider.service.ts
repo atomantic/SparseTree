@@ -8,7 +8,6 @@ import type {
   ProviderTreeInfo,
   ProviderOperation,
   ProviderOperationResult,
-  ProviderSessionCheckSummary,
   EnsureAuthResult
 } from '@fsf/shared';
 import { browserService, isFamilySearchAuthUrl } from './browser.service.js';
@@ -46,72 +45,45 @@ const runProviderOperation = async <T>(
     };
   });
 
-/**
- * Create default configuration for all providers
- */
-function createDefaultRegistry(): ProviderRegistry {
-  const providers: Record<BuiltInProvider, UserProviderConfig> = {} as Record<BuiltInProvider, UserProviderConfig>;
+// Node timers treat larger delays as a 1 ms timeout.
+const MAX_DELAY_MS = 2_147_483_647;
 
-  for (const provider of listProviders()) {
-    const defaults = PROVIDER_DEFAULTS[provider];
-    providers[provider] = {
-      provider,
-      enabled: provider === 'familysearch', // Enable FamilySearch by default
-      defaultTreeId: undefined,
-      rateLimit: defaults.rateLimitDefaults,
-      browserScrapeEnabled: provider === 'familysearch', // Enable browser scrape for FamilySearch by default
-      browserLoggedIn: false
-    };
+function resolveRateLimit(provider: BuiltInProvider, saved?: UserProviderConfig['rateLimit']): UserProviderConfig['rateLimit'] {
+  if (saved) {
+    const { minDelayMs, maxDelayMs } = saved;
+    if (Number.isFinite(minDelayMs) && Number.isFinite(maxDelayMs) &&
+        minDelayMs >= 0 && maxDelayMs >= minDelayMs && maxDelayMs <= MAX_DELAY_MS) {
+      return { minDelayMs, maxDelayMs };
+    }
   }
-
-  return {
-    providers,
-    lastUpdated: new Date().toISOString()
-  };
+  return PROVIDER_DEFAULTS[provider].rateLimitDefaults;
 }
 
 /**
- * Load provider registry from disk
+ * Load supported provider settings and ignore obsolete fields from older files.
  */
 function loadRegistry(): ProviderRegistry {
-  if (!fs.existsSync(CONFIG_FILE)) {
-    const defaultRegistry = createDefaultRegistry();
-    saveRegistry(defaultRegistry);
-    return defaultRegistry;
-  }
-
-  const data = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf-8')) as ProviderRegistry;
-
-  // Ensure all providers exist (migration for new providers)
-  let needsSave = false;
+  const saved: ProviderRegistry | undefined = fs.existsSync(CONFIG_FILE)
+    ? JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf-8'))
+    : undefined;
+  const registry: ProviderRegistry = {
+    providers: {} as ProviderRegistry['providers'],
+    lastUpdated: saved?.lastUpdated ?? new Date().toISOString(),
+  };
+  let needsSave = !saved;
   for (const provider of listProviders()) {
-    if (!data.providers[provider]) {
-      const defaults = PROVIDER_DEFAULTS[provider];
-      data.providers[provider] = {
-        provider,
-        enabled: false,
-        defaultTreeId: undefined,
-        rateLimit: defaults.rateLimitDefaults,
-        browserScrapeEnabled: false,
-        browserLoggedIn: false
-      };
-      needsSave = true;
-    } else {
-      // Migrate existing configs to have browser scrape fields
-      const config = data.providers[provider];
-      if (config.browserScrapeEnabled === undefined) {
-        config.browserScrapeEnabled = config.enabled; // Match existing enabled state
-        config.browserLoggedIn = false;
-        needsSave = true;
-      }
-    }
+    const config = saved?.providers[provider];
+    registry.providers[provider] = {
+      provider,
+      rateLimit: resolveRateLimit(provider, config?.rateLimit),
+      autoLoginEnabled: config?.autoLoginEnabled,
+      autoLoginMethod: config?.autoLoginMethod,
+    };
+    if (!config) needsSave = true;
   }
 
-  if (needsSave) {
-    saveRegistry(data);
-  }
-
-  return data;
+  if (needsSave) saveRegistry(registry);
+  return registry;
 }
 
 /**
@@ -164,71 +136,14 @@ export const providerService = {
   },
 
   /**
-   * Toggle provider enabled state
-   */
-  toggleProvider(provider: BuiltInProvider, enabled: boolean): UserProviderConfig {
-    const config = this.getConfig(provider);
-    config.enabled = enabled;
-    return this.saveConfig(config);
-  },
-
-  /**
-   * Toggle browser scrape enabled state
-   */
-  toggleBrowserScrape(provider: BuiltInProvider, enabled: boolean): UserProviderConfig {
-    const config = this.getConfig(provider);
-    config.browserScrapeEnabled = enabled;
-    // If disabling, also clear the logged in flag
-    if (!enabled) {
-      config.browserLoggedIn = false;
-      config.browserLastLogin = undefined;
-    }
-    return this.saveConfig(config);
-  },
-
-  /**
-   * Confirm browser login status
-   */
-  confirmBrowserLogin(provider: BuiltInProvider, loggedIn: boolean): UserProviderConfig {
-    const config = this.getConfig(provider);
-    config.browserLoggedIn = loggedIn;
-    config.browserLastLogin = loggedIn ? new Date().toISOString() : undefined;
-    return this.saveConfig(config);
-  },
-
-  /**
-   * Update rate limits for a provider
-   */
-  updateRateLimits(
-    provider: BuiltInProvider,
-    minDelayMs: number,
-    maxDelayMs: number
-  ): UserProviderConfig {
-    const config = this.getConfig(provider);
-    config.rateLimit = { minDelayMs, maxDelayMs };
-    return this.saveConfig(config);
-  },
-
-  /**
-   * Set default tree ID for a provider
-   */
-  setDefaultTree(provider: BuiltInProvider, treeId: string | undefined): UserProviderConfig {
-    const config = this.getConfig(provider);
-    config.defaultTreeId = treeId;
-    return this.saveConfig(config);
-  },
-
-  /**
    * Check browser login status for a provider
    */
   async checkSession(provider: BuiltInProvider): Promise<ProviderOperationResult<ProviderSessionStatus>> {
     return runProviderOperation(provider, 'check-session', async () => {
-      const config = this.getConfig(provider);
       const scraper = getScraper(provider);
 
       const status: ProviderSessionStatus = {
         provider,
-        enabled: config.enabled,
         loggedIn: false,
         lastChecked: new Date().toISOString()
       };
@@ -335,7 +250,6 @@ export const providerService = {
       }
 
       if (ssoSuccess) {
-        this.confirmBrowserLogin(provider, true);
         logger.done('auth', `Google SSO auto-login to ${provider} succeeded`);
         return { authenticated: true, method: 'google' };
       }
@@ -358,42 +272,12 @@ export const providerService = {
     // Don't close the page - user may need to complete 2FA
 
     if (success) {
-      this.confirmBrowserLogin(provider, true);
       logger.done('auth', `Auto-login to ${provider} succeeded`);
       return { authenticated: true, method: 'credentials' };
     }
 
     logger.error('auth', `Auto-login to ${provider} failed`);
     return { authenticated: false, method: 'credentials', error: 'Login failed. Check credentials or complete verification in the browser.' };
-  },
-
-  /**
-   * Check session status for all enabled providers
-   */
-  async checkAllSessions(): Promise<ProviderSessionCheckSummary> {
-    const registry = this.getAllConfigs();
-    const statuses: ProviderSessionCheckSummary['statuses'] = {};
-    const failures: ProviderSessionCheckSummary['failures'] = {};
-
-    for (const provider of listProviders()) {
-      if (registry.providers[provider].enabled) {
-        const result = await this.checkSession(provider);
-        if (result.success) {
-          statuses[provider] = result.data;
-        } else {
-          failures[provider] = result.error;
-        }
-      } else {
-        statuses[provider] = {
-          provider,
-          enabled: false,
-          loggedIn: false,
-          lastChecked: new Date().toISOString()
-        };
-      }
-    }
-
-    return { statuses, failures };
   },
 
   /**
@@ -429,27 +313,6 @@ export const providerService = {
     await browserService.createPage(info.loginUrl);
 
     return { url: info.loginUrl };
-  },
-
-  /**
-   * Open login page with Google SSO flow (FamilySearch only)
-   * This opens the FamilySearch page that redirects to Google SSO
-   */
-  async openGoogleLoginPage(provider: BuiltInProvider): Promise<{ url: string }> {
-    if (provider !== 'familysearch') {
-      throw new Error('Google SSO is only available for FamilySearch');
-    }
-
-    // FamilySearch Google SSO URL - opens FamilySearch auth which redirects to Google
-    const googleSsoUrl = 'https://www.familysearch.org/auth/familysearch/login?returnUrl=/tree';
-
-    if (!browserService.isConnected()) {
-      await browserService.connect();
-    }
-
-    await browserService.createPage(googleSsoUrl);
-
-    return { url: googleSsoUrl };
   },
 
   /**

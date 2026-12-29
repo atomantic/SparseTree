@@ -18,7 +18,6 @@ Navigate to `/providers/genealogy` in the web UI to:
 - Check login status for each provider
 - Log in via the connected browser
 - Save credentials for auto-login
-- Enable/disable providers
 
 ## Authentication Flow
 
@@ -32,8 +31,8 @@ Navigate to `/providers/genealogy` in the web UI to:
 ### Google SSO (FamilySearch)
 
 1. Connect to browser
-2. Click "Login with Google" on FamilySearch card
-3. Google sign-in completes automatically if already logged into Google
+2. Select **Google** as the login method on the FamilySearch card
+3. Click **Login with Google Now** and complete any prompts in the browser
 
 ### Auto-Login
 
@@ -53,15 +52,15 @@ Navigate to `/providers/genealogy` in the web UI to:
 
 ## Rate Limiting
 
-Each provider has configurable rate limits to avoid being blocked:
+Discover All and Ancestry hint processing wait between requests using a random delay within the configured range.
 
 | Provider | Default Min | Default Max |
 |----------|-------------|-------------|
-| FamilySearch | 100ms | 300ms |
-| Ancestry | 200ms | 500ms |
-| WikiTree | 100ms | 300ms |
+| FamilySearch | 500 ms | 1,500 ms |
+| Ancestry | 1,000 ms | 3,000 ms |
+| WikiTree | 500 ms | 1,500 ms |
 
-Configure via `data/provider-config.json` or the web UI.
+Set `providers.<provider>.rateLimit.minDelayMs` and `providers.<provider>.rateLimit.maxDelayMs` in `data/provider-config.json`. Use values from 0 to 2,147,483,647 milliseconds. If the range is missing or invalid, the job uses that provider’s defaults.
 
 ## Scraper Architecture
 
