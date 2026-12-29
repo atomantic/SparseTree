@@ -103,8 +103,6 @@ SparseTree captures all GEDCOM-X standard fact types plus FamilySearch-specific 
 
 **FamilySearch Custom**: TitleOfNobility, LifeSketch, CauseOfDeath, TribeName, Clan
 
-Type constants: `shared/src/fact-types.ts`
-
 ## Computed Fields View
 
 The `person_computed` view provides pre-calculated fields for AI-friendly search:
