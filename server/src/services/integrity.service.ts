@@ -126,22 +126,27 @@ async function getProviderCoverageGaps(dbId: string, providers?: string[]): Prom
     `SELECT
        dm.person_id,
        p.display_name,
-       string_agg(DISTINCT ei.source, ',' ORDER BY ei.source) FILTER (WHERE ei.source = ANY(@providers::text[])) as linked_sources,
+       string_agg(DISTINCT ei.source, ',' ORDER BY ei.source) as linked_sources,
        dm.generation
      FROM database_membership dm
      JOIN person p ON dm.person_id = p.person_id
      JOIN external_identity ei ON dm.person_id = ei.person_id
+       AND ei.source = ANY(@coverageProviders::text[])
      WHERE dm.db_id = @dbId
      GROUP BY dm.person_id, p.display_name, dm.generation
-     HAVING COUNT(DISTINCT ei.source) FILTER (WHERE ei.source = ANY(@providers::text[])) > 0
-        AND COUNT(DISTINCT ei.source) FILTER (WHERE ei.source = ANY(@providers::text[])) < @providerCount
+     HAVING COUNT(DISTINCT ei.source) FILTER (WHERE ei.source = ANY(@providers::text[])) < @providerCount
      ORDER BY dm.generation NULLS FIRST, p.display_name
      LIMIT 500`,
-    { dbId: internalDbId, providerCount: targetProviders.length, providers: targetProviders }
+    {
+      dbId: internalDbId,
+      providerCount: targetProviders.length,
+      providers: targetProviders,
+      coverageProviders: [...COVERAGE_PROVIDERS],
+    }
   );
 
   return rows.map(row => {
-    const linked = row.linked_sources.split(',').filter(provider => targetProviders.includes(provider as BuiltInProvider));
+    const linked = row.linked_sources.split(',').filter(provider => COVERAGE_PROVIDERS.includes(provider as BuiltInProvider));
     const missing = targetProviders.filter(p => !linked.includes(p));
     return {
       personId: row.person_id,

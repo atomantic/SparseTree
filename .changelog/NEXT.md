@@ -131,6 +131,8 @@
 
 ## Fixed
 
+- **[issue-383] Hide unsupported 23andMe coverage** — Coverage checks now use FamilySearch, Ancestry, and WikiTree; the 23andMe provider card only appears when saved credentials can be removed.
+
 - Preserve typed aliases and occupations when saving fails; report failed add and remove requests.
 
 - **[issue-346] Include provider-added parents in the tree** — Parents added from provider data or by linking an Ancestry profile show up in searches, person lists, and exports. A migration restores eligible parents added before the fix.

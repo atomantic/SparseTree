@@ -329,7 +329,7 @@ export function GenealogyProvidersPage() {
           const status = sessionStatus[provider];
           const sessionError = sessionErrors[provider];
           const creds = credentialsStatus[provider];
-          if (provider === '23andme' && creds?.hasCredentials === false) return null;
+          if (provider === '23andme' && creds?.hasCredentials !== true) return null;
           const isCheckingThis = checkingSession === provider;
           const isOpeningLoginThis = openingLogin === provider;
           const isDeletingCreds = deletingCredentials === provider;

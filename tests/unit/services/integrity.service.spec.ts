@@ -34,23 +34,26 @@ describe('integrity provider coverage', () => {
     expect(params).toMatchObject({ providerCount: 3, providers: supportedProviders });
   });
 
-  it('filters unsupported providers from linked and missing coverage lists', async () => {
+  it('reports selected missing providers for people linked to any supported provider', async () => {
     mocks.queryAll.mockResolvedValue([{
       person_id: 'person-1',
       display_name: 'Example Person',
-      linked_sources: '23andme,familysearch',
+      linked_sources: 'ancestry',
       generation: 2,
     }]);
 
-    const gaps = await integrityService.getProviderCoverageGaps('db', ['familysearch', 'wikitree', '23andme']);
+    const gaps = await integrityService.getProviderCoverageGaps('db', ['familysearch']);
 
-    expect(mocks.queryAll.mock.calls[0][0]).toContain('ei.source = ANY(@providers::text[])');
-    expect(mocks.queryAll.mock.calls[0][1].providers).toEqual(['familysearch', 'wikitree']);
+    expect(mocks.queryAll.mock.calls[0][0]).toContain('ei.source = ANY(@coverageProviders::text[])');
+    expect(mocks.queryAll.mock.calls[0][1]).toMatchObject({
+      providers: ['familysearch'],
+      coverageProviders: supportedProviders,
+    });
     expect(gaps).toEqual([{
       personId: 'person-1',
       displayName: 'Example Person',
-      linkedProviders: ['familysearch'],
-      missingProviders: ['wikitree'],
+      linkedProviders: ['ancestry'],
+      missingProviders: ['familysearch'],
       generation: 2,
     }]);
   });
