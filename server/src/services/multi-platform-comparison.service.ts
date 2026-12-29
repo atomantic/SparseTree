@@ -71,7 +71,7 @@ async function downloadProviderPhoto(
   });
 
   if (fs.existsSync(photoPath)) {
-    if (downloaded) removeOtherPhotoExtension(personId, suffix, ext);
+    if (downloaded) removeOtherPhotoExtension(personId, provider, ext);
     return photoPath;
   }
 

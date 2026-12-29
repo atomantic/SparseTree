@@ -49,13 +49,13 @@ describe('local photo resolution', () => {
     ['jpg', 'png'],
     ['png', 'jpg'],
   ] as const)('removes the stale %s alternate after writing a %s photo', (writtenExtension, staleExtension) => {
-    createPhoto('person-1', '', staleExtension);
-    createPhoto('person-1', '', writtenExtension);
+    createPhoto('person-1', '-ancestry', staleExtension);
+    createPhoto('person-1', '-ancestry', writtenExtension);
 
-    removeOtherPhotoExtension('person-1', '', writtenExtension, photosDir);
+    removeOtherPhotoExtension('person-1', 'ancestry', writtenExtension, photosDir);
 
-    expect(fs.existsSync(path.join(photosDir, `person-1.${staleExtension}`))).toBe(false);
-    expect(fs.existsSync(path.join(photosDir, `person-1.${writtenExtension}`))).toBe(true);
+    expect(fs.existsSync(path.join(photosDir, `person-1-ancestry.${staleExtension}`))).toBe(false);
+    expect(fs.existsSync(path.join(photosDir, `person-1-ancestry.${writtenExtension}`))).toBe(true);
   });
 
   it('rejects an ID containing a directory separator', () => {

@@ -219,7 +219,7 @@ describe('multiPlatformComparisonService.getProviderData', () => {
 
     await getProviderData();
 
-    expect(mocks.removeOtherPhotoExtension).toHaveBeenCalledWith('person-1', '-ancestry', 'png');
+    expect(mocks.removeOtherPhotoExtension).toHaveBeenCalledWith('person-1', 'ancestry', 'png');
   });
 
   it('keeps the alternate provider-photo extension when a refresh download fails', async () => {

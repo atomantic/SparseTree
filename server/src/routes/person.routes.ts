@@ -502,7 +502,7 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
     }
 
     fs.copyFileSync(sourcePath, destPath);
-    removeOtherPhotoExtension(canonical, '', ext);
+    removeOtherPhotoExtension(canonical, 'generic', ext);
     logger.done('use-photo', `Set ${provider} photo as primary for ${canonical}`);
 
     res.json({

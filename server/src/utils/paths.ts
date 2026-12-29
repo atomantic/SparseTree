@@ -134,11 +134,12 @@ function resolvePhotoFile(
 /** Remove the stale alternate extension after a replacement photo is written. */
 export function removeOtherPhotoExtension(
   personId: string,
-  suffix: string,
+  source: PhotoLookupSource,
   extension: 'jpg' | 'png',
   photosDir = PHOTOS_DIR,
 ): void {
   const id = requireFileId(personId);
+  const suffix = getLocalPhotoSuffix(source);
   const base = suffix ? `${id}-${requireFileId(suffix)}` : id;
   const otherExtension = extension === 'jpg' ? 'png' : 'jpg';
   const otherPath = resolveInside(photosDir, `${base}.${otherExtension}`);
