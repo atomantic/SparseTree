@@ -29,6 +29,8 @@
 
 - **[issue-428] Keep Causes of Death results in sync with the search** — Late responses are ignored, and typing no longer adds browser history entries.
 
+- **[issue-414] Keep the vertical tree visible when branches share ancestors** — Closing shared branches keeps the tree on screen and lets you reopen those branches.
+
 ## Privacy
 
 - **[issue-316] Personal data stays out of server logs** — Server logs now omit provider sign-in queries, saved usernames, and family details from provider and search diagnostics. Indexer output remains available in the app. Run `pm2 flush sparsetree-server` to clear existing server logs.
