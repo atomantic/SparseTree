@@ -1,7 +1,7 @@
-import { Router } from 'express';
-import { pathService } from '../services/path.service.js';
+import { createRouter } from '../lib/http.ts';
+import { pathService } from '../services/path.service.ts';
 
-export const pathRoutes = Router();
+export const pathRoutes = createRouter();
 
 // POST /api/path/:dbId - Find path between two persons
 pathRoutes.post('/:dbId', async (req, res) => {

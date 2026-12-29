@@ -1,6 +1,6 @@
-import { useState, useRef, useEffect } from 'react';
-import { Pencil, Check, X, RotateCcw, Loader2 } from 'lucide-react';
-import toast from 'react-hot-toast';
+import { useState, useRef, useEffect, useId } from 'react';
+import { Pencil, Check, X, RotateCcw, Loader2 } from '../../lib/icons';
+import toast from '../../lib/toast';
 
 interface EditableDateProps {
   value: string | null | undefined;
@@ -8,7 +8,7 @@ interface EditableDateProps {
   isOverridden?: boolean;
   onSave: (value: string) => Promise<void>;
   onRevert?: () => Promise<void>;
-  label?: string;
+  label: string;
   className?: string;
   emptyText?: string;
   disabled?: boolean;
@@ -47,12 +47,14 @@ export function EditableDate({
   disabled = false,
   compact = false,
 }: EditableDateProps) {
+  const accessibleLabel = label.toLowerCase();
   const [isEditing, setIsEditing] = useState(false);
   const [editValue, setEditValue] = useState(value ?? '');
   const [isSaving, setIsSaving] = useState(false);
   const [isReverting, setIsReverting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const errorId = useId();
 
   useEffect(() => {
     if (isEditing && inputRef.current) {
@@ -124,6 +126,9 @@ export function EditableDate({
             }}
             onKeyDown={handleKeyDown}
             placeholder="e.g., 12 Mar 1847, 1979-07-31"
+            aria-label={label}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
             className={`flex-1 px-2 py-1 bg-app-bg border rounded text-app-text text-sm focus:outline-none focus:ring-1 ${
               error ? 'border-app-error focus:ring-app-error' : 'border-app-accent focus:ring-app-accent'
             }`}
@@ -134,6 +139,7 @@ export function EditableDate({
             disabled={isSaving}
             className="p-1 text-app-success hover:bg-app-success/10 rounded transition-colors disabled:opacity-50"
             title="Save"
+            aria-label={`Save ${accessibleLabel}`}
           >
             {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
           </button>
@@ -142,12 +148,13 @@ export function EditableDate({
             disabled={isSaving}
             className="p-1 text-app-error hover:bg-app-error/10 rounded transition-colors disabled:opacity-50"
             title="Cancel"
+            aria-label={`Cancel editing ${accessibleLabel}`}
           >
             <X size={16} />
           </button>
         </div>
         {error && (
-          <p className="text-xs text-app-error mt-1">{error}</p>
+          <p id={errorId} role="alert" className="text-xs text-app-error mt-1">{error}</p>
         )}
         <p className="text-xs text-app-text-subtle mt-1">
           Formats: "12 Mar 1847", "1979-07-31", "1847", "abt 1800", "before 1800", "after 1700"
@@ -159,13 +166,12 @@ export function EditableDate({
   return (
     <div className={`group flex items-center gap-1 ${className}`}>
       <div className="flex-1 min-w-0">
-        {label && <span className="text-app-text-muted text-xs block mb-0.5">{label}</span>}
         <div className="flex items-center gap-1">
           <span className={`${compact ? 'text-xs' : ''} ${value ? 'text-app-text' : 'text-app-text-subtle italic'} truncate`}>
             {value || emptyText}
           </span>
           {isOverridden && (
-            <span className={`${compact ? 'px-1 text-[10px]' : 'px-1.5 py-0.5 text-xs'} bg-amber-500/20 text-amber-500 rounded flex-shrink-0`} title="Edited">
+            <span className={`${compact ? 'px-1 text-[10px]' : 'px-1.5 py-0.5 text-xs'} bg-amber-500/20 text-app-warning rounded flex-shrink-0`} title="Edited">
               {compact ? '*' : 'edited'}
             </span>
           )}
@@ -176,7 +182,8 @@ export function EditableDate({
           <button
             onClick={() => setIsEditing(true)}
             className={`${compact ? 'p-0.5' : 'p-1'} text-app-text-muted hover:text-app-accent hover:bg-app-accent/10 rounded transition-colors`}
-            title="Edit"
+            title={`Edit ${accessibleLabel}`}
+            aria-label={`Edit ${accessibleLabel}`}
           >
             <Pencil size={compact ? 10 : 14} />
           </button>
@@ -186,7 +193,8 @@ export function EditableDate({
             onClick={handleRevert}
             disabled={isReverting}
             className={`${compact ? 'p-0.5' : 'p-1'} text-app-text-muted hover:text-amber-500 hover:bg-amber-500/10 rounded transition-colors disabled:opacity-50`}
-            title={`Revert to original: ${originalValue ?? 'empty'}`}
+            title={`Revert ${accessibleLabel} to original: ${originalValue ?? 'empty'}`}
+            aria-label={`Revert ${accessibleLabel} to original`}
           >
             {isReverting ? <Loader2 size={compact ? 10 : 14} className="animate-spin" /> : <RotateCcw size={compact ? 10 : 14} />}
           </button>

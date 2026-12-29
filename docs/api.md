@@ -1,6 +1,6 @@
 # API Reference
 
-Backend runs on port 6374 by default. Application JSON endpoints use the envelope `{ success: boolean, data?: T, error?: string }`. Explicitly documented file downloads and server-sent event (SSE) streams retain their native payloads, while `/api/health` returns its operational status object directly. Requests that do not match an `/api` endpoint return HTTP 404 with `{ success: false, error: "API route not found" }`.
+Backend runs on port 6374 by default. SparseTree JSON endpoints use the envelope `{ success: boolean, data?: T, error?: string }`. The AI endpoints under `/api/providers` and `/api/runs` return the payloads described below. Explicitly documented file downloads and server-sent event (SSE) streams retain their native payloads, while `/api/health` returns its operational status object directly. Requests that do not match an `/api` endpoint return HTTP 404 with `{ success: false, error: "API route not found" }`.
 
 ## Databases (Roots)
 
@@ -72,11 +72,6 @@ Backend runs on port 6374 by default. Application JSON endpoints use the envelop
 | Method | Path | Description |
 |--------|------|-------------|
 | POST | `/api/ai-discovery/:dbId/quick` | Analyze a small ancestor sample synchronously |
-| POST | `/api/ai-discovery/:dbId/start` | Start one bounded background discovery run for this database |
-| POST | `/api/ai-discovery/:dbId/cancel` | Cancel the active background discovery run |
-| GET | `/api/ai-discovery/progress/:runId` | Get background discovery progress |
-
-`POST /api/ai-discovery/:dbId/start` accepts optional `{ batchSize, maxPersons }` values. Both must be positive integers; `batchSize` is capped at 100 and `maxPersons` at 1000. Defaults are 50 and 500 respectively. A second active run for the same database returns `409` with the active run ID.
 
 ## Augmentation
 
@@ -84,12 +79,10 @@ Backend runs on port 6374 by default. Application JSON endpoints use the envelop
 |--------|------|-------------|
 | GET | `/api/augment/:personId` | Get augmentation data |
 | PUT | `/api/augment/:personId` | Update augmentation |
-| POST | `/api/augment/:personId/wikipedia` | Link Wikipedia |
-| POST | `/api/augment/:personId/ancestry` | Link Ancestry |
-| POST | `/api/augment/:personId/wikitree` | Link WikiTree |
-| POST | `/api/augment/:personId/provider-link` | Link to any provider |
-| GET | `/api/augment/:personId/provider-links` | Get all provider links |
-| DELETE | `/api/augment/:personId/provider-link/:providerId` | Unlink provider |
+| POST | `/api/augment/:personId/wikipedia` | Link or change Wikipedia |
+| POST | `/api/augment/:personId/ancestry` | Link or change Ancestry |
+| POST | `/api/augment/:personId/wikitree` | Link or change WikiTree |
+| DELETE | `/api/augment/:personId/platforms/:platform` | Remove an Ancestry, WikiTree, Wikipedia, or LinkedIn link and its description and identity. Keeps downloaded photos. |
 | POST | `/api/augment/:personId/fetch-photo/:platform` | Fetch photo from platform |
 
 ## Browser Automation
@@ -111,13 +104,8 @@ Backend runs on port 6374 by default. Application JSON endpoints use the envelop
 |--------|------|-------------|
 | GET | `/api/scrape-providers` | List all providers |
 | GET | `/api/scrape-providers/:provider` | Get provider config |
-| PUT | `/api/scrape-providers/:provider` | Update provider config |
-| POST | `/api/scrape-providers/:provider/toggle` | Enable/disable |
 | POST | `/api/scrape-providers/:provider/check-session` | Check login status |
 | POST | `/api/scrape-providers/:provider/login` | Open login page |
-| POST | `/api/scrape-providers/:provider/login-google` | Open Google SSO (FS only) |
-| GET | `/api/scrape-providers/:provider/trees` | List available trees |
-| POST | `/api/scrape-providers/:provider/scrape/:personId` | Scrape person |
 
 ### Provider Credentials
 
@@ -174,15 +162,19 @@ Open **Verification Queue** in a database's sidebar section, or go to
 `/verify/:dbId`. Review the root (generation 0) and its ancestors in breadth-first
 order. Each person is followed by their parent links. Confirm, Reject, or Needs
 research saves an optional note and advances the queue. Reject records the
-decision. To remove a link, edit the relationship on the person page. With a decision button focused, keys
+decision. To remove a parent link, open the child's person page from the queue,
+choose **Remove** by the parent, and confirm. With a decision button focused, keys
 `1`–`4` select Confirm, Reject, Needs research, or Skip. The queue resumes with
 the first undecided subject when reopened, including any subjects skipped during
-the previous visit.
+the previous visit. The **Decided** section shows saved notes and dates,
+starting with **Needs research**. **Review again** clears the saved decision
+and returns the subject to the queue if the person or link is still in the tree.
 
 | Method | Endpoint | Behavior |
 |--------|----------|----------|
 | GET | `/api/verify/:dbId/next` | Next undecided subject with vitals, relatives and open audit issues, or `null`. Pass the item's `cursor` as `after` to skip past it for the current visit. Add `progress=true` to get `{ item, progress }` in one snapshot. |
 | GET | `/api/verify/:dbId/progress` | Generation rows with `generation`, `decided` and `total` counts. |
+| GET | `/api/verify/:dbId/decisions?decision=needs_research` | Filter saved decisions by `needs_research`, `rejected` or `confirmed`. Returns up to 500 rows, newest first, with `decisionId`, `subject`, `personName`, `parentName`, `decision`, `note` and ISO `decidedAt`. Includes saved parent-link decisions after the link is removed. |
 | PUT | `/api/verify/:dbId/decisions` | Save or replace a decision and optional `note` of up to 4,000 characters. |
 | DELETE | `/api/verify/:dbId/decisions` | Clear a decision using the same subject fields in the JSON body. |
 
@@ -193,3 +185,188 @@ toward decided progress. Decisions require an indexed PostgreSQL tree and
 survive provider rebuilds. A parent link that returns after being removed retains
 its previous decision while its canonical people are retained. Deleting a
 canonical person also clears decisions about that person and their links.
+
+## Additional Database Endpoints
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/health` | Get the server operational status and timestamp |
+| POST | `/api/databases/:id/refresh` | Refresh the root's ancestor count |
+| POST | `/api/databases/:id/calculate-generations` | Calculate the root's maximum generations |
+| GET | `/api/databases/:id/stats` | Get tree statistics, including completeness, coverage, and distributions |
+| GET | `/api/databases/:id/on-this-day` | Get ancestors with anniversaries on the requested date (defaults to today; accepts `month` and `day`) |
+
+## Additional Person Endpoints
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/persons/:dbId/quick-search` | Search names in a database with `q` |
+| POST | `/api/persons/:dbId/:personId/sync` | Refresh a person's FamilySearch data |
+| GET | `/api/persons/:dbId/:personId/overrides` | List local overrides for a person |
+| PUT | `/api/persons/:dbId/:personId/override` | Create or update a local override |
+| DELETE | `/api/persons/:dbId/:personId/override` | Remove a local override |
+| POST | `/api/persons/:dbId/:personId/claim` | Add a person claim |
+| PUT | `/api/persons/:dbId/:personId/claim/:claimId` | Update a person claim |
+| DELETE | `/api/persons/:dbId/:personId/claim/:claimId` | Remove a person claim |
+| GET | `/api/persons/:dbId/:personId/claims` | List claims for a person |
+| POST | `/api/persons/:dbId/:personId/use-photo/:provider` | Use the selected provider photo for a person |
+| POST | `/api/persons/:dbId/:personId/use-parent` | Use a provider parent for the person |
+| PUT | `/api/persons/:dbId/:personId/use-field` | Use a provider value for a person field |
+| POST | `/api/persons/:dbId/:personId/link-relationship` | Link a relative to the person |
+| DELETE | `/api/persons/:dbId/:personId/unlink-relationship` | Remove a relative link without deleting either person. Rebuilds respect the removal until the relative is linked again. |
+
+## Additional Browser Endpoints
+
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/api/browser/navigate` | Navigate the connected browser to a URL |
+| POST | `/api/browser/login` | Open the provider login page in the browser |
+| POST | `/api/browser/scrape/:personId` | Download the FamilySearch portrait and return its local path if available |
+| GET | `/api/browser/photos/:personId` | List locally saved browser photos for a person |
+| GET | `/api/browser/photos/:personId/exists` | Check whether a browser photo exists for a person |
+
+## Additional Augmentation Endpoints
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/augment/:personId/wiki-photo` | Get the person's Wikipedia photo |
+| GET | `/api/augment/:personId/wiki-photo/exists` | Check whether the Wikipedia photo exists locally |
+| GET | `/api/augment/:personId/ancestry-photo` | Get the person's Ancestry photo |
+| GET | `/api/augment/:personId/ancestry-photo/exists` | Check whether the Ancestry photo exists locally |
+| GET | `/api/augment/:personId/wikitree-photo` | Get the person's WikiTree photo |
+| GET | `/api/augment/:personId/wikitree-photo/exists` | Check whether the WikiTree photo exists locally |
+| GET | `/api/augment/:personId/familysearch-photo` | Get the person's FamilySearch photo |
+| GET | `/api/augment/:personId/familysearch-photo/exists` | Check whether the FamilySearch photo exists locally |
+| POST | `/api/augment/:personId/linkedin` | Link or change LinkedIn |
+| GET | `/api/augment/:personId/linkedin-photo` | Get the person's LinkedIn photo |
+| GET | `/api/augment/:personId/linkedin-photo/exists` | Check whether the LinkedIn photo exists locally |
+
+## Additional Provider Endpoints
+
+| Method | Path | Description |
+|--------|------|-------------|
+
+## Additional AI Discovery Endpoints
+
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/api/ai-discovery/:dbId/apply` | Apply one selected discovery suggestion |
+| POST | `/api/ai-discovery/:dbId/apply-batch` | Apply a batch of discovery suggestions |
+| POST | `/api/ai-discovery/:dbId/dismiss` | Dismiss one discovery suggestion |
+| POST | `/api/ai-discovery/:dbId/dismiss-batch` | Dismiss a batch of discovery suggestions |
+| GET | `/api/ai-discovery/:dbId/dismissed` | List dismissed suggestions for a database |
+| DELETE | `/api/ai-discovery/:dbId/dismissed/:personId` | Restore a dismissed suggestion |
+| DELETE | `/api/ai-discovery/:dbId/dismissed` | Clear dismissed suggestions for a database |
+| GET | `/api/ai-discovery/debug/runs` | List AI discovery runs for debugging |
+| GET | `/api/ai-discovery/debug/runs/:runId` | Get an AI discovery run for debugging |
+
+## Test Runner
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/test-runner/status` | Get the current test run status |
+| GET | `/api/test-runner/reports` | Check which test reports exist |
+| POST | `/api/test-runner/run/:type` | Start a `unit` or `code-coverage` test run |
+| POST | `/api/test-runner/stop` | Stop the current test run |
+| GET | `/api/test-runner/events` | SSE: Test output and progress |
+
+Test runner endpoints are disabled in production.
+
+## Integrity
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/integrity/:dbId` | Get database integrity summary |
+| GET | `/api/integrity/:dbId/coverage` | Get data coverage issues |
+| GET | `/api/integrity/:dbId/parents` | Get parent-link integrity issues |
+| GET | `/api/integrity/:dbId/orphans` | Get orphaned people |
+| GET | `/api/integrity/:dbId/stale` | Get stale provider records |
+| POST | `/api/integrity/:dbId/discover-all` | Start discovering all missing ancestors |
+| GET | `/api/integrity/:dbId/discover-all/events` | SSE: Bulk ancestor discovery progress |
+| POST | `/api/integrity/:dbId/discover-all/cancel` | Cancel bulk ancestor discovery |
+
+## Ancestry Hints and Updates
+
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/api/ancestry-hints/:dbId/:personId` | Find Ancestry hints for a person |
+| GET | `/api/ancestry-update/status` | Get ancestry update status |
+| GET | `/api/ancestry-update/:dbId/events` | SSE: Ancestry update progress |
+| POST | `/api/ancestry-update/:dbId/cancel` | Cancel an ancestry update |
+| GET | `/api/ancestry-update/:dbId/validate/:personId` | Validate a person's ancestry update data |
+
+## Map
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/map/geocode/stats` | Get geocoding cache statistics |
+| POST | `/api/map/geocode/reset-not-found` | Reset failed geocoding entries for retry |
+| GET | `/api/map/geocode/stream` | SSE: Batch geocoding progress; requires the `dbId` query parameter |
+| GET | `/api/map/:dbId/sparse` | Get map data for a database's sparse tree |
+| GET | `/api/map/:dbId/:personId` | Get ancestry map data for a person; accepts `depth` |
+
+## Audit
+
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/api/audit/:dbId/start` | Start a tree audit |
+| POST | `/api/audit/:dbId/:runId/pause` | Pause an audit run |
+| POST | `/api/audit/:dbId/:runId/resume` | Resume an audit run |
+| POST | `/api/audit/:dbId/:runId/cancel` | Cancel an audit run |
+| GET | `/api/audit/:dbId/events` | SSE: Audit progress |
+| POST | `/api/audit/:dbId/path-audit` | Start a path audit |
+| GET | `/api/audit/:dbId/issue-overlay` | Get audit issues keyed by person |
+| GET | `/api/audit/:dbId/config` | Get audit configuration |
+| GET | `/api/audit/:dbId/runs` | List audit runs |
+| GET | `/api/audit/:dbId/issues` | List audit issues |
+| GET | `/api/audit/:dbId/issues/:issueId` | Get an audit issue |
+| POST | `/api/audit/:dbId/issues/accept` | Accept a batch of audit issues |
+| POST | `/api/audit/:dbId/issues/reject` | Reject a batch of audit issues |
+| POST | `/api/audit/:dbId/issues/:issueId/accept` | Accept one audit issue |
+| POST | `/api/audit/:dbId/issues/:issueId/reject` | Reject one audit issue |
+| GET | `/api/audit/:dbId/changes` | List audit changes that can be undone |
+| POST | `/api/audit/:dbId/changes/:changeId/undo` | Undo an audit change |
+| GET | `/api/audit/:dbId/:runId` | Get an audit run |
+
+## Deaths
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/deaths` | List or search death records; accepts `q`, `unusual`, `dbId`, `limit`, and `offset` |
+| GET | `/api/deaths/keywords` | List death keywords |
+| POST | `/api/deaths/keywords` | Add a death keyword |
+| DELETE | `/api/deaths/keywords/:keyword` | Remove a death keyword |
+| GET | `/api/deaths/:personId` | Get a person's death information |
+| PATCH | `/api/deaths/:personId` | Update a person's death information |
+
+## AI Providers
+
+Provider responses include `hasApiKey`. Include `apiKey` when creating or replacing a key. Updates that omit it keep the saved key. Provider settings are stored in `data/ai/providers.json` with owner-only file permissions on save.
+
+Configure a CLI provider with an executable name or path and separate arguments. SparseTree appends the prompt as one argument. AI discovery uses the active provider chosen in Settings. After an API provider returns HTTP 429, requests to that provider can resume at the reported retry time.
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/providers` | List configured providers and the active provider ID |
+| GET | `/api/providers/active` | Get the active provider |
+| PUT | `/api/providers/active` | Set the active provider |
+| GET | `/api/providers/:id` | Get an AI provider |
+| POST | `/api/providers` | Create an AI provider |
+| PUT | `/api/providers/:id` | Update an AI provider |
+| DELETE | `/api/providers/:id` | Delete an AI provider |
+| POST | `/api/providers/:id/test` | Test AI provider connectivity |
+| POST | `/api/providers/:id/refresh-models` | Refresh provider models where supported |
+
+## AI Runs
+
+Prompt runner transcripts are stored under `data/ai/runs`. Discovery transcripts are stored only with `ENABLE_AI_DEBUG=1`.
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/runs` | List AI runs; accepts `limit`, `offset`, and `source` |
+| POST | `/api/runs` | Start a run for the supplied `providerId` and `prompt`, with optional `model` and `timeout` in milliseconds |
+| GET | `/api/runs/:id` | Get AI run metadata and active status |
+| GET | `/api/runs/:id/output` | Get AI run output as plain text |
+| GET | `/api/runs/:id/prompt` | Get the AI run prompt as plain text |
+| POST | `/api/runs/:id/stop` | Stop an active AI run |
+| DELETE | `/api/runs/:id` | Delete an AI run |

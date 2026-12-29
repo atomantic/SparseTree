@@ -1,7 +1,7 @@
-import { Router, Request, Response } from 'express';
-import { gedcomService } from '../services/gedcom.service';
+import { createRouter, type Request, type Response } from '../lib/http.ts';
+import { gedcomService } from '../services/gedcom.service.ts';
 
-const router = Router();
+const router = createRouter();
 
 const requireGedcomContent = (content: string | undefined, res: Response): boolean => {
   if (!content) {
@@ -36,10 +36,10 @@ router.get('/export/:dbId', async (req: Request<{ dbId: string }>, res: Response
 });
 
 /**
- * Import GEDCOM file (expects JSON body with content and dbName)
+ * Import GEDCOM file (expects JSON body with content, dbName, and optional replace)
  */
 router.post('/import', async (req: Request, res: Response) => {
-  const { content, dbName } = req.body as { content: string; dbName: string };
+  const { content, dbName, replace } = req.body as { content: string; dbName: string; replace?: boolean };
   if (!requireGedcomContent(content, res)) return;
 
   if (!dbName) {
@@ -49,7 +49,7 @@ router.post('/import', async (req: Request, res: Response) => {
 
   if (!validateGedcomContent(content, res)) return;
 
-  const result = await gedcomService.importGedcom(content, dbName);
+  const result = await gedcomService.importGedcom(content, dbName, replace === true);
 
   res.json({
     success: true,

@@ -1,11 +1,11 @@
-import express from 'express';
+import { createServerApp } from '../../../server/src/lib/http.ts';
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Database, Person } from '@fsf/shared';
-import { gedcomRouter } from '../../../server/src/routes/gedcom.routes.js';
-import { databaseService } from '../../../server/src/services/database.service.js';
-import { gedcomService } from '../../../server/src/services/gedcom.service.js';
-import { isPossiblyLiving } from '../../../server/src/utils/isPossiblyLiving.js';
+import { gedcomRouter } from '../../../server/src/routes/gedcom.routes.ts';
+import { databaseService } from '../../../server/src/services/database.service.ts';
+import { gedcomService } from '../../../server/src/services/gedcom.service.ts';
+import { isPossiblyLiving } from '../../../server/src/utils/isPossiblyLiving.ts';
 
 const year = new Date().getFullYear();
 
@@ -55,7 +55,7 @@ describe('GEDCOM export of living people', () => {
 
   const exportTree = async (query = '') => {
     vi.spyOn(databaseService, 'getDatabase').mockResolvedValue(tree);
-    const app = express().use('/gedcom', gedcomRouter);
+    const app = createServerApp().use('/gedcom', gedcomRouter);
     const response = await request(app).get(`/gedcom/export/test${query}`).expect(200);
     return response.text;
   };

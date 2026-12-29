@@ -83,13 +83,6 @@ jobs:
       - name: Run client component tests
         run: npm test -w client -- --run
 
-      - name: Upload coverage
-        uses: codecov/codecov-action@v7
-        if: always()
-        with:
-          files: ./coverage/lcov.info
-          fail_ci_if_error: false
-
   integration-tests:
     name: Integration Tests
     runs-on: ubuntu-latest
@@ -168,6 +161,9 @@ jobs:
 
       - name: Run scraper tests
         run: npm run test:scraper
+
+      - name: Run tree browser tests
+        run: npm run test:browser
 
       - name: Upload test results
         uses: actions/upload-artifact@v7

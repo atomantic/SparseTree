@@ -1,5 +1,5 @@
 import type { Person, VitalEvent } from '@fsf/shared';
-import { parseYear } from './parseYear.js';
+import { parseYear } from './parseYear.ts';
 
 const LIFETIME_YEARS = 110;
 

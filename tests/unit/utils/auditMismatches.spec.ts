@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { cachedProviderVitalValues, findCrossSourceMismatches } from '../../../server/src/utils/auditMismatches.js';
-import { providerCacheAuditData } from '../../../server/src/utils/auditProviderVitals.js';
-import { placeContains, placesMatch } from '../../../server/src/utils/normalizePlace.js';
+import { cachedProviderVitalValues, findCrossSourceMismatches } from '../../../server/src/utils/auditMismatches.ts';
+import { providerCacheAuditData } from '../../../server/src/utils/auditProviderVitals.ts';
+import { placeContains, placesMatch } from '../../../server/src/utils/normalizePlace.ts';
 
 describe('findCrossSourceMismatches', () => {
   it('turns cached scraped provider vitals into source-labelled audit values', () => {

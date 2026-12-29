@@ -1,12 +1,12 @@
-import { Router, Request, Response } from 'express';
+import { createRouter, type Request, type Response } from '../lib/http.ts';
 import { BUILT_IN_PROVIDERS, type BuiltInProvider } from '@fsf/shared';
-import { familySearchUploadService } from '../services/familysearch-upload.service';
-import { ancestryUploadService } from '../services/ancestry-upload.service';
-import { familySearchRefreshService } from '../services/familysearch-refresh.service';
-import { multiPlatformComparisonService } from '../services/multi-platform-comparison.service';
-import { InvalidPathError } from '../utils/paths.js';
+import { familySearchUploadService } from '../services/familysearch-upload.service.ts';
+import { ancestryUploadService } from '../services/ancestry-upload.service.ts';
+import { familySearchRefreshService } from '../services/familysearch-refresh.service.ts';
+import { multiPlatformComparisonService } from '../services/multi-platform-comparison.service.ts';
+import { InvalidPathError } from '../utils/paths.ts';
 
-const router = Router();
+const router = createRouter();
 
 function syncError(error: Error): { error: string } {
   if (error instanceof InvalidPathError) throw error;

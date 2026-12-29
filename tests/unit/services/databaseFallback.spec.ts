@@ -1,17 +1,17 @@
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import express from 'express';
+import { createServerApp, jsonBody } from '../../../server/src/lib/http.ts';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createPostgresService } from '../../../server/src/db/postgres.service.js';
-import { createJsonDatabase } from '../../../server/src/services/json-database.js';
-import { createPostgresDatabase } from '../../../server/src/services/postgres-database.js';
-import { createDatabaseService, databaseService } from '../../../server/src/services/database.service.js';
-import { databaseRoutes } from '../../../server/src/routes/database.routes.js';
-import { errorHandler } from '../../../server/src/middleware/errorHandler.js';
+import { createPostgresService } from '../../../server/src/db/postgres.service.ts';
+import { createJsonDatabase } from '../../../server/src/services/json-database.ts';
+import { createPostgresDatabase } from '../../../server/src/services/postgres-database.ts';
+import { createDatabaseService, databaseService } from '../../../server/src/services/database.service.ts';
+import { databaseRoutes } from '../../../server/src/routes/database.routes.ts';
+import { errorHandler } from '../../../server/src/middleware/errorHandler.ts';
 
-vi.mock('../../../server/src/services/scraper.service.js', () => ({ scraperService: { hasPhoto: () => false } }));
+vi.mock('../../../server/src/services/scraper.service.ts', () => ({ scraperService: { hasPhoto: () => false } }));
 
 const graph = {
   'ROOT-001': { name: 'Root Person', gender: 'male', living: false, parents: ['PARENT-001'], children: [], birth: { date: '12 March 1900', dateFormal: '+1900-03-12', place: 'London, England' }, death: { date: '1970' } },
@@ -51,8 +51,8 @@ describe('core database JSON fallback', () => {
     for (const key of ['listDatabases', 'getDatabaseInfo', 'getTreeStats', 'getOnThisDay', 'deleteDatabase'] as const) {
       vi.spyOn(databaseService, key).mockImplementation(service[key] as never);
     }
-    const instance = express();
-    instance.use(express.json());
+    const instance = createServerApp();
+    instance.use(jsonBody());
     instance.use('/api/databases', databaseRoutes);
     instance.use(errorHandler);
     return instance;
@@ -99,6 +99,7 @@ describe('core database JSON fallback', () => {
       connectionString: `postgresql://test@localhost/postgres?host=${encodeURIComponent(path.join(directory, 'no-socket'))}`,
     });
     service = createDatabaseService(store, json, createPostgresDatabase(store));
+    await expect(service.assertWritable()).rejects.toThrow('PostgreSQL is not available, so nothing was saved');
     const response = await request(app()).get('/api/databases').expect(200);
     expect(response.body.data[0].id).toBe('ROOT-001');
     await store.closeDb();

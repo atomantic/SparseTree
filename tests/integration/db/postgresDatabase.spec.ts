@@ -2,26 +2,28 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Pool } from 'pg';
-import express from 'express';
+import { createServerApp, jsonBody } from '../../../server/src/lib/http.ts';
 import request from 'supertest';
 import type { Database } from '@fsf/shared';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createPostgresService } from '../../../server/src/db/postgres.service.js';
-import { createPostgresWriter } from '../../../server/src/lib/postgres-writer.js';
-import { createDatabaseService, databaseService } from '../../../server/src/services/database.service.js';
-import { createPostgresDatabase } from '../../../server/src/services/postgres-database.js';
-import { createJsonDatabase } from '../../../server/src/services/json-database.js';
-import { databaseRoutes } from '../../../server/src/routes/database.routes.js';
-import { personRoutes } from '../../../server/src/routes/person.routes.js';
-import { errorHandler } from '../../../server/src/middleware/errorHandler.js';
+import { createPostgresService } from '../../../server/src/db/postgres.service.ts';
+import { createPostgresWriter } from '../../../server/src/lib/postgres-writer.ts';
+import { createDatabaseService, databaseService } from '../../../server/src/services/database.service.ts';
+import { createPostgresDatabase } from '../../../server/src/services/postgres-database.ts';
+import { createJsonDatabase } from '../../../server/src/services/json-database.ts';
+import { databaseRoutes } from '../../../server/src/routes/database.routes.ts';
+import { createPersonRoutes } from '../../../server/src/routes/person.routes.ts';
+import { createSearchRoutes } from '../../../server/src/routes/search.routes.ts';
+import { createIdMappingService } from '../../../server/src/services/id-mapping.service.ts';
+import { errorHandler } from '../../../server/src/middleware/errorHandler.ts';
 
-vi.mock('../../../server/src/services/scraper.service.js', () => ({ scraperService: { hasPhoto: () => false } }));
+vi.mock('../../../server/src/services/scraper.service.ts', () => ({ scraperService: { hasPhoto: () => false } }));
 
 const connectionString = process.env.SPARSETREE_TEST_DATABASE_URL;
 const describePostgres = connectionString ? describe : describe.skip;
 const graph: Database = {
   'ROOT-001': { name: 'Zoe Example', gender: 'female', living: true, parents: ['FATHER-001', 'MOTHER-001'], children: [], lifespan: '1900-1970',
-    birth: { date: '12 March 1900', dateFormal: '+1900-03-12', place: 'London, England' }, death: { date: '1970' }, occupations: ['Cartographer'], aliases: ['Z'] },
+    birth: { date: '12 March 1900', dateFormal: '+1900-03-12', place: 'London, England' }, death: { date: '1970' }, bio: 'Mapped the English coast', occupations: ['Cartographer'], aliases: ['Z'] },
   'FATHER-001': { name: 'Adam Example', gender: 'male', living: false, parents: [], children: ['ROOT-001'], spouses: ['MOTHER-001'], lifespan: '1870-1940',
     birth: { date: '1870', place: 'York, England' }, death: { date: '1940', place: 'London, England' } },
   'MOTHER-001': { name: 'Beth Example', gender: 'female', living: false, parents: [], children: ['ROOT-001'], lifespan: '1880-1950', birth: { date: '1880' }, death: { date: '1950' } },
@@ -70,13 +72,18 @@ describePostgres('core reads from a rebuilt PostgreSQL store', () => {
   });
 
   const app = () => {
-    for (const key of ['listDatabases', 'getDatabaseInfo', 'getTreeStats', 'getOnThisDay', 'deleteDatabase', 'getPerson', 'getPersonsBatch', 'listPersons', 'createRoot', 'updateRoot', 'refreshRootCount', 'calculateMaxGenerations'] as const) {
+    for (const key of ['listDatabases', 'getDatabaseInfo', 'getTreeStats', 'getOnThisDay', 'deleteDatabase', 'getPerson', 'getPersonsBatch', 'listPersons', 'createRoot', 'updateRoot', 'refreshRootCount', 'calculateMaxGenerations', 'isPostgresEnabled', 'resolveDbId'] as const) {
       vi.spyOn(databaseService, key).mockImplementation(service[key] as never);
     }
-    const server = express();
-    server.use(express.json());
+    const server = createServerApp();
+    server.use(jsonBody());
     server.use('/api/databases', databaseRoutes);
-    server.use('/api/persons', personRoutes);
+    server.use('/api/persons', createPersonRoutes({
+      postgresService: store,
+      idMappingService: createIdMappingService(store),
+      searchService: service,
+    }));
+    server.use('/api/search', createSearchRoutes(service));
     server.use(errorHandler);
     return server;
   };
@@ -91,6 +98,24 @@ describePostgres('core reads from a rebuilt PostgreSQL store', () => {
     expect(await service.personExists(root, 'FATHER-001')).toBe(true);
     expect(await service.personExists(root, 'MISSING')).toBe(false);
     expect((await service.getPersonsBatch([mother, 'MISSING', root, father])).map(person => person.id)).toEqual([mother, root, father]);
+  });
+
+  it('reserves explicit parent roles before filling vacancies with additional parents', async () => {
+    await store.run("DELETE FROM parent_edge WHERE child_id = @root AND parent_role = 'father'", { root });
+    expect((await service.getPerson(root, root))?.parents).toEqual([null, mother]);
+
+    await store.run(
+      `INSERT INTO person (person_id, display_name) VALUES ('OTHER-MOTHER', 'Other Mother'), ('ADDITIONAL-PARENT', 'Additional Parent')`,
+    );
+    await store.run(
+      `INSERT INTO parent_edge (child_id, parent_id, parent_role) VALUES
+       (@root, 'OTHER-MOTHER', 'mother'), (@root, 'ADDITIONAL-PARENT', 'parent')`,
+      { root },
+    );
+    expect((await service.getPerson(root, root))?.parents).toEqual(['OTHER-MOTHER', mother, 'ADDITIONAL-PARENT']);
+
+    await store.run("INSERT INTO parent_edge (child_id, parent_id, parent_role) VALUES (@root, @father, 'father')", { root, father });
+    expect((await service.getPerson(root, root))?.parents).toEqual([father, mother, 'OTHER-MOTHER', 'ADDITIONAL-PARENT']);
   });
 
   it('loads membership, paginates in name order, and limits ancestry depth', async () => {
@@ -124,7 +149,7 @@ describePostgres('core reads from a rebuilt PostgreSQL store', () => {
     const list = await request(server).get('/api/databases').expect(200);
     expect(list.body.data[0].id).toBe(root);
     const person = await request(server).get(`/api/persons/${root}/ROOT-001`).expect(200);
-    expect(person.body.data).toMatchObject({ id: root, name: 'Zoe Example', living: true });
+    expect(person.body.data).toMatchObject({ id: root, name: 'Zoe Example', living: true, bio: 'Mapped the English coast' });
     const family = await request(server).get(`/api/persons/${root}/ROOT-001/family`).expect(200);
     expect(family.body.data.person).toEqual(person.body.data);
     expect(family.body.data.relatives).toEqual({
@@ -133,7 +158,9 @@ describePostgres('core reads from a rebuilt PostgreSQL store', () => {
     });
     expect(databaseService.getPersonsBatch).toHaveBeenCalledExactlyOnceWith([father, mother], root);
     const people = await request(server).get(`/api/persons/${root}?page=1&limit=1`).expect(200);
-    expect(people.body.data.results[0].id).toBe(father);
+    expect(people.body.data).toMatchObject({ results: [{ id: father }], total: 3, page: 1, limit: 1, totalPages: 3 });
+    const missingTree = await request(server).get('/api/persons/nonexistent-db').expect(404);
+    expect(missingTree.body).toMatchObject({ success: false, error: 'Database nonexistent-db not found' });
     const anniversaries = await request(server).get(`/api/databases/${root}/on-this-day?month=3&day=12`).expect(200);
     expect(anniversaries.body.data).toEqual([expect.objectContaining({ personId: root, year: 1900 })]);
     const updated = await request(server).put(`/api/databases/${root}`).send({ maxGenerations: 10 }).expect(200);
@@ -142,6 +169,81 @@ describePostgres('core reads from a rebuilt PostgreSQL store', () => {
     expect(calculated.body.data.maxGenerations).toBe(1);
     const stats = await request(server).get(`/api/databases/${root}/stats`).expect(200);
     expect(stats.body.data.totalPersons).toBe(3);
+  });
+
+  it('exposes a new root and its ancestors to searches, stats, lists, and relationship writes', async () => {
+    await store.run("INSERT INTO parent_edge (child_id, parent_id, parent_role) VALUES (@father, @mother, 'parent')", { father, mother });
+    const server = app();
+    const created = await request(server).post('/api/databases').send({ personId: 'FATHER-001' }).expect(200);
+    expect(created.body.data).toMatchObject({ id: father, rootId: father, rootName: 'Adam Example', personCount: 2 });
+
+    const search = await request(server).get(`/api/search/${father}?q=Example`).expect(200);
+    const people = await request(server).get(`/api/persons/${father}`).expect(200);
+    for (const response of [search, people]) {
+      expect(response.body.data.total).toBe(2);
+      expect(response.body.data.results.map((person: { id: string }) => person.id)).toEqual([father, mother]);
+    }
+    const quick = await request(server).get(`/api/persons/${father}/quick-search?q=Example`).expect(200);
+    expect(quick.body.data.map((person: { personId: string }) => person.personId)).toEqual([father, mother]);
+    const stats = await request(server).get(`/api/databases/${father}/stats`).expect(200);
+    expect(stats.body.data).toMatchObject({
+      totalPersons: 2,
+      generations: [{ generation: 0, count: 1 }, { generation: 1, count: 1 }],
+    });
+
+    const linked = await request(server).post(`/api/persons/${father}/${father}/link-relationship`)
+      .send({ relationshipType: 'child', newPerson: { name: 'New Child' } }).expect(200);
+    expect(await service.personExists(father, linked.body.data.targetId)).toBe(true);
+    expect((await service.getDatabaseInfo(father)).personCount).toBe(3);
+  });
+
+  it('applies the configured generation limit when creating a root', async () => {
+    await store.run(
+      `INSERT INTO parent_edge (child_id, parent_id, parent_role) VALUES
+       (@father, @mother, 'parent'), (@mother, @root, 'parent')`, { father, mother, root },
+    );
+    const created = await request(app()).post('/api/databases').send({ personId: father, maxGenerations: 1 }).expect(200);
+    expect(created.body.data).toMatchObject({ personCount: 2, maxGenerations: 1 });
+    expect(await service.personExists(father, root)).toBe(false);
+    expect(await service.personExists(father, mother)).toBe(true);
+  });
+
+  it('repairs a legacy root with no memberships, using the shortest generation through cycles', async () => {
+    await store.run(
+      `INSERT INTO database_info (db_id, root_id, person_count) VALUES ('legacy-db', @father, 1)`, { father },
+    );
+    // Father reaches Mother directly and via the original Root, which links back to Father.
+    await store.run(
+      `INSERT INTO parent_edge (child_id, parent_id, parent_role) VALUES
+       (@father, @root, 'parent'), (@father, @mother, 'parent')`, { father, mother, root },
+    );
+    const server = app();
+    const repair = () => request(server).post('/api/databases/legacy-db/calculate-generations').expect(200);
+    for (const repaired of await Promise.all([repair(), repair()])) {
+      expect(repaired.body.data).toMatchObject({ rootId: father, personCount: 3, maxGenerations: 1 });
+    }
+    const memberships = await store.queryAll(
+      "SELECT person_id, generation, is_root FROM database_membership WHERE db_id = 'legacy-db'",
+    );
+    expect(memberships).toHaveLength(3);
+    expect(memberships).toEqual(expect.arrayContaining([
+      { person_id: father, generation: 0, is_root: true },
+      { person_id: mother, generation: 1, is_root: false },
+      { person_id: root, generation: 1, is_root: false },
+    ]));
+  });
+
+  it('rolls back root creation when a membership cannot be inserted', async () => {
+    await store.run(`CREATE FUNCTION reject_root_member() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'fixture rejects root membership'; END; $$`);
+    await store.run('CREATE TRIGGER reject_root_member BEFORE INSERT ON database_membership FOR EACH ROW EXECUTE FUNCTION reject_root_member()');
+    try {
+      await expect(service.createRoot(father)).rejects.toThrow('fixture rejects root membership');
+      expect(await service.resolveDbId(father)).toBeNull();
+    } finally {
+      await store.run('DROP TRIGGER reject_root_member ON database_membership');
+      await store.run('DROP FUNCTION reject_root_member()');
+    }
   });
 
   it('creates roots and preserves sample protection before destructive cleanup', async () => {
@@ -165,7 +267,9 @@ describePostgres('core reads from a rebuilt PostgreSQL store', () => {
 
   it('deletes the root, memberships, favorites, and matching JSON while retaining people', async () => {
     await store.run('INSERT INTO favorite (person_id, db_id) VALUES (@father, @root)', { father, root });
-    await request(app()).delete(`/api/databases/${root}`).expect(200);
+    const server = app();
+    await request(server).delete(`/api/databases/${root}`).expect(200);
+    expect((await request(server).get('/api/databases').expect(200)).body.data).toEqual([]);
     expect(await store.queryAll('SELECT * FROM database_info')).toEqual([]);
     expect(await store.queryAll('SELECT * FROM database_membership')).toEqual([]);
     expect(await store.queryAll('SELECT * FROM favorite')).toEqual([]);

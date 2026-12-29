@@ -1,4 +1,4 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env node
 /**
  * Purge records pertaining to specific IDs
  *
@@ -7,12 +7,12 @@
  * PostgreSQL and every data folder.
  *
  * Usage:
- *   npx tsx scripts/purge.ts ID1,ID2,... [--erase] [--dry-run]
+ *   node scripts/purge.ts ID1,ID2,... [--erase] [--dry-run]
  */
 
-import chalk from 'chalk';
-import { postgresService } from '../server/src/db/postgres.service.js';
-import { purge } from '../server/src/lib/purge.js';
+import { blue, yellow } from './utils/colors.ts';
+import { postgresService } from '../server/src/db/postgres.service.ts';
+import { purge } from '../server/src/lib/purge.ts';
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
@@ -20,29 +20,29 @@ async function main(): Promise<void> {
   const values = args.filter((arg) => !arg.startsWith('-'));
   // A mistyped --dry-run must never fall through to a real deletion.
   if (values.length !== 1 || flags.some((flag) => flag !== '--erase' && flag !== '--dry-run')) {
-    throw new Error('Usage: npx tsx scripts/purge.ts ID1,ID2,... [--erase] [--dry-run]');
+    throw new Error('Usage: node scripts/purge.ts ID1,ID2,... [--erase] [--dry-run]');
   }
   const erase = flags.includes('--erase');
   const dryRun = flags.includes('--dry-run');
 
-  if (dryRun) console.log(chalk.yellow('[DRY RUN] Nothing will be changed'));
+  if (dryRun) console.log(yellow('[DRY RUN] Nothing will be changed'));
 
   const result = await purge({ ids: values[0].split(','), erase, dryRun });
 
   if (result.databaseSkipped) {
-    console.log(chalk.yellow('DATABASE_URL is not set: PostgreSQL was not touched. Set it if the app uses a database.'));
+    console.log(yellow('DATABASE_URL is not set: PostgreSQL was not touched. Set it if the app uses a database.'));
   }
   if (erase) console.log(`Matched IDs: ${result.ids.join(', ')}`);
   for (const file of result.files) {
-    console.log(`${dryRun ? 'would purge' : 'purged'} ${chalk.blue(file)}`);
+    console.log(`${dryRun ? 'would purge' : 'purged'} ${blue(file)}`);
   }
   for (const [table, count] of Object.entries(result.rows)) {
-    console.log(`${dryRun ? 'would affect' : 'affected'} ${count} row(s) in ${chalk.blue(table)}`);
+    console.log(`${dryRun ? 'would affect' : 'affected'} ${count} row(s) in ${blue(table)}`);
   }
   console.log(`${result.files.length} file(s), ${result.photos} stored photo(s)${dryRun ? ' matched' : ''}`);
 
   if (!dryRun && result.files.some((file) => /^db-.*\.json$|\.tsv$/.test(file))) {
-    console.log(chalk.yellow('A tree file was removed. Run: npx tsx scripts/rebuild.ts DB_ID'));
+    console.log(yellow('A tree file was removed. Run: node scripts/rebuild.ts DB_ID'));
   }
 }
 

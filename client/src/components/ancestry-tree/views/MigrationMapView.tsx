@@ -1,7 +1,7 @@
 /**
  * Migration Map View
  *
- * Leaflet-based map showing ancestors plotted geographically with
+ * Map showing ancestors plotted geographically with
  * lineage-colored markers and parent-child migration lines.
  *
  * Features:
@@ -14,21 +14,12 @@
  * - Click popup with person details
  */
 
-import { useEffect, useRef, useState, useMemo, useCallback } from 'react';
-import { MapContainer, TileLayer, Marker, Polyline, Popup, useMap } from 'react-leaflet';
+import { useEffect, useState, useMemo, useCallback } from 'react';
 import type { MapPerson, MapData } from '@fsf/shared';
 import { GeocodeProgressBar } from '../../map/GeocodeProgressBar';
-import { Link } from 'react-router-dom';
-import {
-  createPersonMarker,
-  getMigrationLineStyle,
-  buildMigrationLines,
-  calculateBounds,
-} from '../../map/mapUtils';
-
-import 'leaflet/dist/leaflet.css';
-
-import L from 'leaflet';
+import { SlippyMap } from '../../map/SlippyMap';
+import { Link } from '../../../lib/router';
+import { getPersonColor, buildMigrationLines, calculateBounds } from '../../map/mapUtils';
 
 interface MigrationMapViewProps {
   mapData: MapData | null;
@@ -37,34 +28,21 @@ interface MigrationMapViewProps {
   onReload: () => void;
 }
 
-// Dark theme tile URL
-const DARK_TILES = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
-const LIGHT_TILES = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
-const DARK_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/">CARTO</a>';
-const LIGHT_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
-
-/**
- * Auto-fit map bounds when data changes
- */
-function FitBounds({ persons }: { persons: MapPerson[] }) {
-  const map = useMap();
-
-  useEffect(() => {
-    const bounds = calculateBounds(persons);
-    if (bounds) {
-      map.fitBounds(bounds, { padding: [40, 40], maxZoom: 8 });
-    }
-  }, [map, persons]);
-
-  return null;
-}
+const DARK_TILES = {
+  url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+  attribution: <>© <a href="https://www.openstreetmap.org/copyright">OSM</a> © <a href="https://carto.com/">CARTO</a></>,
+};
+const LIGHT_TILES = {
+  url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+  attribution: <>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></>,
+};
 
 function PersonPopupContent({ person, dbId }: { person: MapPerson; dbId: string }) {
   const genderIcon = person.gender === 'male' ? '\u2642' : person.gender === 'female' ? '\u2640' : '';
   const lineageLabel = person.lineage === 'paternal' ? 'Paternal' : person.lineage === 'maternal' ? 'Maternal' : '';
 
   return (
-    <div style={{ minWidth: 180, maxWidth: 280 }}>
+    <div>
       {person.photoUrl && (
         <img
           src={person.photoUrl}
@@ -79,13 +57,13 @@ function PersonPopupContent({ person, dbId }: { person: MapPerson; dbId: string 
         >
           {person.name}{person.isFavorite && ' \u2B50'}
         </Link>
-        <div style={{ color: '#888', fontSize: 12, marginTop: 2 }}>
+        <div className="mt-0.5 text-xs text-app-text-muted">
           {genderIcon} {person.lifespan}
           {lineageLabel && ` \u00B7 ${lineageLabel}`}
           {person.generation > 0 && ` \u00B7 Gen ${person.generation}`}
         </div>
         {(person.birthPlace || person.deathPlace) && (
-          <div style={{ color: '#aaa', fontSize: 11, marginTop: 4 }}>
+          <div className="mt-1 text-[11px] text-app-text-muted">
             {person.birthPlace && <div>Born: {person.birthPlace}</div>}
             {person.deathPlace && <div>Died: {person.deathPlace}</div>}
           </div>
@@ -101,7 +79,6 @@ export function MigrationMapView({ mapData, dbId, loading, onReload }: Migration
   const [showPaternal, setShowPaternal] = useState(true);
   const [showMaternal, setShowMaternal] = useState(true);
   const [isDarkTheme, setIsDarkTheme] = useState(true);
-  const mapRef = useRef<L.Map | null>(null);
 
   // Calculate year range from data
   const yearRange = useMemo(() => {
@@ -140,13 +117,20 @@ export function MigrationMapView({ mapData, dbId, loading, onReload }: Migration
     });
   }, [mapData, showPaternal, showMaternal, timeRange]);
 
-  // Build migration lines
-  const migrationLines = useMemo(() => {
-    return buildMigrationLines(filteredPersons);
-  }, [filteredPersons]);
-
-  // Count markers with coords
-  const markersWithCoords = filteredPersons.filter(p => p.birthCoords || p.deathCoords).length;
+  const points = useMemo(() => filteredPersons.flatMap(person => {
+    const coords = person.birthCoords ?? person.deathCoords;
+    return coords ? [{
+      ...coords,
+      id: person.id,
+      label: person.name,
+      diameter: person.generation === 0 ? 16 : Math.max(8, 14 - person.generation),
+      color: getPersonColor(person),
+      favorite: person.isFavorite,
+      person,
+    }] : [];
+  }), [filteredPersons]);
+  const migrationLines = useMemo(() => buildMigrationLines(filteredPersons), [filteredPersons]);
+  const bounds = useMemo(() => calculateBounds(filteredPersons), [filteredPersons]);
 
   const handleTimeChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const value = parseInt(e.target.value);
@@ -178,11 +162,12 @@ export function MigrationMapView({ mapData, dbId, loading, onReload }: Migration
           <h3 className="text-lg font-semibold text-app-text mb-2">No Map Data Available</h3>
           <p className="text-app-text-muted text-sm mb-4">
             Place data needs to be geocoded before it can be plotted on the map.
-            Click "Geocode Places" below to resolve place names to coordinates.
+            Resolve place names below to add them to the map.
           </p>
           {mapData && (
             <GeocodeProgressBar
               ungeocoded={mapData.ungeocoded}
+              notFoundPlaces={mapData.notFoundPlaces}
               geocodeStats={mapData.geocodeStats}
               dbId={dbId}
               onComplete={onReload}
@@ -196,9 +181,10 @@ export function MigrationMapView({ mapData, dbId, loading, onReload }: Migration
   return (
     <div className="h-full flex flex-col">
       {/* Geocode banner if there are ungeocoded places */}
-      {mapData.ungeocoded.length > 0 && (
+      {(mapData.ungeocoded.length > 0 || mapData.notFoundPlaces.length > 0) && (
         <GeocodeProgressBar
           ungeocoded={mapData.ungeocoded}
+          notFoundPlaces={mapData.notFoundPlaces}
           geocodeStats={mapData.geocodeStats}
           dbId={dbId}
           onComplete={onReload}
@@ -237,6 +223,7 @@ export function MigrationMapView({ mapData, dbId, loading, onReload }: Migration
           <span className="text-app-text-muted whitespace-nowrap">{timeRange[0]}</span>
           <input
             type="range"
+            aria-label="Migration map birth year from"
             data-range="min"
             min={yearRange.min}
             max={yearRange.max}
@@ -246,6 +233,7 @@ export function MigrationMapView({ mapData, dbId, loading, onReload }: Migration
           />
           <input
             type="range"
+            aria-label="Migration map birth year to"
             data-range="max"
             min={yearRange.min}
             max={yearRange.max}
@@ -270,52 +258,19 @@ export function MigrationMapView({ mapData, dbId, loading, onReload }: Migration
 
         {/* Stats */}
         <span className="text-app-text-muted text-xs">
-          {markersWithCoords} ancestors plotted
+          {points.length} ancestors plotted
         </span>
       </div>
 
       {/* Map */}
-      <div className="flex-1">
-        <MapContainer
-          center={[30, 0]}
-          zoom={3}
-          style={{ width: '100%', height: '100%' }}
-          ref={mapRef}
-        >
-          <TileLayer
-            key={isDarkTheme ? 'dark' : 'light'}
-            url={isDarkTheme ? DARK_TILES : LIGHT_TILES}
-            attribution={isDarkTheme ? DARK_ATTR : LIGHT_ATTR}
-          />
-
-          <FitBounds persons={filteredPersons} />
-
-          {/* Migration lines */}
-          {migrationLines.map((line, i) => (
-            <Polyline
-              key={`line-${i}`}
-              positions={[[line.from.lat, line.from.lng], [line.to.lat, line.to.lng]]}
-              pathOptions={getMigrationLineStyle(line.lineage)}
-            />
-          ))}
-
-          {/* Person markers - birth locations */}
-          {filteredPersons.map(person => {
-            const coords = person.birthCoords || person.deathCoords;
-            if (!coords) return null;
-            return (
-              <Marker
-                key={`marker-${person.id}`}
-                position={[coords.lat, coords.lng]}
-                icon={createPersonMarker(person)}
-              >
-                <Popup>
-                  <PersonPopupContent person={person} dbId={dbId} />
-                </Popup>
-              </Marker>
-            );
-          })}
-        </MapContainer>
+      <div className="min-h-0 flex-1">
+        <SlippyMap
+          tiles={isDarkTheme ? DARK_TILES : LIGHT_TILES}
+          points={points}
+          lines={migrationLines}
+          fitTo={bounds}
+          renderPopup={({ person }) => <PersonPopupContent person={person} dbId={dbId} />}
+        />
       </div>
     </div>
   );
