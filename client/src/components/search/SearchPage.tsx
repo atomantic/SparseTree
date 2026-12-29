@@ -42,6 +42,7 @@ export function SearchPage() {
   const [searched, setSearched] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [retryFilters, setRetryFilters] = useState<SearchFilters | null>(null);
+  const [retryPage, setRetryPage] = useState(1);
   const [sortField, setSortField] = useState<SortField | null>(null);
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
 
@@ -107,6 +108,7 @@ export function SearchPage() {
     } catch (error) {
       setSubmittedFilters(null);
       setRetryFilters(filters);
+      setRetryPage(newPage);
       setSearchError(error instanceof Error ? error.message : String(error));
     }
 
@@ -319,7 +321,7 @@ export function SearchPage() {
             Search failed: {searchError}
           </p>
           <button
-            onClick={() => void fetchPage(retryFilters, 1)}
+            onClick={() => void fetchPage(retryFilters, retryPage)}
             disabled={loading}
             className="px-3 py-2 min-h-[40px] border border-app-border rounded text-app-text-secondary disabled:opacity-50 hover:bg-app-border"
           >
@@ -328,7 +330,7 @@ export function SearchPage() {
         </div>
       )}
 
-      {searched && !searchError && (
+      {searched && !loading && !searchError && (
         <div>
           <p className="text-app-text-muted mb-4">
             Found {total.toLocaleString()} results

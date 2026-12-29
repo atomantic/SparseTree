@@ -116,3 +116,38 @@ it('clears earlier results when a later search fails', async () => {
   expect(screen.queryByText(/Found .* results/)).toBeNull();
   expect(screen.queryByText('No results found')).toBeNull();
 });
+
+it('retries a failed page 2 request on page 2 without showing an empty state while loading', async () => {
+  let rejectPageTwo: (error: Error) => void = () => {};
+  vi.mocked(api.search)
+    .mockResolvedValueOnce({
+      results: [{
+        id: 'person', name: 'Ada Lovelace', lifespan: '', gender: 'unknown',
+        living: false, parents: [], children: [],
+      }], total: 60, totalPages: 2, page: 1, limit: 50,
+    })
+    .mockImplementationOnce(() => new Promise((_resolve, reject) => {
+      rejectPageTwo = reject;
+    }))
+    .mockResolvedValueOnce({
+      results: [], total: 60, totalPages: 2, page: 2, limit: 50,
+    });
+
+  renderSearchPage();
+  const name = screen.getByPlaceholderText('Name, bio, or occupation...');
+  fireEvent.change(name, { target: { value: 'Ada' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  await screen.findByRole('link', { name: 'Ada Lovelace' });
+
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  expect(api.search).toHaveBeenLastCalledWith('db', expect.objectContaining({ q: 'Ada', page: 2 }));
+  expect(screen.queryByText('No results found')).toBeNull();
+  expect(screen.queryByText(/Found .* results/)).toBeNull();
+
+  rejectPageTwo(new Error('Page unavailable'));
+  expect((await screen.findByRole('alert')).textContent).toContain('Search failed: Page unavailable');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await screen.findByText('No results found');
+  expect(api.search).toHaveBeenLastCalledWith('db', expect.objectContaining({ q: 'Ada', page: 2 }));
+});
