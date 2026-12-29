@@ -181,6 +181,8 @@
 
 - **[issue-332] Page navigation is easier to follow with a keyboard or screen reader** — Browser tabs show the current page or person's name, page links move focus to the main content, and a Skip to content link bypasses the sidebar. Audit and integrity tab changes preserve focus.
 
+- **[issue-354] Keep manually added relatives after re-indexing** — Relatives connected to people in the rebuilt tree remain searchable and included in the tree’s member count.
+
 ## Security
 
 - **[issue-320] FamilySearch test fixture anonymized** — Replaced real contributor and genealogy record identifiers, identity details, dates, and places with synthetic values while preserving the response structure used by both specs. The original fixture remains in Git history.
