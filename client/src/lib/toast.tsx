@@ -25,15 +25,35 @@ export const toast = Object.assign(show('blank'), {
 export default toast;
 
 function ToastItem({ entry }: { entry: Toast }) {
-  const left = useRef(0);
+  const remaining = useRef(0);
   const startedAt = useRef(0);
+  const hovered = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const pause = () => { clearTimeout(timer.current); left.current -= Date.now() - startedAt.current; };
-  const resume = () => {
+
+  const startTimer = () => {
     startedAt.current = Date.now();
-    if (Number.isFinite(left.current)) timer.current = setTimeout(() => toast.dismiss(entry.id), Math.max(0, left.current));
+    if (Number.isFinite(remaining.current)) {
+      timer.current = setTimeout(() => toast.dismiss(entry.id), Math.max(0, remaining.current));
+    }
   };
-  useEffect(() => { left.current = entry.duration; resume(); return () => clearTimeout(timer.current); }, [entry]);
+
+  const pause = () => {
+    hovered.current = true;
+    clearTimeout(timer.current);
+    remaining.current -= Date.now() - startedAt.current;
+  };
+
+  const resume = () => {
+    hovered.current = false;
+    startTimer();
+  };
+
+  useEffect(() => {
+    remaining.current = entry.duration;
+    if (!hovered.current) startTimer();
+    return () => clearTimeout(timer.current);
+  }, [entry]);
+
   return (
     <div onMouseEnter={pause} onMouseLeave={resume} className="toast-enter pointer-events-auto flex max-w-[350px] items-center gap-2 rounded-lg border border-app-border bg-app-card px-3 py-2 text-app-text shadow-lg">
       {entry.icon ? <span aria-hidden="true">{entry.icon}</span>
