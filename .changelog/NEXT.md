@@ -266,6 +266,7 @@
 
 - **[issue-341] Accurate revert tooltips** — Edited names, birth and death dates, and biographies display the stored original value in their revert buttons, even after reloading the person page.
 
+- **[issue-349] Larger GEDCOM files** — Validation, preview and import accept request bodies up to 50 MB. Anything over 100 KB was rejected and shown as a validation error.
 - Provider badges and comparison labels now use consistent colors across the app, with higher-contrast text in the light theme.
 - The tree auditor now checks mismatched provider names, missing local parents, and likely duplicates that share a close relative. Stale provider records are listed in the Integrity page.
 

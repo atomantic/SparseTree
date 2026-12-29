@@ -62,6 +62,8 @@ export const createApp = ({
   app.use(createCorsBoundary(access.origins));
   // Gate every API handler before parsing bodies or starting work.
   app.use(createAccessBoundary(access.token));
+  // GEDCOM files are sent whole as a JSON string; everything else keeps the 100 KB default.
+  app.use('/api/gedcom', jsonBody({ limit: 50 * 1024 * 1024 }));
   app.use(jsonBody());
   app.use((req, res, next) => {
     requestTimeout(resolveRouterTimeout(req.path))(req, res, next);

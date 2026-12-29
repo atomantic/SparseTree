@@ -126,6 +126,8 @@ Backend runs on port 6374 by default. SparseTree JSON endpoints use the envelope
 | POST | `/api/gedcom/validate` | Validate GEDCOM |
 | POST | `/api/gedcom/preview` | Preview GEDCOM contents |
 
+The POST endpoints take the file as a JSON string and accept request bodies up to 50 MB.
+
 By default, the export writes each possibly living person as `Living` with only sex and family links. A person is possibly living if marked living, or born within the last 110 years with no death or burial record.
 
 ## Sync
