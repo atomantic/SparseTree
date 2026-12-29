@@ -1,7 +1,8 @@
 import { cleanup, render } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { icons, X } from './icons';
+import * as icons from './icons';
+import { X } from './icons';
 
 afterEach(cleanup);
 
@@ -16,6 +17,7 @@ describe('local icons', () => {
     );
     const rendered = [...container.querySelectorAll('svg')];
 
+    expect(Object.keys(icons).length).toBeGreaterThan(0);
     expect(rendered).toHaveLength(Object.keys(icons).length);
     expect(rendered.every((svg) => svg.children.length > 0)).toBe(true);
   });
