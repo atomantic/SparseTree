@@ -1,5 +1,7 @@
 # Unreleased Changes
 
+- **[issue-388] Report ignored search filters** — JSON-only searches now say when Has photo or Generations Away was not applied.
+
 - **[issue-375] Remove retired Tree Auditor options** — Configure the depth limit and filter by checks and statuses the auditor produces. See missing provider links in Integrity → Coverage. Paused audits can still resume.
 
 - **[issue-355] Reload person data after reverting edits** — Reverting a name, birth date, or death date reloads the person so the original value appears immediately.
