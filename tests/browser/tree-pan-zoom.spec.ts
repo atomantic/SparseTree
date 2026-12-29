@@ -165,8 +165,8 @@ test('ordinary animated moves settle at the same view as reduced motion', async 
 test.describe('touch input', () => {
   test.use({ hasTouch: true });
 
-  test('two touch points pinch, one point pans, and a tap opens the selected card', async ({ page }) => {
-    const { card, canvas, content } = await sparseCanvas(page);
+  test('two touch points pinch and one point pans without opening a card', async ({ page }) => {
+    const { canvas, content } = await sparseCanvas(page);
     const initial = await transform(content);
     const box = (await canvas.boundingBox())!;
     const x = box.x + box.width / 2;
@@ -190,9 +190,17 @@ test.describe('touch input', () => {
     await expect.poll(async () => (await transform(content))[0]).toBeCloseTo(pinched[0] + 30);
     await expect.poll(async () => (await transform(content))[1]).toBeCloseTo(pinched[1] + 26);
     await expect(page.getByRole('link', { name: 'View Details' })).toHaveCount(0);
+  });
 
+  test('taps zoom, reset, and open the selected card', async ({ page }) => {
+    const { card, content } = await sparseCanvas(page);
+    const initial = await transform(content);
+
+    await page.getByTitle('Zoom in').tap();
+    await expect.poll(async () => (await transform(content))[2]).toBeCloseTo(initial[2] * 1.3);
     await page.getByTitle('Reset view').tap();
     await expect.poll(() => transform(content)).toEqual(initial);
+
     await card.tap();
     await expect(page.getByRole('link', { name: 'View Details' })).toHaveAttribute('href', '/person/synthetic/root');
   });
