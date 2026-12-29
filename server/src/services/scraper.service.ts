@@ -43,8 +43,7 @@ const PERSON_PHOTO_EVALUATOR = `
     var roots = [];
     if (portraitBtn) {
       roots.push(portraitBtn.parentElement, portraitBtn.previousElementSibling,
-        portraitBtn.parentElement && portraitBtn.parentElement.previousElementSibling,
-        portraitBtn.parentElement && portraitBtn.parentElement.parentElement);
+        portraitBtn.parentElement && portraitBtn.parentElement.previousElementSibling);
     }
     var h1 = document.querySelector('h1');
     if (h1) {
