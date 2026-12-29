@@ -112,32 +112,32 @@ const responses: Record<string, unknown> = {
   '/ancestry-update/db/validate/P1': { valid: true, hasAncestryLink: false, personName: 'Test Root' },
 };
 
-const paths = [
-  '/',
-  '/tree/db',
-  '/tree/db/P1',
-  ...['fan', 'horizontal', 'vertical', 'columns', 'focus', 'map'].map(mode => `/tree/db/P1/${mode}`),
-  '/person/db/P1',
-  '/search/db',
-  '/path/db',
-  '/indexer',
-  '/providers',
-  '/providers/genealogy',
-  '/settings/browser',
-  '/settings/reports',
-  '/tools/gedcom',
-  '/deaths',
-  '/favorites',
-  '/favorites/sparse-tree/db',
-  '/favorites/sparse-tree/db/map',
-  '/db/db/favorites',
-  '/db/db/stats',
-  '/db/db/integrity',
-  '/db/db/integrity/parents',
-  '/verify/db',
-  '/db/db/audit',
-  '/db/db/audit/issues',
-  '/db/db/ancestry-update',
+const routes = [
+  ['/', 'Dashboard'],
+  ['/tree/db', 'Family Tree'],
+  ['/tree/db/P1', 'Family Tree'],
+  ...['fan', 'horizontal', 'vertical', 'columns', 'focus', 'map'].map(mode => [`/tree/db/P1/${mode}`, 'Family Tree']),
+  ['/person/db/P1', 'Test Root'],
+  ['/search/db', 'Search'],
+  ['/path/db', 'Path Finder'],
+  ['/indexer', 'Indexer'],
+  ['/providers', 'AI Providers'],
+  ['/providers/genealogy', 'Genealogy Providers'],
+  ['/settings/browser', 'Browser Settings'],
+  ['/settings/reports', 'Test Reports'],
+  ['/tools/gedcom', 'GEDCOM'],
+  ['/deaths', 'Deaths'],
+  ['/favorites', 'Favorites'],
+  ['/favorites/sparse-tree/db', 'Sparse Tree'],
+  ['/favorites/sparse-tree/db/map', 'Sparse Tree Map'],
+  ['/db/db/favorites', 'Database Favorites'],
+  ['/db/db/stats', 'Tree Statistics'],
+  ['/db/db/integrity', 'Data Integrity'],
+  ['/db/db/integrity/parents', 'Data Integrity'],
+  ['/verify/db', 'Verification Queue'],
+  ['/db/db/audit', 'Tree Auditor'],
+  ['/db/db/audit/issues', 'Tree Auditor'],
+  ['/db/db/ancestry-update', 'Ancestry Update'],
 ];
 
 beforeEach(() => {
@@ -152,7 +152,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('application pages', () => {
-  it.each(paths)('%s renders', async (path) => {
+  it.each(routes)('%s renders and sets its page title', async (path, title) => {
     const missingFixtures = new Set<string>();
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       const { pathname, search } = new URL(url, 'http://localhost');
@@ -190,6 +190,7 @@ describe('application pages', () => {
       expect(page?.textContent?.trim()).toBeTruthy();
       expect(page?.textContent?.trim()).not.toBe('Loading...');
       expect([...missingFixtures]).toEqual([]);
+      expect(document.title).toBe(`${title} – SparseTree`);
     } finally {
       await act(async () => root.unmount());
       container.remove();

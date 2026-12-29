@@ -6,6 +6,7 @@ import type { PersonFamily, PathResult, DatabaseInfo, PersonAugmentation } from 
 import { api, PersonOverrides, PersonClaim } from '../../services/api';
 import { FavoriteButton } from '../favorites/FavoriteButton';
 import { usePersonFamily } from '../../hooks/usePersonFamily';
+import { usePageTitle } from '../../hooks/usePageTitle';
 import { useSidebar } from '../../context/SidebarContext';
 import { EditableField } from '../ui/EditableField';
 import { EditableDate } from '../ui/EditableDate';
@@ -555,6 +556,9 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
       }));
   };
 
+  const displayNameOverride = getPersonOverride('display_name')?.overrideValue;
+  usePageTitle((displayNameOverride ?? family?.person.name) || 'Person');
+
   const loadError = error || familyError;
   if (loadError) {
     return <div className="text-center py-8 text-app-error">Error: {loadError}</div>;
@@ -623,7 +627,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
             {/* Name row */}
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mb-1">
               <EditableField
-                value={getPersonOverride('display_name')?.overrideValue ?? person.name}
+                value={displayNameOverride ?? person.name}
                 originalValue={person.name}
                 isOverridden={!!getPersonOverride('display_name')}
                 onSave={async (value) => { await handleSavePersonField('display_name', value, person.name); }}
@@ -1037,7 +1041,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
             dbId={dbId}
             personId={personId}
             localData={{
-              name: getPersonOverride('display_name')?.overrideValue ?? person.name,
+              name: displayNameOverride ?? person.name,
               birthDate: buildVitalEventOverrides('birth').date?.value ?? person.birth?.date ?? undefined,
               birthPlace: buildVitalEventOverrides('birth').place?.value ?? person.birth?.place ?? undefined,
               deathDate: buildVitalEventOverrides('death').date?.value ?? person.death?.date ?? undefined,
