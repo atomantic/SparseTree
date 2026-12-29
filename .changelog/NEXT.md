@@ -201,6 +201,7 @@
 - **[issue-435] Keep provider downloads moving** — Wikipedia and WikiTree fetches follow HTTPS redirects, report failed responses, and time out. Canceling Ancestry Update interrupts its active photo download.
 
 - **[issue-443] Import local edits from large SQLite trees** — The PostgreSQL importer skips unused provider records, keeps edited provider facts, and reports why a legacy snapshot could not be read.
+- **[issue-442] Preserve relatives and links from legacy SQLite trees** — The PostgreSQL importer brings over non-FamilySearch IDs, people, tree memberships, relationships, and favorites. To recover data missed by an earlier import, use a separate empty PostgreSQL database.
 
 - **[issue-460] Keep Ancestry upload comparisons current** — Successful uploads update the local comparison. Equivalent date formats match, and replacement photos are optional.
 
