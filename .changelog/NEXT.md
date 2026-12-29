@@ -217,6 +217,18 @@
 
 ## Fixed
 
+- **[issue-333] Sort search results from the keyboard** — Column headers are buttons that report the sort direction, and screen readers hear the result count.
+
+- **[issue-423] Say when no connection is found** — Find Path shows a message in place of an empty "Path Found" list.
+
+- **[issue-429] Update the map after cancelling** — Places found before Cancel appear without a reload.
+
+- **[issue-446] Rebuild trees whose root ID ends in digits** — The rebuild script no longer reads the last part of an ID such as a FamilySearch ID as a generation limit.
+
+- **[issue-450] Say what Remove Root deletes** — The confirmation lists what is permanently deleted and what happens to people with and without PostgreSQL.
+
+- **[issue-459] Do not offer empty values for upload** — Dates and places that only FamilySearch has are shown but cannot be selected.
+
 - **[issue-341] Keep the original value when using a provider value** — "Use" now records the stored value, so "Revert to original" no longer shows "empty" for fields that had one.
 
 - **[issue-420] Keep ancestry views in sync with navigation** — History and tree links open the person in the address, and late responses cannot replace the current view.
