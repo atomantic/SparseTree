@@ -154,7 +154,7 @@ export function EditableField({
             </span>
           )}
           {isOverridden && (
-            <span className="px-1.5 py-0.5 text-xs bg-amber-500/20 text-amber-500 rounded" title="This value has been edited">
+            <span className="px-1.5 py-0.5 text-xs bg-amber-500/20 text-app-warning rounded" title="This value has been edited">
               edited
             </span>
           )}

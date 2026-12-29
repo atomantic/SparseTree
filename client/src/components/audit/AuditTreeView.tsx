@@ -292,7 +292,7 @@ export function AuditTreeView({ dbId, onPersonIssuesClick }: AuditTreeViewProps)
                         {label.main}
                       </div>
                       {genIssues > 0 && (
-                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-red-500/20 text-red-400">
+                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-red-500/20 text-app-error dark:text-red-400">
                           {genIssues}
                         </span>
                       )}
@@ -462,10 +462,10 @@ function AuditPersonNode({
                 <span
                   key={type}
                   className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-medium ${
-                    severity === 'error' ? 'bg-red-500/20 text-red-400' :
-                    severity === 'warning' ? 'bg-yellow-500/20 text-yellow-400' :
+                    severity === 'error' ? 'bg-red-500/20 text-app-error dark:text-red-400' :
+                    severity === 'warning' ? 'bg-yellow-500/20 text-app-warning dark:text-yellow-400' :
                     severity === 'hint' ? 'bg-gray-500/20 text-gray-400' :
-                    'bg-blue-400/20 text-blue-400'
+                    'bg-blue-400/20 text-app-accent'
                   }`}
                 >
                   <Icon size={8} />
@@ -480,7 +480,7 @@ function AuditPersonNode({
       {/* Audited clean vs unaudited */}
       {!hasIssues && isAudited && (
         <div className="px-2 py-1 border-t border-app-border/50 bg-green-500/5">
-          <span className="text-[9px] text-green-500/70">Clean</span>
+          <span className="text-[9px] text-app-success dark:text-green-500/70">Clean</span>
         </div>
       )}
       {!hasIssues && !isAudited && (

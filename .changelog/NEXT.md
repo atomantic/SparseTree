@@ -1,5 +1,7 @@
 # Unreleased Changes
 
+- **[issue-330] Improve status text contrast in light theme** — Audit, integrity, ancestry update, provider comparison, edit, and favorite labels use theme-aware or paired light/dark text colors.
+
 - **[issue-387] Show and retry places the map could not find** — Migration maps list failed place names and let users reset them for another geocoding attempt.
 
 - **[issue-378] Remove inaccurate UI promises** — Path Audit now asks for a person ID, and Ancestry Update no longer suggests it will create records.

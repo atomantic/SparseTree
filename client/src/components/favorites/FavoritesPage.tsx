@@ -172,7 +172,7 @@ export function FavoritesPage() {
                 >
                   <Network size={16} className="text-app-accent" />
                   <span className="text-app-text text-sm">{db.rootName || db.id}</span>
-                  <span className="px-1.5 py-0.5 bg-yellow-400/20 text-yellow-400 rounded text-xs">
+                  <span className="px-1.5 py-0.5 bg-yellow-400/20 text-yellow-800 dark:text-yellow-400 rounded text-xs">
                     {favCount}
                   </span>
                 </Link>

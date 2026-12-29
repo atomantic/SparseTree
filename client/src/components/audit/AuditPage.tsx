@@ -52,17 +52,17 @@ const SEVERITY_ICONS: Record<AuditIssueSeverity, typeof AlertTriangle> = {
 };
 
 const SEVERITY_COLORS: Record<AuditIssueSeverity, string> = {
-  error: 'text-red-500',
-  warning: 'text-yellow-500',
-  info: 'text-blue-400',
+  error: 'text-app-error dark:text-red-500',
+  warning: 'text-app-warning dark:text-yellow-500',
+  info: 'text-app-accent',
   hint: 'text-gray-400',
 };
 
 const STATUS_COLORS: Record<string, string> = {
-  open: 'bg-yellow-500/20 text-yellow-400',
-  accepted: 'bg-green-500/20 text-green-400',
-  rejected: 'bg-red-500/20 text-red-400',
-  auto_applied: 'bg-blue-500/20 text-blue-400',
+  open: 'bg-yellow-500/20 text-app-warning dark:text-yellow-400',
+  accepted: 'bg-green-500/20 text-app-success dark:text-green-400',
+  rejected: 'bg-red-500/20 text-app-error dark:text-red-400',
+  auto_applied: 'bg-blue-500/20 text-app-accent',
 };
 
 const ISSUE_TYPE_LABELS: Record<AuditIssueType, string> = {
@@ -81,11 +81,11 @@ const ISSUE_TYPE_LABELS: Record<AuditIssueType, string> = {
 
 const RUN_STATUS_COLORS: Record<string, string> = {
   queued: 'bg-gray-500/20 text-gray-400',
-  running: 'bg-blue-500/20 text-blue-400',
-  paused: 'bg-yellow-500/20 text-yellow-400',
-  completed: 'bg-green-500/20 text-green-400',
-  cancelled: 'bg-red-500/20 text-red-400',
-  error: 'bg-red-500/20 text-red-400',
+  running: 'bg-blue-500/20 text-app-accent',
+  paused: 'bg-yellow-500/20 text-app-warning dark:text-yellow-400',
+  completed: 'bg-green-500/20 text-app-success dark:text-green-400',
+  cancelled: 'bg-red-500/20 text-app-error dark:text-red-400',
+  error: 'bg-red-500/20 text-app-error dark:text-red-400',
 };
 
 export function AuditPage() {
@@ -474,19 +474,19 @@ export function AuditPage() {
           <SummaryCard
             label="Open Issues"
             value={issues.filter(i => i.status === 'open').length}
-            color="text-yellow-400"
+            color="text-app-warning dark:text-yellow-400"
             onClick={() => { setIssueFilter({ status: 'open' }); setActiveTab('issues'); }}
           />
           <SummaryCard
             label="Accepted"
             value={issues.filter(i => i.status === 'accepted' || i.status === 'auto_applied').length}
-            color="text-green-400"
+            color="text-app-success dark:text-green-400"
             onClick={() => { setIssueFilter({ status: 'accepted' }); setActiveTab('issues'); }}
           />
           <SummaryCard
             label="Changes Applied"
             value={changes.length}
-            color="text-blue-400"
+            color="text-app-accent"
             onClick={() => setActiveTab('changes')}
           />
         </div>
@@ -736,7 +736,7 @@ function IssuesTab({ issues, loading, filter, onFilterChange, selectedIds, onTog
                     <td className="py-2 px-3 text-app-text max-w-md truncate" title={issue.description}>
                       {issue.description}
                       {issue.suggestedValue && (
-                        <span className="text-green-400 ml-1">→ {issue.suggestedValue}</span>
+                        <span className="text-app-success dark:text-green-400 ml-1">→ {issue.suggestedValue}</span>
                       )}
                     </td>
                     <td className="py-2 px-3">
@@ -750,7 +750,7 @@ function IssuesTab({ issues, loading, filter, onFilterChange, selectedIds, onTog
                           {issue.suggestedValue ? (
                             <button
                               onClick={() => onAccept([issue.issueId])}
-                              className="px-2 py-1 rounded text-xs bg-green-600/20 text-green-400 hover:bg-green-600/30 transition-colors flex items-center gap-1"
+                              className="px-2 py-1 rounded text-xs bg-green-600/20 text-app-success dark:text-green-400 hover:bg-green-600/30 transition-colors flex items-center gap-1"
                               title={`Apply fix: change to "${issue.suggestedValue}"`}
                             >
                               <Check size={12} /> Apply Fix
@@ -766,7 +766,7 @@ function IssuesTab({ issues, loading, filter, onFilterChange, selectedIds, onTog
                           )}
                           <button
                             onClick={() => onReject([issue.issueId])}
-                            className="px-2 py-1 rounded text-xs bg-red-600/20 text-red-400 hover:bg-red-600/30 transition-colors"
+                            className="px-2 py-1 rounded text-xs bg-red-600/20 text-app-error dark:text-red-400 hover:bg-red-600/30 transition-colors"
                             title="Reject — mark as not a real issue"
                           >
                             Not an issue
@@ -844,10 +844,10 @@ function ChangesTab({ changes, loading, onUndo, onRefresh, dbId }: {
                   <td className="py-2 px-3 text-app-text-muted">
                     {change.tableName}.{change.field}
                   </td>
-                  <td className="py-2 px-3 text-red-400">
+                  <td className="py-2 px-3 text-app-error dark:text-red-400">
                     {change.oldValue ?? <span className="text-app-text-muted italic">null</span>}
                   </td>
-                  <td className="py-2 px-3 text-green-400">
+                  <td className="py-2 px-3 text-app-success dark:text-green-400">
                     {change.newValue ?? <span className="text-app-text-muted italic">null</span>}
                   </td>
                   <td className="py-2 px-3 text-app-text-muted text-xs">
@@ -961,7 +961,7 @@ function RunsTab({ runs, loading, expandedRunId, runSummary, onExpand, onRefresh
                     </div>
                   </div>
                   {run.errorMessage && (
-                    <p className="mt-2 text-xs text-red-400">{run.errorMessage}</p>
+                    <p className="mt-2 text-xs text-app-error dark:text-red-400">{run.errorMessage}</p>
                   )}
                 </div>
               )}
