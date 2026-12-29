@@ -102,7 +102,7 @@ function InlineAddInput({ onAdd, onCancel, placeholder, label }: { onAdd: (value
         aria-label={label}
         className="flex-1 px-2 py-0.5 bg-app-bg border border-app-accent rounded text-app-text text-xs focus:outline-none focus:ring-1 focus:ring-app-accent"
       />
-      <button onClick={handleSubmit} className="p-0.5 text-app-success hover:bg-app-success/10 rounded" title={`Add ${label.toLowerCase()}`} aria-label={`Add ${label.toLowerCase()}`}>
+      <button onClick={handleSubmit} className="p-0.5 text-app-success hover:bg-app-success/10 rounded" title={`Save ${label.toLowerCase()}`} aria-label={`Save ${label.toLowerCase()}`}>
         <Check size={14} />
       </button>
       <button onClick={onCancel} className="p-0.5 text-app-error hover:bg-app-error/10 rounded" title={`Cancel adding ${label.toLowerCase()}`} aria-label={`Cancel adding ${label.toLowerCase()}`}>

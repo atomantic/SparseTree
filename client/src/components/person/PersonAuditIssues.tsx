@@ -139,6 +139,8 @@ export function PersonAuditIssues({ dbId, personId }: PersonAuditIssuesProps) {
         {openIssues.map(issue => {
           const Icon = SEVERITY_ICONS[issue.severity];
           const isActioning = actionLoading === issue.issueId;
+          const issueTypeLabel = ISSUE_TYPE_LABELS[issue.issueType] || issue.issueType;
+          const issueDisambiguator = issue.issueId.slice(-6);
 
           return (
             <div
@@ -180,7 +182,7 @@ export function PersonAuditIssues({ dbId, personId }: PersonAuditIssuesProps) {
                       <button
                         onClick={() => handleAccept(issue.issueId)}
                         disabled={isActioning}
-                        aria-label={`Dismiss ${ISSUE_TYPE_LABELS[issue.issueType] || issue.issueType} issue`}
+                        aria-label={`Dismiss ${issueTypeLabel} issue ${issueDisambiguator}`}
                         className="px-2.5 py-1 rounded text-[11px] font-medium bg-green-600/20 text-green-400 hover:bg-green-600/30 transition-colors flex items-center gap-1 disabled:opacity-50"
                       >
                         {isActioning ? <Loader2 size={10} className="animate-spin" /> : <Check size={10} />}
@@ -190,6 +192,7 @@ export function PersonAuditIssues({ dbId, personId }: PersonAuditIssuesProps) {
                       <button
                         onClick={() => handleAccept(issue.issueId)}
                         disabled={isActioning}
+                        aria-label={`Dismiss ${issueTypeLabel} issue ${issueDisambiguator}`}
                         className="px-2.5 py-1 rounded text-[11px] font-medium bg-app-hover text-app-text-muted hover:bg-app-border transition-colors disabled:opacity-50"
                       >
                         {isActioning ? <Loader2 size={10} className="animate-spin" /> : null}
@@ -199,7 +202,7 @@ export function PersonAuditIssues({ dbId, personId }: PersonAuditIssuesProps) {
                     <button
                       onClick={() => handleReject(issue.issueId)}
                       disabled={isActioning}
-                      aria-label={`Mark ${ISSUE_TYPE_LABELS[issue.issueType] || issue.issueType} as not an issue`}
+                      aria-label={`Mark ${issueTypeLabel} as not an issue ${issueDisambiguator}`}
                       className="px-2.5 py-1 rounded text-[11px] font-medium bg-red-600/20 text-red-400 hover:bg-red-600/30 transition-colors disabled:opacity-50"
                     >
                       Not an issue

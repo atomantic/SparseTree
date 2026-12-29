@@ -93,6 +93,7 @@ export function EditableField({
   if (isEditing) {
     return (
       <div className={`flex items-start gap-2 ${className}`}>
+        {heading && <h1 className="sr-only">{value || emptyText}</h1>}
         {multiline ? (
           <textarea
             ref={inputRef as React.RefObject<HTMLTextAreaElement>}

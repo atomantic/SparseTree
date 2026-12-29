@@ -35,5 +35,8 @@ describe('editable person fields', () => {
   it('renders the edited person name as the page heading', () => {
     render(<EditableField label="Name" heading value="Ada Lovelace" onSave={vi.fn(async () => {})} />);
     expect(screen.getByRole('heading', { level: 1, name: 'Ada Lovelace' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit name' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Ada Lovelace' })).toBeTruthy();
   });
 });
