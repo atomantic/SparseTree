@@ -144,5 +144,6 @@ Available computed fields:
 ### Upload (SparseTree → Provider)
 
 SparseTree can upload selected fields and photos to FamilySearch, and photos to Ancestry.
-The user reviews the changes and submits them on the provider site. WikiTree upload is
-not supported.
+The user compares provider data, selects changes, and confirms the upload in SparseTree.
+Browser automation then enters the selected changes and clicks Save on the provider site.
+WikiTree upload is not supported.
