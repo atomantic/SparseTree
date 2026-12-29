@@ -751,6 +751,7 @@ export function ProviderDataTable({
           <button
             onClick={() => handleUseValue(fieldName, provider as BuiltInProvider, pv.value)}
             disabled={isApplying}
+            aria-label={`Use ${FIELD_LABELS[fieldName]} from ${getProviderDisplay(provider).name}`}
             className="inline-flex items-center gap-1 w-fit px-1.5 py-0.5 rounded text-[10px] font-medium bg-app-accent/20 text-app-accent hover:bg-app-accent/30 disabled:opacity-50"
             title={`Use this value from ${getProviderDisplay(provider).name}`}
           >
@@ -787,7 +788,7 @@ export function ProviderDataTable({
     <div className="bg-app-card rounded-lg border border-app-border">
       {/* Header */}
       <div className="px-4 py-2 border-b border-app-border">
-        <h3 className="text-sm font-semibold text-app-text-secondary">Provider Data</h3>
+        <h2 className="text-sm font-semibold text-app-text-secondary">Provider Data</h2>
       </div>
 
       {/* Mobile Card View - shown on small screens */}

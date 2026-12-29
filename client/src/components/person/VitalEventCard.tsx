@@ -77,13 +77,14 @@ export function VitalEventCard({
   if (compact) {
     return (
       <div className={`bg-app-card rounded-lg border ${config.bgClass} p-3`}>
-        <h3 className="text-xs font-semibold text-app-text-secondary mb-1.5 flex items-center gap-1.5">
+        <h2 className="text-xs font-semibold text-app-text-secondary mb-1.5 flex items-center gap-1.5">
           {config.iconCompact}
           {config.label}
-        </h3>
+        </h2>
         <div className="space-y-1">
           {onSaveDate ? (
             <EditableDate
+              label={`${config.label} date`}
               value={effectiveDate}
               originalValue={overrides?.date?.originalValue ?? data.date}
               isOverridden={overrides?.date?.isOverridden ?? false}
@@ -99,6 +100,7 @@ export function VitalEventCard({
 
           {onSavePlace ? (
             <EditableField
+              label={`${config.label} place`}
               value={effectivePlace}
               originalValue={overrides?.place?.originalValue ?? data.place}
               isOverridden={overrides?.place?.isOverridden ?? false}
@@ -131,14 +133,15 @@ export function VitalEventCard({
 
   return (
     <div className={`bg-app-card rounded-lg border ${config.bgClass} p-4`}>
-      <h3 className="text-sm font-semibold text-app-text-secondary mb-3 flex items-center gap-2">
+      <h2 className="text-sm font-semibold text-app-text-secondary mb-3 flex items-center gap-2">
         {config.icon}
         {config.label}
-      </h3>
+      </h2>
 
       <div className="space-y-2">
         {onSaveDate ? (
           <EditableDate
+            label={`${config.label} date`}
             value={effectiveDate}
             originalValue={overrides?.date?.originalValue ?? data.date}
             isOverridden={overrides?.date?.isOverridden ?? false}
@@ -153,6 +156,7 @@ export function VitalEventCard({
 
         {onSavePlace ? (
           <EditableField
+            label={`${config.label} place`}
             value={effectivePlace}
             originalValue={overrides?.place?.originalValue ?? data.place}
             isOverridden={overrides?.place?.isOverridden ?? false}

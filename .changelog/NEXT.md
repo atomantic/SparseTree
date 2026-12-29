@@ -1,5 +1,7 @@
 # Unreleased Changes
 
+- **[issue-336] Person page controls have clear accessible names** — Edit, save, cancel, revert, provider-use, add, and audit actions identify their field or finding; the person name and family sections are headings, and invalid dates are announced.
+
 - **[issue-417] Show newly loaded ancestors in Columns view** — Expanding a branch reveals new generations and updates the loaded depth. The visible-generation controls can hide and restore columns.
 
 - **[issue-427] Search pagination keeps submitted filters** — Next and Previous keep browsing the same results while you edit the fields. Search and Enter apply the edits from page 1.
