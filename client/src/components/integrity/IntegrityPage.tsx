@@ -473,6 +473,19 @@ function ParentsTab({
               <span className="text-app-error dark:text-red-500">Errors: {discoveryProgress.errors}</span>
             )}
           </div>
+          {discoveryProgress.type === 'completed' && discoveryProgress.nameMismatches && discoveryProgress.nameMismatches.length > 0 && (
+            <div className="space-y-2 border-t border-app-border pt-3">
+              <h3 className="text-sm font-semibold text-app-text">Names did not match</h3>
+              <ul className="space-y-1 text-sm text-app-text-muted">
+                {discoveryProgress.nameMismatches.map((mismatch, index) => (
+                  <li key={`${mismatch.childId}-${mismatch.parentId}-${index}`}>
+                    <a href={`/person/${dbId}/${mismatch.childId}`} className="text-app-accent hover:underline">{mismatch.childName}</a>
+                    {' — local parent: '}{mismatch.localName}{'; provider parent: '}{mismatch.providerName}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       )}
 

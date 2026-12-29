@@ -1,5 +1,7 @@
 # Unreleased Changes
 
+- **[issue-390] Skip parent links when names conflict** — Bulk discovery leaves parents with two known, mismatching names unlinked and lists each child and both parent names in Integrity.
+
 - **[issue-422] Keep people from repeating in Find Path** — Shortest, Longest, and Random skip shared ancestors whose two lines would visit the same person twice.
 - **[issue-425] Refresh the sidebar after tree changes** — Removing a root, finishing or stopping indexing, or importing a GEDCOM tree updates the sidebar immediately.
 - **[issue-430] Include shared ancestors within the generation limit** — A shorter route to an ancestor can uncover more of their parents without fetching the ancestor again.

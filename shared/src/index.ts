@@ -677,6 +677,13 @@ export interface BulkDiscoveryProgress {
   errors: number;
   currentPerson?: string;
   message?: string;
+  nameMismatches?: Array<{
+    childId: string;
+    childName: string;
+    parentId: string;
+    localName: string;
+    providerName: string;
+  }>;
 }
 
 // ============================================================================
