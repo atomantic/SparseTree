@@ -247,6 +247,8 @@
 
 ## Removed
 
+- **[issue-389] Remove unused whole-tree scraper API** — Provider scrapers now expose single-person downloads only; goals and provider docs describe supported imports and uploads.
+
 - Removed the legacy per-person favorites API and unused PostgreSQL-era client and server code. The global favorites list still shows saved legacy records.
 
 - Remove the unused MSW development dependency and its transitive packages.
