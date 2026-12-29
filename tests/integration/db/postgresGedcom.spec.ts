@@ -204,6 +204,67 @@ describePostgres('GEDCOM import and export against PostgreSQL', () => {
     expect(new Set(identities.map(row => row.person_id)).size).toBe(2);
   });
 
+  it('preserves GEDCOM fact identities and overrides across the source migration and reimport', async () => {
+    const gedcom = aliceGedcom.replace('1 SEX F', '1 SEX F\n1 BIRT\n2 DATE 1900');
+    const importTree = () => gedcomService.importGedcom(gedcom, 'Fact Source Tree', true);
+    // Exercise every fact writer, including fact types the GEDCOM parser does not emit yet.
+    vi.mocked(postgresWriter.rebuildDatabase).mockImplementation(options => {
+      Object.assign(options.database[options.rootExternalId], {
+        occupation: 'Carpenter',
+        allLifeEvents: [{ eventType: 'residence', sourceId: 'residence-1' }],
+        notes: [{ content: 'Family history', sourceId: 'note-1' }],
+      });
+      return writer.rebuildDatabase(options);
+    });
+
+    const { rootId } = await importTree();
+    const familySearch = await writer.rebuildDatabase({ rootExternalId: 'ROOT-001', database: graph });
+    await store.run(
+      `INSERT INTO external_identity (person_id, source, external_id)
+       VALUES (@personId, 'gedcom', 'linked:1')`, { personId: familySearch.rootPersonId },
+    );
+
+    const facts = `SELECT 'vital_event' AS type, id::text AS id, source FROM vital_event WHERE person_id = @personId
+      UNION ALL SELECT 'claim', claim_id, source FROM claim WHERE person_id = @personId
+      UNION ALL SELECT 'life_event', event_id, source FROM life_event WHERE person_id = @personId
+      UNION ALL SELECT 'note', note_id, source FROM note WHERE person_id = @personId
+      ORDER BY type, id`;
+    const readFacts = (personId: string) =>
+      store.queryAll<{ type: string; id: string; source: string }>(facts, { personId });
+    const importedFacts = await readFacts(rootId);
+    expect(importedFacts.map(({ type, source }) => [type, source])).toEqual([
+      ['claim', 'gedcom'], ['life_event', 'gedcom'], ['note', 'gedcom'], ['vital_event', 'gedcom'],
+    ]);
+    const familySearchFacts = await readFacts(familySearch.rootPersonId);
+    expect(familySearchFacts.map(({ source }) => source)).toEqual(['familysearch', 'familysearch']);
+    await store.run(
+      `INSERT INTO local_override (override_id, entity_type, entity_id, field_name, override_value)
+       VALUES ('gedcom-birth-override', 'vital_event', @id, 'date_original', '1901')`,
+      { id: importedFacts.find(fact => fact.type === 'vital_event')!.id },
+    );
+    const readOverrides = () => store.queryAll(
+      "SELECT * FROM local_override WHERE override_id = 'gedcom-birth-override'",
+    );
+    const overrides = await readOverrides();
+    expect(overrides).toHaveLength(1);
+
+    for (const { type } of importedFacts) {
+      await store.run(`UPDATE ${type} SET source = 'familysearch' WHERE person_id = @rootId`, { rootId });
+    }
+
+    const migration = await readFile(new URL(
+      '../../../server/src/db/postgres-migrations/007_correct_gedcom_fact_sources.sql', import.meta.url,
+    ), 'utf8');
+    await store.run(migration);
+    expect(await readFacts(rootId)).toEqual(importedFacts);
+    expect(await readFacts(familySearch.rootPersonId)).toEqual(familySearchFacts);
+    expect(await readOverrides()).toEqual(overrides);
+
+    expect((await importTree()).rootId).toBe(rootId);
+    expect(await readFacts(rootId)).toEqual(importedFacts);
+    expect(await readOverrides()).toEqual(overrides);
+  });
+
   it('lists GEDCOM deaths by either the root person id or stored database id', async () => {
     const imported = await gedcomService.importGedcom(`0 HEAD
 1 GEDC

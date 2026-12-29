@@ -13,7 +13,7 @@ import type {
   WritablePerson,
 } from './postgres-writer.types.js';
 
-const SOURCE = 'familysearch';
+const FAMILYSEARCH_SOURCE = 'familysearch';
 const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/i;
 
 export interface ExistingIdentityRow extends QueryResultRow {
@@ -122,7 +122,7 @@ async function upsertPerson(
   externalId: string,
   personId: string,
   person: WritablePerson,
-  source = SOURCE,
+  source: string,
 ): Promise<void> {
   await tx.run(
     `INSERT INTO person (person_id, display_name, birth_name, gender, living, bio)
@@ -158,7 +158,7 @@ async function upsertPerson(
       personId,
       source,
       externalId,
-      url: source === SOURCE ? `https://www.familysearch.org/tree/person/details/${externalId}` : null,
+      url: source === FAMILYSEARCH_SOURCE ? `https://www.familysearch.org/tree/person/details/${externalId}` : null,
     }
   );
 }
@@ -166,7 +166,8 @@ async function upsertPerson(
 async function syncVitalEvents(
   tx: PostgresTransaction,
   personId: string,
-  person: WritablePerson
+  person: WritablePerson,
+  source: string,
 ): Promise<void> {
   const events = [
     ['birth', person.birth],
@@ -198,7 +199,7 @@ async function syncVitalEvents(
         dateYear: parseYear(event.dateFormal ?? event.date),
         place: event.place ?? null,
         placeId: event.placeId ?? null,
-        source: SOURCE,
+        source,
       }
     );
   }
@@ -209,14 +210,15 @@ async function syncVitalEvents(
        AND NOT (event_type = ANY(@presentTypes::text[]))
        AND NOT EXISTS (SELECT 1 FROM local_override o
          WHERE o.entity_type = 'vital_event' AND o.entity_id = vital_event.id::text)`,
-    { personId, source: SOURCE, presentTypes }
+    { personId, source, presentTypes }
   );
 }
 
 async function syncClaims(
   tx: PostgresTransaction,
   personId: string,
-  person: WritablePerson
+  person: WritablePerson,
+  source: string,
 ): Promise<void> {
   const existing = await tx.queryAll<ExistingClaimRow>(
     `SELECT claim_id, predicate, value_text, value_date,
@@ -224,7 +226,7 @@ async function syncClaims(
          WHERE o.entity_type = 'claim' AND o.entity_id = claim.claim_id) AS has_override
      FROM claim WHERE person_id = @personId AND source = @source
      ORDER BY created_at, claim_id`,
-    { personId, source: SOURCE }
+    { personId, source }
   );
   const idsByKey = new Map<string, string[]>();
   for (const row of existing) {
@@ -254,7 +256,7 @@ async function syncClaims(
          value_date = EXCLUDED.value_date,
          source = EXCLUDED.source,
          confidence = EXCLUDED.confidence`,
-      { claimId, personId, ...claim, source: SOURCE }
+      { claimId, personId, ...claim, source }
     );
   }
 
@@ -264,21 +266,22 @@ async function syncClaims(
        AND NOT (claim_id = ANY(@retainedIds::text[]))
        AND NOT EXISTS (SELECT 1 FROM local_override o
          WHERE o.entity_type = 'claim' AND o.entity_id = claim.claim_id)`,
-    { personId, source: SOURCE, retainedIds }
+    { personId, source, retainedIds }
   );
 }
 
 async function syncLifeEvents(
   tx: PostgresTransaction,
   personId: string,
-  events: ProviderLifeEvent[]
+  events: ProviderLifeEvent[],
+  source: string,
 ): Promise<void> {
   const existing = await tx.queryAll<ExistingSourceRow>(
     `SELECT event_id AS row_id, source_id
      FROM life_event
      WHERE person_id = @personId AND source = @source
      ORDER BY created_at, event_id`,
-    { personId, source: SOURCE }
+    { personId, source }
   );
   const idsBySource = indexIdsBySource(existing);
 
@@ -350,7 +353,7 @@ async function syncLifeEvents(
         value: event.value ?? null,
         description: event.description ?? null,
         cause: event.cause ?? null,
-        source: SOURCE,
+        source,
         sourceId,
       }
     );
@@ -360,21 +363,22 @@ async function syncLifeEvents(
     `DELETE FROM life_event
      WHERE person_id = @personId AND source = @source
        AND NOT (event_id = ANY(@retainedIds::text[]))`,
-    { personId, source: SOURCE, retainedIds }
+    { personId, source, retainedIds }
   );
 }
 
 async function syncNotes(
   tx: PostgresTransaction,
   personId: string,
-  notes: ProviderNote[]
+  notes: ProviderNote[],
+  source: string,
 ): Promise<void> {
   const existing = await tx.queryAll<ExistingSourceRow>(
     `SELECT note_id AS row_id, source_id
      FROM note
      WHERE person_id = @personId AND source = @source
      ORDER BY created_at, note_id`,
-    { personId, source: SOURCE }
+    { personId, source }
   );
   const idsBySource = indexIdsBySource(existing);
 
@@ -416,7 +420,7 @@ async function syncNotes(
         content: note.content,
         contentType: note.contentType ?? 'text',
         language: note.language ?? 'en',
-        source: SOURCE,
+        source,
         sourceId,
         author: note.author ?? null,
       }
@@ -427,7 +431,7 @@ async function syncNotes(
     `DELETE FROM note
      WHERE person_id = @personId AND source = @source
        AND NOT (note_id = ANY(@retainedIds::text[]))`,
-    { personId, source: SOURCE, retainedIds }
+    { personId, source, retainedIds }
   );
 }
 
@@ -436,7 +440,7 @@ export async function syncPeople(
   externalIds: string[],
   database: WritableDatabase,
   personIds: Map<string, string>,
-  source = SOURCE,
+  source = FAMILYSEARCH_SOURCE,
 ): Promise<void> {
   for (const externalId of externalIds) {
     await upsertPerson(tx, externalId, personIds.get(externalId)!, database[externalId], source);
@@ -444,9 +448,9 @@ export async function syncPeople(
   for (const externalId of externalIds) {
     const personId = personIds.get(externalId)!;
     const person = database[externalId];
-    await syncVitalEvents(tx, personId, person);
-    await syncClaims(tx, personId, person);
-    await syncLifeEvents(tx, personId, person.allLifeEvents ?? []);
-    await syncNotes(tx, personId, person.notes ?? []);
+    await syncVitalEvents(tx, personId, person, source);
+    await syncClaims(tx, personId, person, source);
+    await syncLifeEvents(tx, personId, person.allLifeEvents ?? [], source);
+    await syncNotes(tx, personId, person.notes ?? [], source);
   }
 }
