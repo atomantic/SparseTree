@@ -1,10 +1,10 @@
-import { StrictMode } from 'react';
+import { StrictMode, type ReactElement } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Layout } from './Layout';
 
-vi.mock('./Sidebar', () => ({ Sidebar: () => <Link to="/section">Section</Link> }));
+vi.mock('./Sidebar', () => ({ Sidebar: () => <><Link to="/section">Section</Link><Link to="/broken">Broken page</Link></> }));
 afterEach(cleanup);
 
 function Section() {
@@ -20,6 +20,10 @@ function Section() {
   );
 }
 
+function BrokenPage(): ReactElement {
+  throw new Error('draw failed');
+}
+
 function renderLayout() {
   render(
     <StrictMode>
@@ -28,6 +32,7 @@ function renderLayout() {
           <Route element={<Layout />}>
             <Route index element={<Link to="/section">Open section</Link>} />
             <Route path="section/:tab?" element={<Section />} />
+            <Route path="broken" element={<BrokenPage />} />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -59,6 +64,22 @@ describe('layout keyboard navigation', () => {
     fireEvent.click(link);
     expect(document.activeElement).toBe(screen.getByRole('main'));
     expect(screen.getByRole('button', { name: 'Second tab' })).toBeTruthy();
+  });
+
+  it('contains page drawing errors and resets after choosing another page', () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      renderLayout();
+      fireEvent.click(screen.getByRole('link', { name: 'Broken page' }));
+      expect(screen.getByRole('alert').textContent).toContain('This page could not be displayed');
+      expect(screen.getByRole('main')).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'Section' })).toBeTruthy();
+      fireEvent.click(screen.getByRole('link', { name: 'Section' }));
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Second tab' })).toBeTruthy();
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 
   it('keeps tab focus when its route changes with replace', () => {
