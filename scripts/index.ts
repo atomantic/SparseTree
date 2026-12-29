@@ -6,7 +6,7 @@
  *   FS_ACCESS_TOKEN=YOUR_TOKEN node scripts/index.ts PERSON_ID [options]
  *
  * Options:
- *   --max=N          Limit to N generations
+ *   --max=N          Refresh up to N generations, keeping any saved full tree
  *   --ignore=ID1,ID2 Skip specific person IDs
  *   --cache=all|complete|none  Cache behavior (default: all)
  *   --oldest=YEAR    Only include people born after YEAR (supports BC notation)
@@ -231,12 +231,14 @@ const getPerson = async (id: string, generation: number): Promise<void> => {
 };
 
 const saveDB = async (): Promise<void> => {
-  const fileName = `./data/db-${selfID}${
-    hasGenerationLimit ? `-${maxGenerations}` : ''
-  }.json`;
+  const fullTreeFile = `./data/db-${selfID}.json`;
+  const refreshFullTree = hasGenerationLimit && fs.existsSync(fullTreeFile);
+  const fileName = hasGenerationLimit && !refreshFullTree
+    ? `./data/db-${selfID}-${maxGenerations}.json`
+    : fullTreeFile;
   let database = db;
-  if (incomplete && fs.existsSync(fileName)) {
-    // The provider cache can be missing records that a previous tree still contains.
+  if (refreshFullTree || (incomplete && fs.existsSync(fileName))) {
+    // A capped refresh or incomplete traversal may not visit every saved person.
     const previous: Database = JSON.parse(fs.readFileSync(fileName, 'utf8'));
     database = { ...previous, ...db };
   }

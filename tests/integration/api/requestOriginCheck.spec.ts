@@ -51,9 +51,9 @@ describe('token-free request origin check', () => {
       .set('Origin', 'https://hostile.example').expect(403);
   });
 
-  it('rejects a cross-site GET without an Origin before starting a scrape', async () => {
+  it('rejects a cross-site POST without an Origin before downloading a portrait', async () => {
     const connect = vi.spyOn(browserService, 'isConnected');
-    await request(makeApp()).get('/api/browser/scrape/person-id').set('Host', local)
+    await request(makeApp()).post('/api/browser/scrape/person-id').set('Host', local)
       .set('Sec-Fetch-Site', 'cross-site').expect(403);
     expect(connect).not.toHaveBeenCalled();
     connect.mockRestore();

@@ -1,5 +1,13 @@
 # Unreleased Changes
 
+- **[issue-364] Pan and zoom family trees without D3** — All four tree views share mouse and touch navigation. Sparse-tree cards open from the keyboard, and the vertical view gains a reset control.
+
+- **[issue-365] Draw the migration map without Leaflet** — Explore the same light and dark maps with shared pan and zoom controls, keyboard-accessible ancestor markers, and person details.
+
+- **[issue-367] Replace react-hot-toast with a local notifier** — Toasts keep their durations, IDs, hover pause, theme colors, and screen reader announcements without react-hot-toast or goober.
+
+- **[issue-431] Keep the full tree when refreshing fewer generations** — Max Gens limits the refresh and keeps previously saved people in JSON and PostgreSQL.
+
 - **[issue-449] Keep local people linked when FamilySearch merges records** — Downloads keep the retired ID as an alias, so rebuilds preserve edits and favorites and links use the surviving ID. Downloads and scrapes stop when the surviving ID belongs to another local person.
 
 - **[issue-441] Preserve person IDs when moving to PostgreSQL** — The first rebuild reuses IDs from the old SQLite database so bookmarked person pages, saved photos, and augmentation files still work.
@@ -30,6 +38,7 @@
 - **[issue-430] Include shared ancestors within the generation limit** — A shorter route to an ancestor can uncover more of their parents without fetching the ancestor again.
 - **[issue-432] Recover from page rendering errors** — A page drawing failure keeps the sidebar available and offers reload or dashboard navigation; switching pages clears the error.
 - **[issue-433] Isolate FamilySearch downloads and uploads** — Each operation uses and closes its own browser tab, so concurrent operations keep the right person open and leave your existing tabs alone.
+- **[issue-458] Match places before uploading to FamilySearch** — Birth and death uploads use the first suggestion that contains every requested place part. If suggestions are available and none match, the place is left unsaved.
 - **[issue-444] Continue legacy import past orphaned edits** — PostgreSQL imports preserve the remaining local data and report edits whose old event or claim row is missing, including during dry runs.
 
 - **[issue-376] Filter audit findings by person** — Tree Auditor badges and person pages show the person's findings even when the tree has more than 500 issues.
@@ -103,6 +112,8 @@
 
 ## Browser automation
 
+- **[issue-402] Download the FamilySearch portrait without reading page facts** — Download refreshes facts through the FamilySearch API and uses the browser to look for the portrait.
+
 - **[issue-384] Apply saved provider delays** — Discover All and Ancestry hint processing now use the delay ranges in `data/provider-config.json`. Obsolete provider settings are ignored.
 
 - **[issue-379] Respect provider auto-login settings** — Background jobs need auto-login enabled to sign in when a provider session expires. Existing sessions and the Providers page’s Login Now actions still work with auto-login off.
@@ -134,6 +145,8 @@
 - The app now falls back to reading family-tree data from JSON files when the SQLite database driver can't be loaded, instead of every page failing to load. Previously a missing/incompatible native SQLite binary caused all data endpoints (and avatars on the dashboard and sidebar) to return errors.
 
 ## Internal
+
+- **[issue-404] Test production page readers** — Scraper tests run the Ancestry and FamilySearch readers on synthetic pages. Removed the unused mock selector checks and the coverage upload that had no generated report.
 
 - **[issue-461] Test FamilySearch and Ancestry uploads** — Offline browser tests check submitted names, dates, and places. PostgreSQL tests verify the upload comparison after local edits and for living people.
 
@@ -289,6 +302,8 @@
 
 - **[issue-324] Dialog failures stay visible and accessible** — Platform link and relationship search/link/create errors now appear inside their open dialogs as announced alerts; platform URL errors are associated with the input, and credential errors are announced.
 
+- **[issue-328] Person editing** — Edit and photo actions now appear on keyboard focus and stay visible on touchscreens.
+
 - **[issue-337] Expose navigation and disclosure state to assistive technology** — Active sidebar links and page tabs announce the current page, expandable controls expose their state, and the ancestry view menu closes on Escape and returns focus to its button.
 
 - **[issue-338] Tree auditor person cards have clear accessible controls** — Each person card uses one named link for the avatar and details, and the ancestor control announces who it loads.
@@ -305,7 +320,7 @@
 
 - **[issue-358] Run Prompt shows results without reloading** — Rebuilt the AI Providers page on the existing HTTP API. Prompts show completed output or a run error, and the browser no longer loads Socket.IO.
 
-- **[issue-328] Person editing** — Edit and photo actions now appear on keyboard focus and stay visible on touchscreens.
+- **[issue-340] Fetch missing photos from the desktop provider table** — The fetch action stays visible on missing photos for linked providers.
 
 ## Security
 

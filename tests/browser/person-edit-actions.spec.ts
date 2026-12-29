@@ -8,7 +8,10 @@ async function openPerson(page: Page) {
     '/api/databases/sample': db,
     '/api/persons/sample/p1/family': { person, relatives: {}, photos: { familysearch: true } },
     '/api/persons/sample/p1/identities': { canonicalId: person.id, identities: [] },
-    '/api/augment/p1': { platforms: [], photos: [], descriptions: [] },
+    '/api/augment/p1': {
+      platforms: [{ platform: 'ancestry', externalId: 'p1', url: 'https://example.test/p1' }],
+      photos: [], descriptions: [],
+    },
     '/api/sync/sample/p1/multi-platform-compare': {
       fields: [], providers: [], summary: { differingFields: 0 },
     },
@@ -28,6 +31,9 @@ async function openPerson(page: Page) {
   const photo = page.getByRole('button', { name: 'Use as primary' });
   await expect(edits).toHaveCount(6);
   await expect(photo).toHaveCount(1);
+  // A linked provider with no photo offers Fetch even without hover or focus.
+  const fetchPhoto = page.getByRole('button', { name: 'Fetch this photo' });
+  await expect.poll(() => isPainted(fetchPhoto)).toBe(true);
   return [...(await edits.all()), photo];
 }
 

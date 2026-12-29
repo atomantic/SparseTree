@@ -10,7 +10,7 @@ vi.mock('../../services/api', () => ({
     quickDiscovery: vi.fn(), dismissDiscoveryCandidate: vi.fn(), dismissDiscoveryBatch: vi.fn(), applyDiscoveryBatch: vi.fn(),
   },
 }));
-vi.mock('react-hot-toast', () => ({ default: { success: vi.fn() } }));
+vi.mock('../../lib/toast', () => ({ default: { success: vi.fn() } }));
 
 const dismissed = [
   { personId: 'person-1', name: 'Ada Person', aiReason: 'Invented a useful device', aiTags: ['inventor'], dismissedAt: '2026-01-02T00:00:00.000Z' },

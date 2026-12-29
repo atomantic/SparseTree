@@ -21,6 +21,7 @@ function renderProviders(provider: EditablePlatform = 'ancestry') {
   const platform = {
     platform: provider, externalId: 'ancestor', url: 'https://www.ancestry.com/', linkedAt: '2026-01-01',
   } as const;
+  const onFetchPhoto = vi.fn(async (_platform: string) => {});
   const onShowLinkInput = vi.fn();
   const onShowAncestryUploadDialog = vi.fn();
   const noopAsync = vi.fn(async () => {});
@@ -42,7 +43,7 @@ function renderProviders(provider: EditablePlatform = 'ancestry') {
       hasLinkedInPhoto={false}
       onSyncFromFamilySearch={noopAsync}
       onScrapePhoto={noopAsync}
-      onFetchPhoto={noopAsync}
+      onFetchPhoto={onFetchPhoto}
       onShowUploadDialog={vi.fn()}
       onShowAncestryUploadDialog={onShowAncestryUploadDialog}
       onShowLinkInput={onShowLinkInput}
@@ -52,8 +53,22 @@ function renderProviders(provider: EditablePlatform = 'ancestry') {
     />;
   }
   render(<Providers />);
-  return { onShowLinkInput, onShowAncestryUploadDialog };
+  return { onFetchPhoto, onShowLinkInput, onShowAncestryUploadDialog };
 }
+
+it.each([
+  ['wikipedia', 'Wikipedia', 'LinkedIn'],
+  ['linkedin', 'LinkedIn', 'Wikipedia'],
+] as const)('only offers desktop photo fetch for the linked provider %s', (provider, linkedName, unlinkedName) => {
+  const { onFetchPhoto } = renderProviders(provider);
+  const linkedRow = screen.getByRole('row', { name: new RegExp(`^${linkedName}`) });
+  const unlinkedRow = screen.getByRole('row', { name: new RegExp(`^${unlinkedName}`) });
+
+  const fetch = within(linkedRow).getByRole('button', { name: 'Fetch this photo' });
+  fireEvent.click(fetch);
+  expect(onFetchPhoto).toHaveBeenCalledExactlyOnceWith(provider);
+  expect(within(unlinkedRow).queryByRole('button', { name: 'Fetch this photo' })).toBeNull();
+});
 
 it('labels provider refinements and offers Use without counting them as conflicts', async () => {
   const fields: MultiPlatformComparison['fields'] = [

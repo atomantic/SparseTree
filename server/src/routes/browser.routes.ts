@@ -1,15 +1,13 @@
-import { randomUUID } from 'node:crypto';
 import { createRouter, type Request, type Response } from '../lib/http.ts';
 import fs from 'fs';
 import path from 'path';
 import { PHOTO_MIME_TYPES, type PhotoExtension } from '../utils/photo-formats.ts';
 import { browserService } from '../services/browser.service.ts';
-import { scraperService, type ScrapeProgress } from '../services/scraper.service.ts';
+import { scraperService } from '../services/scraper.service.ts';
 import { browserSseManager } from '../utils/browserSseManager.ts';
 import { logger } from '../lib/logger.ts';
 import { pickFields, sanitizePersonId, isAllowedNavigationUrl } from '../utils/validation.ts';
 import { asyncHandler } from '../utils/asyncHandler.ts';
-import { initSSE, createSSEOperation } from '../utils/sseHelpers.ts';
 
 const router = createRouter();
 
@@ -138,30 +136,7 @@ router.post('/login', asyncHandler(async (_req: Request, res: Response) => {
   });
 }));
 
-// Scrape person data (streaming)
-router.get('/scrape/:personId', async (req: Request<{ personId: string }>, res: Response) => {
-  const personId = sanitizePersonId(req.params.personId);
-
-  const sendEvent = initSSE(res);
-
-  const onProgress = (progress: ScrapeProgress) => {
-    if (progress.phase !== 'complete') sendEvent(progress.phase, progress);
-  };
-
-  const operationId = `scrape-${randomUUID()}`;
-  const operation = createSSEOperation(req, res, () => undefined, {
-    route: '/api/browser/scrape/:personId', operationId: () => operationId,
-  });
-  await operation.run(async signal => {
-    const data = await scraperService.scrapePerson(personId, onProgress, signal).catch(err => {
-      if (!signal.aborted) sendEvent('error', { message: err.message, personId });
-      return null;
-    });
-    if (data && !signal.aborted) sendEvent('complete', { data, personId });
-  });
-});
-
-// Scrape person data (non-streaming)
+// Download the FamilySearch portrait
 router.post('/scrape/:personId', async (req: Request<{ personId: string }>, res: Response) => {
   const personId = sanitizePersonId(req.params.personId);
 
@@ -174,19 +149,6 @@ router.post('/scrape/:personId', async (req: Request<{ personId: string }>, res:
   if (data) {
     res.json({ success: true, data });
   }
-});
-
-// Get scraped data for a person
-router.get('/scraped/:personId', async (req: Request<{ personId: string }>, res: Response) => {
-  const personId = sanitizePersonId(req.params.personId);
-  const data = scraperService.getScrapedData(personId);
-
-  if (!data) {
-    res.status(404).json({ success: false, error: 'No scraped data found' });
-    return;
-  }
-
-  res.json({ success: true, data });
 });
 
 // Serve photo files

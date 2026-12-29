@@ -276,6 +276,26 @@ describe('FamilySearch indexer CLI', () => {
     await expectTree(expectedIds);
   }, 15_000);
 
+  it('updates the full tree within the cap and keeps saved people beyond it', async () => {
+    await seedTree();
+    const original = await expectTree(allIds);
+    await rm(join(cache, `${grandparentId}.json`));
+
+    const result = await run({
+      [rootId]: initialResponses[rootId],
+      [fatherId]: { body: createFamilySearchResponse({
+        id: fatherId, name: 'Updated Father', parents: [grandparentId],
+      }) },
+      [motherId]: initialResponses[motherId],
+    }, { max: 1 });
+    expect(result).toMatchObject({ code: 0, requests: [rootId, fatherId, motherId] });
+
+    const updated = await expectTree(allIds);
+    expect(updated[fatherId].name).toBe('Updated Father');
+    expect(updated[grandparentId]).toEqual(original[grandparentId]);
+    expect(await readdir(join(directory, 'data'))).not.toContain(`db-${rootId}-1.json`);
+  });
+
   it('finishes from the cache after a session expires during a refresh', async () => {
     await seedTree();
     const result = await run({

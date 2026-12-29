@@ -19,7 +19,7 @@ vi.mock('../../services/api', () => ({
   },
 }));
 
-vi.mock('react-hot-toast', () => ({ default: { error: vi.fn(), success: vi.fn() } }));
+vi.mock('../../lib/toast', () => ({ default: { error: vi.fn(), success: vi.fn() } }));
 
 afterEach(() => cleanup());
 

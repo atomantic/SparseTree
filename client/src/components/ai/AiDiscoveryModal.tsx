@@ -3,7 +3,7 @@ import { X, Sparkles, Check, Loader2, ChevronDown, ChevronUp, ThumbsDown } from 
 import { Link } from '../../lib/router';
 import { api } from '../../services/api';
 import type { DiscoveryResult, DiscoveryCandidate, DismissedCandidate } from '../../services/api';
-import toast from 'react-hot-toast';
+import toast from '../../lib/toast';
 import { AccessibleDialog } from '../ui/AccessibleDialog';
 
 interface AiDiscoveryModalProps {

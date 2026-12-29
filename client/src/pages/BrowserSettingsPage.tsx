@@ -12,7 +12,7 @@ import {
   Settings,
   Terminal
 } from '../lib/icons';
-import toast from 'react-hot-toast';
+import toast from '../lib/toast';
 import { api, BrowserConfig } from '../services/api';
 import { useBrowserConnection } from '../hooks/useBrowserConnection';
 

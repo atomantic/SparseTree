@@ -31,7 +31,7 @@ vi.mock('../../services/api', () => ({
     refreshFromProvider: mocks.refreshFromProvider,
   },
 }));
-vi.mock('react-hot-toast', () => ({ default: { error: mocks.toastError, success: vi.fn() } }));
+vi.mock('../../lib/toast', () => ({ default: { error: mocks.toastError, success: vi.fn() } }));
 vi.mock('../../context/SidebarContext', () => ({ useSidebar: () => ({ refreshDatabases: vi.fn(), expandDatabase: vi.fn() }) }));
 vi.mock('../../hooks/usePageTitle', () => ({ usePageTitle: vi.fn() }));
 vi.mock('../favorites/FavoriteButton', () => ({ FavoriteButton: () => null }));

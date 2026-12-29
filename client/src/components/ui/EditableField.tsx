@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { Pencil, Check, X, RotateCcw, Loader2 } from '../../lib/icons';
-import toast from 'react-hot-toast';
+import toast from '../../lib/toast';
 
 interface EditableFieldProps {
   value: string | null | undefined;

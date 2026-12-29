@@ -79,7 +79,7 @@ const isolationTest = test.extend<{
         return route.fulfill({ status: 204 });
       }
       return route.fulfill({ contentType: 'text/html', body: `
-        <h1 data-testid="fullName">${id}</h1>
+        <h1>${id}</h1>
         <div data-testid="expandable-section-Vitals-content">
           <button aria-label="Edit Birth" onclick="document.querySelector('[role=dialog]').hidden = false">Edit</button>
           <div role="dialog" hidden>
@@ -107,7 +107,6 @@ isolationTest.beforeEach(async ({ context, page, savedBirthDates }) => {
   mock.method(postgresService, 'transaction', async callback => callback({ run: async () => null }));
   mock.method(idMappingService, 'getCanonicalId', async () => null);
   mock.method(idMappingService, 'registerExternalId', async () => true);
-  mock.method(scraperService, 'saveScrapedData', () => undefined);
   mock.method(familySearchUploadService, 'compareForUpload', async () => ({
     differences: [{ field: 'birthDate', label: 'Birth Date', localValue: newBirthDate, fsValue: null, canUpload: true }],
     photo: { localPhotoUrl: null, localPhotoPath: null, fsHasPhoto: false, photoDiffers: false },
@@ -123,17 +122,20 @@ isolationTest.afterEach(async ({ context, page }) => {
   expect(page.url()).toBe(userUrl);
 });
 
-isolationTest('keeps records and FamilySearch IDs separate across overlapping downloads', async ({ pausePage }) => {
+isolationTest('keeps FamilySearch pages separate across overlapping downloads', async ({ context, page, pausePage }) => {
+  const requests: string[] = [];
+  context.on('request', request => requests.push(request.url()));
   const paused = pausePage(detailsUrl(firstId));
   const first = scraperService.scrapePerson(firstId);
   try {
     await expect(Promise.race([paused.started.then(() => true), first.then(() => false)])).resolves.toBe(true);
-    await expect(scraperService.scrapePerson(secondId)).resolves.toMatchObject({ id: secondId, fullName: secondId });
+    await expect(scraperService.scrapePerson(secondId)).resolves.toEqual({});
+    expect(context.pages().filter(tab => tab !== page).map(tab => tab.url())).toEqual([detailsUrl(firstId)]);
   } finally {
     paused.resume();
   }
-  await expect(first).resolves.toMatchObject({ id: firstId, fullName: firstId });
-  expect(scraperService.saveScrapedData.mock.calls.map(call => call.arguments[0].id)).toEqual([secondId, firstId]);
+  await expect(first).resolves.toEqual({});
+  expect(requests).toEqual([detailsUrl(firstId), detailsUrl(secondId)]);
   expect(idMappingService.registerExternalId.mock.callCount()).toBe(0);
 });
 
@@ -142,7 +144,7 @@ isolationTest('saves a birth date to the upload target when a download overlaps'
   const first = upload(firstId);
   try {
     await expect(Promise.race([paused.started.then(() => true), first.then(() => false)])).resolves.toBe(true);
-    await expect(scraperService.scrapePerson(secondId)).resolves.toMatchObject({ id: secondId, fullName: secondId });
+    await expect(scraperService.scrapePerson(secondId)).resolves.toEqual({});
   } finally {
     paused.resume();
   }
@@ -150,8 +152,10 @@ isolationTest('saves a birth date to the upload target when a download overlaps'
   await expect.poll(() => [...savedBirthDates]).toEqual([[firstId, newBirthDate]]);
 });
 
-isolationTest('follows a genuine FamilySearch merge and registers the surviving ID', async () => {
-  await expect(scraperService.scrapePerson(mergeId)).resolves.toMatchObject({ id: mergeId, fullName: secondId });
+isolationTest('follows a genuine FamilySearch merge and registers the surviving ID', async ({ context }) => {
+  const survivorRequest = context.waitForEvent('request', request => request.url() === detailsUrl(secondId));
+  await expect(scraperService.scrapePerson(mergeId)).resolves.toEqual({});
+  await survivorRequest;
   expect(idMappingService.registerExternalId.mock.calls.map(call => call.arguments.slice(0, 3))).toEqual([
     [mergeId, 'familysearch', secondId],
     [mergeId, 'familysearch', mergeId],
