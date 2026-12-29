@@ -8,6 +8,7 @@ import { OnThisDay } from './dashboard/OnThisDay';
 import toast from 'react-hot-toast';
 import type { DatabaseInfo } from '@fsf/shared';
 import { api } from '../services/api';
+import { useSidebar } from '../context/SidebarContext';
 
 interface DeleteConfirmModalProps {
   database: DatabaseInfo | null;
@@ -79,6 +80,7 @@ function DeleteConfirmModal({ database, onConfirm, onCancel, isDeleting, error }
 }
 
 export function Dashboard() {
+  const { refreshDatabases } = useSidebar();
   const [databases, setDatabases] = useState<DatabaseInfo[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -125,6 +127,7 @@ export function Dashboard() {
 
     if (deleted) {
       setDatabases(prev => prev.filter(db => db.id !== deleteTarget.id));
+      await refreshDatabases();
       toast.success(`Root "${deleteTarget.rootName || deleteTarget.rootId}" removed`);
       setDeleteTarget(null);
     }

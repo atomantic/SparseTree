@@ -4,8 +4,10 @@ import type { IndexerStatus } from '@fsf/shared';
 import { api } from '../../services/api';
 import { useBrowserConnection } from '../../hooks/useBrowserConnection';
 import { useSSE } from '../../hooks/useSSE';
+import { useSidebar } from '../../context/SidebarContext';
 
 export function IndexerPage() {
+  const { refreshDatabases } = useSidebar();
   const fieldId = useId();
   const [searchParams] = useSearchParams();
   const {
@@ -64,9 +66,11 @@ export function IndexerPage() {
     },
     completed: () => {
       api.getIndexerStatus().then(setStatus);
+      void refreshDatabases();
     },
     stopped: () => {
       api.getIndexerStatus().then(setStatus);
+      void refreshDatabases();
     },
     error: (event) => {
       const data = JSON.parse(event.data || '{}');
@@ -74,6 +78,7 @@ export function IndexerPage() {
         setError(data.data.message);
       }
       api.getIndexerStatus().then(setStatus);
+      void refreshDatabases();
     },
   });
 
