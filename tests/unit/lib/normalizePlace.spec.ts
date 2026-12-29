@@ -12,7 +12,7 @@ import {
   normalizePlace,
   placesMatch,
   placeContains,
-} from '../../../server/src/utils/normalizePlace.js';
+} from '../../../server/src/utils/normalizePlace.ts';
 
 describe('normalizePlace', () => {
   it('returns empty string for null/undefined/empty inputs', () => {

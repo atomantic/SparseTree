@@ -1,24 +1,88 @@
-import { useEffect, useRef, useState } from 'react';
-import { useParams, useSearchParams, Link } from 'react-router-dom';
-import * as d3 from 'd3';
-import { Network, Star, User, Download, Loader2, ZoomIn, ZoomOut, Maximize2, Skull } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useParams, useSearchParams, Link } from '../../lib/router';
+import { Network, Star, User, Download, Loader2, ZoomIn, ZoomOut, Maximize2, Skull } from '../../lib/icons';
 import type { SparseTreeResult, SparseTreeNode, SparseTreeSource, DatabaseInfo } from '@fsf/shared';
 import { api } from '../../services/api';
-import { useTheme } from '../../context/ThemeContext';
+import { usePanZoom, type PanZoom } from '../../lib/usePanZoom';
+import { SparseTreeDrawing } from './SparseTreeDrawing';
+
+const MIN_ZOOM = 0.1;
+
+function SparseTreeCanvas({ root, svgRef, onSelect }: {
+  root: SparseTreeNode;
+  svgRef: RefObject<SVGSVGElement | null>;
+  onSelect: (person: SparseTreeNode) => void;
+}) {
+  const groupRef = useRef<SVGGElement>(null);
+  const [view, setView] = useState<PanZoom>({ x: 0, y: 0, k: 1 });
+  const { moveTo, zoomBy } = usePanZoom(svgRef, { min: MIN_ZOOM, max: 4, onChange: setView });
+
+  const centerTree = useCallback((duration: number) => {
+    const svg = svgRef.current;
+    const bounds = groupRef.current?.getBBox?.();
+    if (!svg || !bounds || !svg.clientWidth || !svg.clientHeight) return;
+
+    const { clientWidth: width, clientHeight: height } = svg;
+    const fit = 0.9 / Math.max(bounds.width / width, bounds.height / height);
+    const k = Math.max(MIN_ZOOM, Math.min(0.8, fit));
+    moveTo({
+      x: width / 2 - k * (bounds.x + bounds.width / 2),
+      y: height / 2 - k * (bounds.y + bounds.height / 2),
+      k,
+    }, duration);
+  }, [moveTo, svgRef]);
+
+  useLayoutEffect(() => {
+    centerTree(0);
+  }, [centerTree, root]);
+
+  return (
+    <div className="flex-1 bg-app-card rounded-lg border border-app-border overflow-hidden relative min-h-[400px] sm:min-h-0">
+      <svg ref={svgRef} className="w-full h-full" style={{ minHeight: '400px' }}>
+        <g ref={groupRef} transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
+          <SparseTreeDrawing root={root} onSelect={onSelect} />
+        </g>
+      </svg>
+
+      <div className="absolute bottom-4 right-4 flex flex-col gap-1">
+        <button
+          onClick={() => zoomBy(1.3)}
+          className="p-2 min-h-[40px] min-w-[40px] bg-app-bg border border-app-border rounded hover:bg-app-border flex items-center justify-center"
+          title="Zoom in"
+        >
+          <ZoomIn size={18} className="text-app-text-secondary" />
+        </button>
+        <button
+          onClick={() => zoomBy(0.7)}
+          className="p-2 min-h-[40px] min-w-[40px] bg-app-bg border border-app-border rounded hover:bg-app-border flex items-center justify-center"
+          title="Zoom out"
+        >
+          <ZoomOut size={18} className="text-app-text-secondary" />
+        </button>
+        <button
+          onClick={() => centerTree(250)}
+          className="p-2 min-h-[40px] min-w-[40px] bg-app-bg border border-app-border rounded hover:bg-app-border flex items-center justify-center"
+          title="Reset view"
+        >
+          <Maximize2 size={18} className="text-app-text-secondary" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 
 export function SparseTreePage() {
   const { dbId } = useParams<{ dbId: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const source: SparseTreeSource =
     searchParams.get('source') === 'unusual-deaths' ? 'unusual-deaths' : 'favorites';
-  const { theme } = useTheme();
   const [treeData, setTreeData] = useState<SparseTreeResult | null>(null);
   const [database, setDatabase] = useState<DatabaseInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedNode, setSelectedNode] = useState<SparseTreeNode | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
-  const zoomRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null);
 
   // Load tree data and database info
   useEffect(() => {
@@ -39,499 +103,25 @@ export function SparseTreePage() {
       .finally(() => setLoading(false));
   }, [dbId, source]);
 
-  // D3 tree rendering
-  useEffect(() => {
-    if (!treeData || !svgRef.current) return;
-
-    const svg = d3.select(svgRef.current);
-    svg.selectAll('*').remove();
-
-    const width = svgRef.current.clientWidth;
-    const height = svgRef.current.clientHeight;
-    const margin = { top: 60, right: 40, bottom: 60, left: 40 };
-
-    // Get computed CSS variable colors for theme support
-    const computedStyle = getComputedStyle(document.documentElement);
-    const textColor = computedStyle.getPropertyValue('--color-app-text').trim() || '#ffffff';
-    const mutedColor = computedStyle.getPropertyValue('--color-app-text-muted').trim() || '#9ca3af';
-    const subtleColor = computedStyle.getPropertyValue('--color-app-text-subtle').trim() || '#6b7280';
-    const cardColor = computedStyle.getPropertyValue('--color-app-card').trim() || '#1a1a1a';
-    const borderColor = computedStyle.getPropertyValue('--color-app-border').trim() || '#2a2a2a';
-    const bgSecondaryColor = computedStyle.getPropertyValue('--color-app-bg-secondary').trim() || '#171717';
-
-    // Create main group for zoom/pan
-    const g = svg.append('g')
-      .attr('transform', `translate(${width / 2},${height - margin.bottom})`);
-
-    // Create hierarchy from tree data
-    const root = d3.hierarchy(treeData.root);
-
-    // Sort children so paternal ancestors are on LEFT, maternal on RIGHT
-    // In d3.tree layout, children are placed left-to-right in array order
-    root.sort((a, b) => {
-      const aLineage = a.data.lineageFromParent;
-      const bLineage = b.data.lineageFromParent;
-      // Paternal (left) comes before maternal (right)
-      if (aLineage === 'paternal' && bLineage === 'maternal') return -1;
-      if (aLineage === 'maternal' && bLineage === 'paternal') return 1;
-      // Same lineage type - sort by name for consistency
-      return a.data.name.localeCompare(b.data.name);
-    });
-
-    // Use tree layout with vertical orientation - generous spacing for variable card heights
-    const treeLayout = d3.tree<SparseTreeNode>()
-      .nodeSize([180, 220])
-      .separation((a, b) => a.parent === b.parent ? 1.2 : 1.8);
-
-    treeLayout(root);
-
-    // Flip Y coordinates so ancestors are on top (negate y values)
-    root.each(d => {
-      d.y = -(d.y ?? 0);
-    });
-
-    // Node card dimensions - vertical layout with photo on top, text below
-    const cardWidth = 160;
-    const photoSize = 60;
-    const placeholderHeadRadius = photoSize * 0.18;
-    const placeholderHeadY = -photoSize * 0.12;
-    const placeholderBodyTop = placeholderHeadY + placeholderHeadRadius + photoSize * 0.05;
-    const placeholderBodyBottom = photoSize * 0.32;
-    const placeholderBodyHalf = photoSize * 0.28;
-    const placeholderNeckHalf = photoSize * 0.14;
-    const placeholderShoulderCurve = photoSize * 0.1;
-    const placeholderBodyPath = [
-      `M ${-placeholderBodyHalf} ${placeholderBodyBottom}`,
-      `C ${-placeholderBodyHalf} ${placeholderBodyTop + placeholderShoulderCurve} ${-placeholderNeckHalf} ${placeholderBodyTop} ${-placeholderNeckHalf} ${placeholderBodyTop}`,
-      `L ${placeholderNeckHalf} ${placeholderBodyTop}`,
-      `C ${placeholderNeckHalf} ${placeholderBodyTop} ${placeholderBodyHalf} ${placeholderBodyTop + placeholderShoulderCurve} ${placeholderBodyHalf} ${placeholderBodyBottom}`,
-      'Z'
-    ].join(' ');
-
-    // Badge dimensions (for lineage indicators on cards)
-    const badgeWidth = 32;
-    const badgeHeight = 18;
-    const badgeRadius = 9;
-    const paternalColor = '#60a5fa';  // Blue
-    const maternalColor = '#f472b6';  // Pink
-
-    // Calculate card height based on name length (for poster printing - no truncation)
-    const getCardHeight = (name: string, hasTags: boolean) => {
-      const charsPerLine = 20;
-      const lineHeight = 14;
-      const nameLines = Math.ceil(name.length / charsPerLine);
-      const baseHeight = 114; // photo area + padding + lifespan
-      const nameHeight = nameLines * lineHeight;
-      const tagHeight = hasTags ? 20 : 0;
-      return baseHeight + nameHeight + tagHeight;
-    };
-
-    // Calculate badge positions for a node (overlapping card top by half badge height)
-    // Male (♂) ALWAYS on left, Female (♀) ALWAYS on right
-    const getBadgeOffset = (side: 'left' | 'right', cardHeight: number) => {
-      // Position badge so half overlaps the card top edge
-      const topY = -cardHeight / 2; // Center of badge at card top edge (half above, half below)
-      if (side === 'left') {
-        return { x: -cardWidth / 2 + badgeWidth / 2 + 12, y: topY }; // Left side
-      } else {
-        return { x: cardWidth / 2 - badgeWidth / 2 - 12, y: topY }; // Right side
-      }
-    };
-
-    // Helper to calculate the actual path points for a link
-    // In d3.hierarchy: source = parent node (lower in viz), target = child node (higher in viz)
-    // In our genealogy tree: source = descendant, target = ancestor
-    // lineageFromParent on target tells us which badge to connect from on source
-    const getLinkPoints = (d: d3.HierarchyLink<SparseTreeNode>) => {
-      const sourceX = (d.source as d3.HierarchyPointNode<SparseTreeNode>).x ?? 0;
-      const sourceY = (d.source as d3.HierarchyPointNode<SparseTreeNode>).y ?? 0;
-      const targetX = (d.target as d3.HierarchyPointNode<SparseTreeNode>).x ?? 0;
-      const targetY = (d.target as d3.HierarchyPointNode<SparseTreeNode>).y ?? 0;
-
-      // Start from lineage badge on source (descendant) card
-      const sourceCardHeight = getCardHeight(d.source.data.name, (d.source.data.tags?.length || 0) > 0);
-      const ancestorLineage = d.target.data.lineageFromParent;
-      let startX = sourceX;
-      let startY = sourceY - sourceCardHeight / 2; // Default to top center of source card
-
-      if (ancestorLineage === 'paternal') {
-        // Connect from the male badge on the left side of source card
-        const offset = getBadgeOffset('left', sourceCardHeight);
-        startX = sourceX + offset.x;
-        startY = sourceY + offset.y - badgeHeight / 2; // Top of badge
-      } else if (ancestorLineage === 'maternal') {
-        // Connect from the female badge on the right side of source card
-        const offset = getBadgeOffset('right', sourceCardHeight);
-        startX = sourceX + offset.x;
-        startY = sourceY + offset.y - badgeHeight / 2; // Top of badge
-      }
-
-      // End at bottom of target (ancestor) card
-      const targetCardHeight = getCardHeight(d.target.data.name, (d.target.data.tags?.length || 0) > 0);
-      const endX = targetX;
-      const endY = targetY + targetCardHeight / 2; // Bottom of ancestor card
-
-      return { startX, startY, endX, endY };
-    };
-
-    // Draw links with custom paths that connect to badge positions based on lineage
-    const links = g.selectAll('.link')
-      .data(root.links())
-      .enter()
-      .append('g')
-      .attr('class', 'link-group');
-
-    // Draw links - connecting to badge positions based on child's lineage
-    links.append('path')
-      .attr('class', 'link')
-      .attr('fill', 'none')
-      .attr('stroke', borderColor)
-      .attr('stroke-width', 2)
-      .attr('stroke-dasharray', d => d.target.data.generationsSkipped ? '6,4' : 'none')
-      .attr('d', d => {
-        const { startX, startY, endX, endY } = getLinkPoints(d);
-
-        // Create curved path with control points for smooth curve
-        const midY = (startY + endY) / 2;
-        return `M ${startX} ${startY} C ${startX} ${midY}, ${endX} ${midY}, ${endX} ${endY}`;
-      });
-
-    // Add generation skip labels on links - positioned at the TRUE midpoint of the curved path
-    links.each(function(d) {
-      const targetData = d.target.data;
-      if (targetData.generationsSkipped && targetData.generationsSkipped > 0) {
-        const { startX, startY, endX, endY } = getLinkPoints(d);
-
-        // Calculate the actual midpoint of the bezier curve (at t=0.5)
-        // For cubic bezier: P = (1-t)³P0 + 3(1-t)²tP1 + 3(1-t)t²P2 + t³P3
-        // With our control points: P0=(startX,startY), P1=(startX,midY), P2=(endX,midY), P3=(endX,endY)
-        const midY = (startY + endY) / 2;
-        const t = 0.5;
-        const bezierX = Math.pow(1-t, 3) * startX + 3 * Math.pow(1-t, 2) * t * startX + 3 * (1-t) * Math.pow(t, 2) * endX + Math.pow(t, 3) * endX;
-        const bezierY = Math.pow(1-t, 3) * startY + 3 * Math.pow(1-t, 2) * t * midY + 3 * (1-t) * Math.pow(t, 2) * midY + Math.pow(t, 3) * endY;
-
-        const labelWidth = targetData.generationsSkipped > 99 ? 70 : 55;
-
-        d3.select(this)
-          .append('rect')
-          .attr('x', bezierX - labelWidth / 2)
-          .attr('y', bezierY - 12)
-          .attr('width', labelWidth)
-          .attr('height', 24)
-          .attr('rx', 12)
-          .attr('fill', cardColor)
-          .attr('stroke', borderColor)
-          .attr('stroke-width', 1);
-
-        d3.select(this)
-          .append('text')
-          .attr('x', bezierX)
-          .attr('y', bezierY + 4)
-          .attr('text-anchor', 'middle')
-          .attr('font-size', '11px')
-          .attr('font-weight', '500')
-          .attr('fill', mutedColor)
-          .text(`${targetData.generationsSkipped} gen`);
-      }
-    });
-
-    // Draw nodes (person nodes only - no separate junction nodes)
-    const nodes = g.selectAll('.node')
-      .data(root.descendants())
-      .enter()
-      .append('g')
-      .attr('class', 'node')
-      .attr('transform', d => `translate(${d.x},${d.y})`)
-      .style('cursor', 'pointer')
-      .on('click', (_event, d) => {
-        setSelectedNode(d.data);
-      });
-
-    // Draw card backgrounds with dynamic heights (person nodes only)
-    nodes.each(function(d) {
-      if (d.data.nodeType === 'junction') return;  // Skip junction nodes
-      const node = d3.select(this);
-      const cardHeight = getCardHeight(d.data.name, (d.data.tags?.length || 0) > 0);
-
-      node.append('rect')
-        .attr('x', -cardWidth / 2)
-        .attr('y', -cardHeight / 2)
-        .attr('width', cardWidth)
-        .attr('height', cardHeight)
-        .attr('rx', 10)
-        .attr('fill', cardColor)
-        .attr('stroke', borderColor)
-        .attr('stroke-width', 1);
-    });
-
-    // Photo centered at top of card (person nodes only)
-    nodes.filter(d => d.data.nodeType !== 'junction')
-      .append('clipPath')
-      .attr('id', d => `clip-${d.data.id}`)
-      .append('circle')
-      .attr('cx', 0)
-      .attr('cy', d => {
-        const cardHeight = getCardHeight(d.data.name, (d.data.tags?.length || 0) > 0);
-        return -cardHeight / 2 + 12 + photoSize / 2;
-      })
-      .attr('r', photoSize / 2);
-
-    nodes.each(function(d) {
-      if (d.data.nodeType === 'junction') return;  // Skip junction nodes
-      const node = d3.select(this);
-      const cardHeight = getCardHeight(d.data.name, (d.data.tags?.length || 0) > 0);
-      const photoY = -cardHeight / 2 + 12 + photoSize / 2;
-
-      if (d.data.photoUrl) {
-        node.append('image')
-          .attr('x', -photoSize / 2)
-          .attr('y', photoY - photoSize / 2)
-          .attr('width', photoSize)
-          .attr('height', photoSize)
-          .attr('clip-path', `url(#clip-${d.data.id})`)
-          .attr('href', d.data.photoUrl)
-          .attr('preserveAspectRatio', 'xMidYMid slice');
-      } else {
-        const placeholder = node.append('g')
-          .attr('transform', `translate(0, ${photoY})`);
-
-        placeholder.append('circle')
-          .attr('r', photoSize / 2)
-          .attr('fill', bgSecondaryColor)
-          .attr('stroke', borderColor);
-
-        placeholder.append('circle')
-          .attr('cx', 0)
-          .attr('cy', placeholderHeadY)
-          .attr('r', placeholderHeadRadius)
-          .attr('fill', subtleColor)
-          .attr('fill-opacity', 0.65);
-
-        placeholder.append('path')
-          .attr('d', placeholderBodyPath)
-          .attr('fill', mutedColor)
-          .attr('fill-opacity', 0.8);
-      }
-    });
-
-    // Name label with full text wrapping (no truncation for poster printing, person nodes only)
-    nodes.each(function(d) {
-      if (d.data.nodeType === 'junction') return;  // Skip junction nodes
-      const node = d3.select(this);
-      const name = d.data.name;
-      const cardHeight = getCardHeight(name, (d.data.tags?.length || 0) > 0);
-      const nameStartY = -cardHeight / 2 + photoSize + 24;
-
-      // Use foreignObject for HTML text wrapping - full text, no truncation
-      const fo = node.append('foreignObject')
-        .attr('x', -cardWidth / 2 + 8)
-        .attr('y', nameStartY)
-        .attr('width', cardWidth - 16)
-        .attr('height', 200); // Large enough for any name
-
-      fo.append('xhtml:div')
-        .style('font-size', '11px')
-        .style('font-weight', '600')
-        .style('color', textColor)
-        .style('line-height', '1.3')
-        .style('text-align', 'center')
-        .style('word-break', 'break-word')
-        .text(name);
-    });
-
-    // Lifespan label (person nodes only)
-    nodes.each(function(d) {
-      if (d.data.nodeType === 'junction') return;  // Skip junction nodes
-      const node = d3.select(this);
-      const name = d.data.name;
-      const hasTags = (d.data.tags?.length || 0) > 0;
-      const cardHeight = getCardHeight(name, hasTags);
-      const charsPerLine = 20;
-      const nameLines = Math.ceil(name.length / charsPerLine);
-      const lifespanY = -cardHeight / 2 + photoSize + 42 + nameLines * 14;
-
-      node.append('text')
-        .attr('x', 0)
-        .attr('y', lifespanY)
-        .attr('text-anchor', 'middle')
-        .attr('font-size', '10px')
-        .attr('fill', mutedColor)
-        .text(d.data.lifespan);
-    });
-
-    // Tags badges (show all tags, full text, person nodes only)
-    nodes.each(function(d) {
-      if (d.data.nodeType === 'junction') return;  // Skip junction nodes
-      if (!d.data.tags || d.data.tags.length === 0) return;
-      const node = d3.select(this);
-      const name = d.data.name;
-      const cardHeight = getCardHeight(name, true);
-      const charsPerLine = 20;
-      const nameLines = Math.ceil(name.length / charsPerLine);
-      const tagsY = -cardHeight / 2 + photoSize + 58 + nameLines * 14;
-
-      // Calculate total width for centering
-      const tagWidths = d.data.tags.map((tag: string) => tag.length * 5.5 + 12);
-      const totalWidth = tagWidths.reduce((a: number, b: number) => a + b, 0) + (d.data.tags.length - 1) * 4;
-      let xOffset = -totalWidth / 2;
-
-      d.data.tags.forEach((tag: string, i: number) => {
-        const tagPixelWidth = tagWidths[i];
-
-        node.append('rect')
-          .attr('x', xOffset)
-          .attr('y', tagsY)
-          .attr('width', tagPixelWidth)
-          .attr('height', 14)
-          .attr('rx', 7)
-          .attr('fill', '#3b82f6')
-          .attr('opacity', 0.15);
-
-        node.append('text')
-          .attr('x', xOffset + tagPixelWidth / 2)
-          .attr('y', tagsY + 10)
-          .attr('text-anchor', 'middle')
-          .attr('font-size', '8px')
-          .attr('font-weight', '500')
-          .attr('fill', '#60a5fa')
-          .text(tag);
-
-        xOffset += tagPixelWidth + 4;
-      });
-    });
-
-    // Draw lineage badges LAST so they appear on top of card (z-index)
-    // Male (♂) on left, Female (♀) on right
-    nodes.each(function(d) {
-      if (d.data.nodeType === 'junction') return; // Skip any old junction nodes
-      const node = d3.select(this);
-      const cardHeight = getCardHeight(d.data.name, (d.data.tags?.length || 0) > 0);
-
-      // Draw paternal badge (left side) if this node has paternal ancestors
-      if (d.data.hasPaternal) {
-        const offset = getBadgeOffset('left', cardHeight);
-        node.append('rect')
-          .attr('x', offset.x - badgeWidth / 2)
-          .attr('y', offset.y - badgeHeight / 2)
-          .attr('width', badgeWidth)
-          .attr('height', badgeHeight)
-          .attr('rx', badgeRadius)
-          .attr('fill', cardColor)
-          .attr('stroke', paternalColor)
-          .attr('stroke-width', 2);
-
-        node.append('text')
-          .attr('x', offset.x)
-          .attr('y', offset.y - 1)
-          .attr('text-anchor', 'middle')
-          .attr('dominant-baseline', 'central')
-          .attr('font-size', '11px')
-          .attr('fill', paternalColor)
-          .text('♂');
-      }
-
-      // Draw maternal badge (right side) if this node has maternal ancestors
-      if (d.data.hasMaternal) {
-        const offset = getBadgeOffset('right', cardHeight);
-        node.append('rect')
-          .attr('x', offset.x - badgeWidth / 2)
-          .attr('y', offset.y - badgeHeight / 2)
-          .attr('width', badgeWidth)
-          .attr('height', badgeHeight)
-          .attr('rx', badgeRadius)
-          .attr('fill', cardColor)
-          .attr('stroke', maternalColor)
-          .attr('stroke-width', 2);
-
-        node.append('text')
-          .attr('x', offset.x)
-          .attr('y', offset.y - 1)
-          .attr('text-anchor', 'middle')
-          .attr('dominant-baseline', 'central')
-          .attr('font-size', '11px')
-          .attr('fill', maternalColor)
-          .text('♀');
-      }
-    });
-
-    // Setup zoom
-    const zoom = d3.zoom<SVGSVGElement, unknown>()
-      .scaleExtent([0.1, 4])
-      .on('zoom', (event) => {
-        g.attr('transform', event.transform);
-      });
-
-    zoomRef.current = zoom;
-    svg.call(zoom);
-
-    // Initial transform to center and show tree
-    const bounds = g.node()?.getBBox();
-    if (bounds) {
-      const dx = bounds.width;
-      const dy = bounds.height;
-      const x = bounds.x + dx / 2;
-      const y = bounds.y + dy / 2;
-      const scale = Math.min(0.8, 0.9 / Math.max(dx / width, dy / height));
-      const translate = [width / 2 - scale * x, height / 2 - scale * y];
-
-      svg.call(
-        zoom.transform,
-        d3.zoomIdentity.translate(translate[0], translate[1]).scale(scale)
-      );
-    }
-
-    return () => {
-      if (svgRef.current) {
-        d3.select(svgRef.current).on('.zoom', null);
-      }
-    };
-  }, [treeData, theme]);
-
-  const handleZoomIn = () => {
-    if (svgRef.current && zoomRef.current) {
-      d3.select(svgRef.current).transition().call(zoomRef.current.scaleBy, 1.3);
-    }
-  };
-
-  const handleZoomOut = () => {
-    if (svgRef.current && zoomRef.current) {
-      d3.select(svgRef.current).transition().call(zoomRef.current.scaleBy, 0.7);
-    }
-  };
-
-  const handleResetZoom = () => {
-    if (svgRef.current && zoomRef.current) {
-      const svg = d3.select(svgRef.current);
-      const g = svg.select('g');
-      const bounds = (g.node() as SVGGElement)?.getBBox();
-      const width = svgRef.current.clientWidth;
-      const height = svgRef.current.clientHeight;
-
-      if (bounds) {
-        const dx = bounds.width;
-        const dy = bounds.height;
-        const x = bounds.x + dx / 2;
-        const y = bounds.y + dy / 2;
-        const scale = Math.min(0.8, 0.9 / Math.max(dx / width, dy / height));
-        const translate = [width / 2 - scale * x, height / 2 - scale * y];
-
-        svg.transition().call(
-          zoomRef.current.transform,
-          d3.zoomIdentity.translate(translate[0], translate[1]).scale(scale)
-        );
-      }
-    }
-  };
-
   const handleExportSvg = () => {
     if (!svgRef.current) return;
 
     const svgClone = svgRef.current.cloneNode(true) as SVGSVGElement;
     svgClone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
 
-    // Get current theme colors for inline styles
+    // Keep the exported image independent of the app theme and controls.
+    svgClone.querySelectorAll('[data-tree-card-control]').forEach(control => control.remove());
     const computedStyle = getComputedStyle(document.documentElement);
-    const borderColor = computedStyle.getPropertyValue('--color-app-border').trim() || '#2a2a2a';
+    const resolveColor = (property: string, fallback: string) => computedStyle.getPropertyValue(property).trim() || fallback;
+    for (const element of svgClone.querySelectorAll('[fill], [stroke], [style]')) {
+      for (const attribute of ['fill', 'stroke', 'style']) {
+        const value = element.getAttribute(attribute);
+        if (!value?.includes('var(')) continue;
+        element.setAttribute(attribute, value.replace(/var\((--[\w-]+),\s*(#[0-9a-f]+)\)/gi,
+          (_match, property, fallback) => resolveColor(property, fallback)));
+      }
+    }
+    const borderColor = resolveColor('--color-app-border', '#2a2a2a');
 
     // Add styles inline
     const styleEl = document.createElementNS('http://www.w3.org/2000/svg', 'style');
@@ -671,34 +261,7 @@ export function SparseTreePage() {
 
       {/* Tree visualization */}
       <div className="flex-1 flex flex-col sm:flex-row gap-4 min-h-0">
-        <div className="flex-1 bg-app-card rounded-lg border border-app-border overflow-hidden relative min-h-[400px] sm:min-h-0">
-          <svg ref={svgRef} className="w-full h-full" style={{ minHeight: '400px' }} />
-
-          {/* Zoom controls */}
-          <div className="absolute bottom-4 right-4 flex flex-col gap-1">
-            <button
-              onClick={handleZoomIn}
-              className="p-2 min-h-[40px] min-w-[40px] bg-app-bg border border-app-border rounded hover:bg-app-border flex items-center justify-center"
-              title="Zoom in"
-            >
-              <ZoomIn size={18} className="text-app-text-secondary" />
-            </button>
-            <button
-              onClick={handleZoomOut}
-              className="p-2 min-h-[40px] min-w-[40px] bg-app-bg border border-app-border rounded hover:bg-app-border flex items-center justify-center"
-              title="Zoom out"
-            >
-              <ZoomOut size={18} className="text-app-text-secondary" />
-            </button>
-            <button
-              onClick={handleResetZoom}
-              className="p-2 min-h-[40px] min-w-[40px] bg-app-bg border border-app-border rounded hover:bg-app-border flex items-center justify-center"
-              title="Reset view"
-            >
-              <Maximize2 size={18} className="text-app-text-secondary" />
-            </button>
-          </div>
-        </div>
+        <SparseTreeCanvas root={treeData.root} svgRef={svgRef} onSelect={setSelectedNode} />
 
         {/* Selected node panel */}
         {selectedNode && (
@@ -761,7 +324,7 @@ export function SparseTreePage() {
             {/* Link to person detail */}
             <Link
               to={`/person/${dbId}/${selectedNode.id}`}
-              className="block w-full py-2 bg-app-accent text-app-text text-center rounded hover:bg-app-accent/80 transition-colors"
+              className="block w-full py-2 bg-app-accent text-white text-center rounded hover:bg-app-accent-hover transition-colors"
             >
               View Details
             </Link>

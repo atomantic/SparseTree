@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useState, useCallback } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link } from '../../lib/router';
 import type { MapData } from '@fsf/shared';
 import { api } from '../../services/api';
 import { MigrationMapView } from '../ancestry-tree/views/MigrationMapView';

@@ -4,21 +4,19 @@ const mocks = vi.hoisted(() => ({
   gaps: vi.fn(() => [{ childId: 'child-1', childName: 'Child 1' }, { childId: 'child-2', childName: 'Child 2' }]),
   discover: vi.fn(async () => ({ discovered: [], skipped: [] })),
 }));
-vi.mock('../../../server/src/services/browser.service.js', () => ({ browserService: { verifyAndReconnect: mocks.verify } }));
-vi.mock('../../../server/src/services/provider.service.js', () => ({ providerService: { ensureAuthenticated: mocks.auth } }));
-vi.mock('../../../server/src/services/augmentation.service.js', () => ({ augmentationService: { getAugmentation: () => ({ platforms: [{ platform: 'ancestry', url: 'url' }] }) } }));
-vi.mock('../../../server/src/services/platform-linking.service.js', () => ({ parseAncestryUrl: () => ({ treeId: 'tree', ancestryPersonId: 'person' }) }));
-vi.mock('../../../server/src/services/integrity.service.js', () => ({ integrityService: { getParentLinkageGaps: mocks.gaps } }));
-vi.mock('../../../server/src/services/parent-discovery.service.js', () => ({ parentDiscoveryService: { discoverParentIds: mocks.discover } }));
-vi.mock('../../../server/src/services/multi-platform-comparison.service.js', () => ({ multiPlatformComparisonService: {} }));
-vi.mock('../../../server/src/services/id-mapping.service.js', () => ({ idMappingService: {} }));
-vi.mock('../../../server/src/lib/logger.js', () => ({ logger: { start: vi.fn(), warn: vi.fn(), data: vi.fn(), done: vi.fn() } }));
-const { ancestryUpdateService: update } = await import('../../../server/src/services/ancestry-update.service.js');
-const { ancestryHintsService: hints } = await import('../../../server/src/services/ancestry-hints.service.js');
-const { bulkDiscoveryService: bulk } = await import('../../../server/src/services/bulk-discovery.service.js');
+vi.mock('../../../server/src/services/browser.service.ts', () => ({ browserService: { verifyAndReconnect: mocks.verify } }));
+vi.mock('../../../server/src/services/provider.service.ts', () => ({ providerService: { ensureAuthenticated: mocks.auth, getConfig: () => ({ rateLimit: { minDelayMs: 0, maxDelayMs: 0 } }) } }));
+vi.mock('../../../server/src/services/augmentation.service.ts', () => ({ augmentationService: { getAugmentation: () => ({ platforms: [{ platform: 'ancestry', url: 'url' }] }) } }));
+vi.mock('../../../server/src/services/platform-linking.service.ts', () => ({ parseAncestryUrl: () => ({ treeId: 'tree', ancestryPersonId: 'person' }) }));
+vi.mock('../../../server/src/services/integrity.service.ts', () => ({ integrityService: { getParentLinkageGaps: mocks.gaps } }));
+vi.mock('../../../server/src/services/parent-discovery.service.ts', () => ({ parentDiscoveryService: { discoverParentIds: mocks.discover } }));
+vi.mock('../../../server/src/services/multi-platform-comparison.service.ts', () => ({ multiPlatformComparisonService: {} }));
+vi.mock('../../../server/src/services/id-mapping.service.ts', () => ({ idMappingService: {} }));
+vi.mock('../../../server/src/lib/logger.ts', () => ({ logger: { start: vi.fn(), warn: vi.fn(), data: vi.fn(), done: vi.fn() } }));
+const { ancestryUpdateService: update } = await import('../../../server/src/services/ancestry-update.service.ts');
+const { bulkDiscoveryService: bulk } = await import('../../../server/src/services/bulk-discovery.service.ts');
 const cases = [
   ['update', update, (signal?: AbortSignal) => update.runAncestryUpdate('db', 'person', 4, false, signal)],
-  ['hints', hints, (signal?: AbortSignal) => hints.processPersonHintsWithProgress('person', signal)],
   ['bulk', bulk, (signal?: AbortSignal) => bulk.discoverAllMissingLinks('db', 'familysearch', signal)],
 ] as const;
 beforeEach(() => { vi.clearAllMocks(); });

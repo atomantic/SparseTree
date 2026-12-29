@@ -2,7 +2,7 @@
 // Port Configuration - All ports defined here as single source of truth
 // =============================================================================
 const PORTS = {
-  API: 6374,    // Express API server
+  API: 6374,    // Node.js API server
   UI: 6373,     // Vite dev server (client)
   CDP: 9920     // Chrome DevTools Protocol port for browser automation
 };
@@ -13,8 +13,7 @@ module.exports = {
   apps: [
     {
       name: 'sparsetree-server',
-      script: 'node_modules/.bin/tsx',
-      args: 'src/index.ts',
+      script: 'src/index.ts',
       cwd: `${__dirname}/server`,
       interpreter: 'node',
       time: true,

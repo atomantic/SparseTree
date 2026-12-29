@@ -2,9 +2,9 @@
  * Find a random path between two nodes in a family tree graph
  */
 
-import { randomElement } from './randomElement.js';
-import type { Graph } from './types.js';
-import { logger } from '../logger.js';
+import { randomElement } from './randomElement.ts';
+import type { Graph } from './types.ts';
+import { logger } from '../logger.ts';
 
 export const pathRandom = async (
   graph: Graph,

@@ -8,7 +8,7 @@
  *
  * This migration eliminates the need for legacy fallback code in services.
  *
- * Run with: npx tsx scripts/migrate-legacy-cache.ts [--dry-run]
+ * Run with: node scripts/migrate-legacy-cache.ts [--dry-run]
  */
 
 import fs from 'fs';

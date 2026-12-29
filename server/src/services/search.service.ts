@@ -1,5 +1,5 @@
 import type { SearchParams } from '@fsf/shared';
-import { databaseService } from './database.service.js';
+import { databaseService } from './database.service.ts';
 
 // Search shares core reads' PostgreSQL availability and JSON fallback policy.
 export const searchService = {

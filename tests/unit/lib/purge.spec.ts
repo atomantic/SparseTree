@@ -3,8 +3,8 @@ import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createPostgresService } from '../../../server/src/db/postgres.service.js';
-import { purge } from '../../../server/src/lib/purge.js';
+import { createPostgresService } from '../../../server/src/db/postgres.service.ts';
+import { purge } from '../../../server/src/lib/purge.ts';
 
 const FS_ID = 'KWZJ-VKB';
 const OTHER = 'KWZJ-VK2';
@@ -20,21 +20,21 @@ describe('purge without PostgreSQL', () => {
   const snapshot = async () => (await readdir(dataDir, { recursive: true })).sort();
 
   const caches = [
-    `person/${FS_ID}.json`, `scrape/${FS_ID}.json`, `provider-cache/familysearch/${FS_ID}.json`,
+    `scrape/${FS_ID}.json`, `provider-cache/familysearch/${FS_ID}.json`,
   ];
   const personal = [
     'augment/' + FS_ID + '.json', `favorites/tree/${FS_ID}.json`, `photos/${FS_ID}.jpg`,
     `photos/${FS_ID}-familysearch.png`, `pruned/${FS_ID}.json`,
   ];
   const unrelated = [
-    `person/${OTHER}.json`, `photos/${OTHER}.jpg`, `augment/${OTHER}.json`, 'ai/runs/1/metadata.json',
+    `provider-cache/familysearch/${OTHER}.json`, `photos/${OTHER}.jpg`, `augment/${OTHER}.json`, 'ai/runs/1/metadata.json',
     'favorites/tree/OTHER-01.json', 'provider-config.json', 'genealogy-providers.json',
   ];
 
   beforeEach(async () => {
     dataDir = await mkdtemp(path.join(os.tmpdir(), 'sparsetree-purge-'));
     for (const file of [...caches, ...personal, ...unrelated]) await put(file);
-    await put('person/CHILD-01.json', JSON.stringify({ parents: [FS_ID] }));
+    await put('provider-cache/familysearch/CHILD-01.json', JSON.stringify({ parents: [FS_ID] }));
     await put('db-ROOT-001.json', JSON.stringify({ 'ROOT-001': { parents: [FS_ID] } }));
   });
   afterEach(() => rm(dataDir, { recursive: true, force: true }));
@@ -44,7 +44,7 @@ describe('purge without PostgreSQL', () => {
 
   it('clears only caches by default, even with nested folders', async () => {
     const result = await run();
-    expect(result.files).toEqual([...caches, 'person/CHILD-01.json', 'db-ROOT-001.json'].sort());
+    expect(result.files).toEqual([...caches, 'provider-cache/familysearch/CHILD-01.json', 'db-ROOT-001.json'].sort());
     for (const file of [...personal, ...unrelated]) expect(has(file), file).toBe(true);
     for (const file of caches) expect(has(file), file).toBe(false);
   });
@@ -66,7 +66,7 @@ describe('purge without PostgreSQL', () => {
 
   it('changes nothing on a dry run', async () => {
     const before = await snapshot();
-    expect((await run({ dryRun: true })).files).toContain(`person/${FS_ID}.json`);
+    expect((await run({ dryRun: true })).files).toContain(`provider-cache/familysearch/${FS_ID}.json`);
     expect((await run({ erase: true, dryRun: true })).files).toContain(`augment/${FS_ID}.json`);
     expect(await snapshot()).toEqual(before);
   });

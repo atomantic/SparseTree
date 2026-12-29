@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Skull, Sparkles } from 'lucide-react';
+import { Skull, Sparkles } from '../../lib/icons';
 import { EditableField } from '../ui/EditableField';
 import { deathsApi } from '../../services/deaths-api';
 import type { DeathInfo } from '../../services/deaths-api';
@@ -36,6 +36,7 @@ export function CauseOfDeathSection({ personId }: Props) {
         <span className="text-app-text-muted mt-1">Cause:</span>
         <div className="flex-1 min-w-0">
           <EditableField
+            label="Cause of death"
             value={info.cause}
             isOverridden={info.causeIsLocal}
             onSave={(value) => update({ cause: value || null }).then(() => undefined)}
@@ -67,6 +68,7 @@ export function CauseOfDeathSection({ personId }: Props) {
 
       <div className="ml-6">
         <EditableField
+          label="Circumstances of death"
           value={info.circumstance}
           isOverridden={info.circumstanceIsLocal}
           onSave={(value) => update({ circumstance: value || null }).then(() => undefined)}

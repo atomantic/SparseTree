@@ -1,10 +1,10 @@
 import fs from 'fs';
 import path from 'path';
 import type { FavoriteData, FavoriteWithPerson, FavoritesList, PersonAugmentation } from '@fsf/shared';
-import { augmentationService } from './augmentation.service.js';
-import { databaseService } from './database.service.js';
-import { PRESET_TAGS } from './favorites.constants.js';
-import { readLegacyFavoriteFiles } from './legacy-favorites.js';
+import { augmentationService } from './augmentation.service.ts';
+import { databaseService } from './database.service.ts';
+import { PRESET_TAGS } from './favorites.constants.ts';
+import { readLegacyFavoriteFiles } from './legacy-favorites.ts';
 import {
   getAllTagsPostgres,
   getDbFavoritePostgres,
@@ -14,8 +14,8 @@ import {
   listFavoritesPostgres,
   removeDbFavoritePostgres,
   setDbFavoritePostgres,
-} from './favorites-postgres.service.js';
-import { DATA_DIR, AUGMENT_DIR, PHOTOS_DIR, ensureDir, findLocalPhoto, localPhotoRoute, requireFileId, resolveInside } from '../utils/paths.js';
+} from './favorites-postgres.service.ts';
+import { DATA_DIR, AUGMENT_DIR, PHOTOS_DIR, ensureDir, findLocalPhoto, localPhotoRoute, requireFileId, resolveInside } from '../utils/paths.ts';
 
 export { PRESET_TAGS };
 
@@ -82,7 +82,7 @@ export const favoritesService = {
    */
   async setDbFavorite(dbId: string, personId: string, whyInteresting: string, tags: string[] = []): Promise<FavoriteData> {
     const favPath = getDbFavoritePath(dbId, personId);
-    if (await databaseService.isPostgresEnabled()) {
+    if (await databaseService.assertWritable()) {
       const result = await setDbFavoritePostgres(dbId, personId, whyInteresting, tags);
       ensureDir(path.dirname(favPath));
       fs.writeFileSync(favPath, JSON.stringify(result, null, 2));
@@ -107,6 +107,7 @@ export const favoritesService = {
    * Update favorite details in a specific database
    */
   async updateDbFavorite(dbId: string, personId: string, whyInteresting: string, tags: string[] = []): Promise<FavoriteData | null> {
+    await databaseService.assertWritable();
     const existing = await this.getDbFavorite(dbId, personId);
     if (!existing) return null;
 
@@ -121,7 +122,7 @@ export const favoritesService = {
     const favPath = getDbFavoritePath(dbId, personId);
     let removed = false;
 
-    if (await databaseService.isPostgresEnabled()) {
+    if (await databaseService.assertWritable()) {
       removed = await removeDbFavoritePostgres(dbId, personId);
     }
 

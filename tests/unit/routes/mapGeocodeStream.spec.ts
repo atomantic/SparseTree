@@ -1,46 +1,48 @@
-import { EventEmitter } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
+import { createServerApp } from '../../../server/src/lib/http.ts';
+import { openSse } from '../../utils/openSse.ts';
 
 const batchGeocode = vi.fn();
-const sendEvent = vi.fn();
 
-vi.mock('../../../server/src/services/geocode.service.js', () => ({
+vi.mock('../../../server/src/services/geocode.service.ts', () => ({
   geocodeService: { batchGeocode, getGeocodeStats: vi.fn(), resetNotFound: vi.fn() },
 }));
-vi.mock('../../../server/src/services/map.service.js', () => ({
+vi.mock('../../../server/src/services/map.service.ts', () => ({
   mapService: { getUngeocodedPlaces: vi.fn(() => ['First place', 'Second place']) },
 }));
-vi.mock('../../../server/src/services/database.service.js', () => ({
+vi.mock('../../../server/src/services/database.service.ts', () => ({
   databaseService: { resolveDbId: vi.fn(async () => 'db-1') },
 }));
-vi.mock('../../../server/src/lib/logger.js', () => ({ logger: { api: vi.fn() } }));
-vi.mock('../../../server/src/utils/sseHelpers.js', () => ({ initSSEData: vi.fn(() => sendEvent) }));
+vi.mock('../../../server/src/lib/logger.ts', () => ({ logger: { api: vi.fn() } }));
 
-const { mapRouter } = await import('../../../server/src/routes/map.routes.js');
+const { mapRouter } = await import('../../../server/src/routes/map.routes.ts');
 
 describe('map geocode stream cancellation', () => {
   it('aborts the batch when the SSE client disconnects', async () => {
     let receivedSignal: AbortSignal | undefined;
-    batchGeocode.mockImplementation(async function* (_places: string[], signal?: AbortSignal) {
+    const cleanup = vi.fn();
+    batchGeocode.mockImplementation(async function* (_places: string[], signal: AbortSignal) {
       receivedSignal = signal;
-      await new Promise<void>(resolve => signal?.addEventListener('abort', () => resolve(), { once: true }));
+      try {
+        yield { type: 'progress', current: 1, total: 2 };
+        await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
+      } finally {
+        cleanup();
+      }
     });
 
-    const layer = (mapRouter as unknown as { stack: Array<{ route?: { path: string; stack: Array<{ handle: (req: unknown, res: unknown) => Promise<void> }> } }> }).stack
-      .find(item => item.route?.path === '/geocode/stream');
-    const handler = layer?.route?.stack[0]?.handle;
-    expect(handler).toBeDefined();
-
-    const req = Object.assign(new EventEmitter(), { query: { dbId: 'db-1' } });
-    const res = { end: vi.fn() };
-    const completion = handler!(req, res);
-    await vi.waitFor(() => expect(batchGeocode).toHaveBeenCalledTimes(1));
-
-    req.emit('close');
-    await completion;
-
-    expect(receivedSignal?.aborted).toBe(true);
-    expect(sendEvent).not.toHaveBeenCalled();
-    expect(res.end).toHaveBeenCalledTimes(1);
+    const app = createServerApp().use('/api/map', mapRouter);
+    const stream = await openSse(app, '/api/map/geocode/stream?dbId=db-1');
+    try {
+      await vi.waitFor(() => expect(stream.text).toContain('"type":"progress"'));
+      expect(stream.status).toBe(200);
+      expect(receivedSignal?.aborted).toBe(false);
+      stream.disconnect();
+      await vi.waitFor(() => expect(cleanup).toHaveBeenCalledTimes(1));
+      expect(receivedSignal?.aborted).toBe(true);
+      expect(stream.text).not.toContain('"type":"complete"');
+    } finally {
+      await stream.close();
+    }
   });
 });

@@ -1,5 +1,5 @@
 /** Apply PostgreSQL user edits after assembling provider-owned person rows. */
-import { postgresService, type createPostgresService } from '../db/postgres.service.js';
+import { postgresService, type createPostgresService } from '../db/postgres.service.ts';
 
 interface OverridablePerson {
   name?: string;
