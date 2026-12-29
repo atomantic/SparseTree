@@ -1,4 +1,4 @@
-import { ulid } from 'ulid';
+import { ulid } from '../utils/ulid.js';
 import type { AuditQuery, AuditStore, IssueRow } from './audit-persistence.js';
 
 const ALLOWED_UNDO_TARGETS: Record<string, Set<string>> = {

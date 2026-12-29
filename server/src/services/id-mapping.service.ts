@@ -1,4 +1,4 @@
-import { ulid } from 'ulid';
+import { ulid } from '../utils/ulid.js';
 import { postgresService, type createPostgresService } from '../db/postgres.service.js';
 
 type Store = ReturnType<typeof createPostgresService>;

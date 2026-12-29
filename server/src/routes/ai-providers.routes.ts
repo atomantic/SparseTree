@@ -1,36 +1,70 @@
 import { Router, type Response } from 'express';
-import { z } from 'zod';
 import { MAX_AI_TIMEOUT_MS } from '../services/ai-provider-transport.js';
 import { aiProvidersService, publicAiProvider } from '../services/ai-providers.service.js';
 
-const endpoint = z.string().refine(value => {
-  const url = URL.parse(value);
-  return url !== null && ['http:', 'https:'].includes(url.protocol)
-    && !url.username && !url.password && !url.search && !url.hash;
-}, 'Enter an HTTP or HTTPS API base URL.');
+type ProviderInput = {
+  name: string; type: 'api' | 'cli'; command?: string | null; args?: string[]; endpoint?: string | null;
+  apiKey?: string; models?: string[]; defaultModel?: string | null; lightModel?: string | null;
+  mediumModel?: string | null; heavyModel?: string | null; timeout?: number; enabled?: boolean;
+  envVars?: Record<string, string>; secretEnvVars?: string[]; headlessArgs?: string[]; id?: string;
+};
+const providerFields = ['name', 'type', 'command', 'args', 'endpoint', 'apiKey', 'models', 'defaultModel',
+  'lightModel', 'mediumModel', 'heavyModel', 'timeout', 'enabled', 'envVars', 'secretEnvVars', 'headlessArgs', 'id'] as const;
 
-const providerInput = z.object({
-  name: z.string().trim().min(1, 'Name is required'),
-  type: z.enum(['api', 'cli']),
-  command: z.string().nullable().optional(),
-  args: z.array(z.string()).optional(),
-  endpoint: endpoint.nullable().optional(),
-  apiKey: z.string().optional(),
-  models: z.array(z.string()).optional(),
-  defaultModel: z.string().nullable().optional(),
-  lightModel: z.string().nullable().optional(),
-  mediumModel: z.string().nullable().optional(),
-  heavyModel: z.string().nullable().optional(),
-  timeout: z.number().int().positive().max(MAX_AI_TIMEOUT_MS).optional(),
-  enabled: z.boolean().optional(),
-  envVars: z.record(z.string(), z.string()).optional(),
-  secretEnvVars: z.array(z.string()).optional(),
-  headlessArgs: z.array(z.string()).optional(),
-});
-const providerCreate = providerInput.extend({
-  id: z.string().regex(/^[a-z0-9][a-z0-9._-]*$/i).optional(),
-});
-const providerPatch = providerInput.partial();
+function validateProvider(value: unknown, create: boolean): { data?: Partial<ProviderInput>; error?: string } {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Invalid input' };
+  const source = value as Record<string, unknown>;
+  const data: Record<string, unknown> = {};
+  for (const key of providerFields) {
+    if (key === 'id' && !create) continue;
+    const field = source[key];
+    if (field === undefined) {
+      if (create && (key === 'name' || key === 'type')) return { error: key === 'name' ? 'Invalid input: expected string, received undefined' : 'Invalid option' };
+      continue;
+    }
+    if (key === 'name') {
+      if (typeof field !== 'string') return { error: 'Invalid input: expected string, received number' };
+      data.name = field.trim();
+      if (!data.name) return { error: 'Name is required' };
+    } else if (key === 'type') {
+      if (field !== 'api' && field !== 'cli') return { error: 'Invalid option' };
+      data.type = field;
+    } else if (key === 'command' || key === 'defaultModel' || key === 'lightModel' || key === 'mediumModel' || key === 'heavyModel') {
+      if (field !== null && typeof field !== 'string') return { error: 'Invalid input' };
+      data[key] = field;
+    } else if (key === 'endpoint') {
+      if (field === null) data.endpoint = null;
+      else if (typeof field !== 'string') return { error: 'Invalid input' };
+      else {
+        const url = URL.parse(field);
+        if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
+          return { error: 'Enter an HTTP or HTTPS API base URL.' };
+        }
+        data.endpoint = field;
+      }
+    } else if (key === 'args' || key === 'models' || key === 'secretEnvVars' || key === 'headlessArgs') {
+      if (!Array.isArray(field) || field.some(item => typeof item !== 'string')) return { error: 'Invalid input' };
+      data[key] = field;
+    } else if (key === 'apiKey') {
+      if (typeof field !== 'string') return { error: 'Invalid input' };
+      data.apiKey = field;
+    } else if (key === 'timeout') {
+      if (typeof field !== 'number' || !Number.isInteger(field) || field <= 0 || field > MAX_AI_TIMEOUT_MS) return { error: 'Invalid input' };
+      data.timeout = field;
+    } else if (key === 'enabled') {
+      if (typeof field !== 'boolean') return { error: 'Invalid input' };
+      data.enabled = field;
+    } else if (key === 'envVars') {
+      if (!field || typeof field !== 'object' || Array.isArray(field)
+        || Object.values(field).some(item => typeof item !== 'string')) return { error: 'Invalid input' };
+      data.envVars = field;
+    } else if (key === 'id') {
+      if (typeof field !== 'string' || !/^[a-z0-9][a-z0-9._-]*$/i.test(field)) return { error: 'Invalid input' };
+      data.id = field;
+    }
+  }
+  return { data: data as Partial<ProviderInput> };
+}
 
 export function createAiProvidersRouter(service = aiProvidersService) {
   const router = Router();
@@ -62,21 +96,21 @@ export function createAiProvidersRouter(service = aiProvidersService) {
   });
 
   router.post('/', async (req, res) => {
-    const input = providerCreate.safeParse(req.body);
-    if (!input.success) {
-      res.status(400).json({ error: input.error.issues[0].message });
+    const input = validateProvider(req.body, true);
+    if (input.error) {
+      res.status(400).json({ error: input.error });
       return;
     }
-    send(res, await service.create(input.data), 201);
+    send(res, await service.create(input.data as Parameters<typeof service.create>[0]), 201);
   });
 
   router.put('/:id', async (req, res) => {
-    const input = providerPatch.safeParse(req.body);
-    if (!input.success) {
-      res.status(400).json({ error: input.error.issues[0].message });
+    const input = validateProvider(req.body, false);
+    if (input.error) {
+      res.status(400).json({ error: input.error });
       return;
     }
-    send(res, await service.update(req.params.id, input.data));
+    send(res, await service.update(req.params.id, input.data as Parameters<typeof service.update>[1]));
   });
 
   router.delete('/:id', async (req, res) => {
