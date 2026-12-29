@@ -44,9 +44,7 @@
     "vite": "^8.4.4",
     "pm2": {
       "semver": "^7.8.6"
-    },
-    "react": "^19.2.7",
-    "react-dom": "^19.2.7"
+    }
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",

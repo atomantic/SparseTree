@@ -2,7 +2,9 @@ import { databaseService } from './database.service.js';
 import { favoritesService, PRESET_TAGS } from './favorites.service.js';
 import { idMappingService } from './id-mapping.service.js';
 import { postgresService } from '../db/postgres.service.js';
-import { getAIToolkit } from './ai-toolkit.service.js';
+import { aiProvidersService } from './ai-providers.service.js';
+import { aiRunner } from './ai-runner.service.js';
+import { DEFAULT_AI_TIMEOUT_MS, type AiProvider } from './ai-provider-transport.js';
 import { logger } from '../lib/logger.js';
 import { isPossiblyLiving } from '../utils/isPossiblyLiving.js';
 import { parseYear } from '../utils/parseYear.js';
@@ -21,9 +23,6 @@ function safeJsonParse(str: string): unknown {
   return result;
 }
 
-/**
- * Execute AI prompt using the configured AI toolkit provider
- */
 class DiscoveryCancelledError extends Error {
   constructor() {
     super('Discovery cancelled');
@@ -49,113 +48,25 @@ function throwIfCancelled(signal?: AbortSignal): void {
   if (signal?.aborted) throw new DiscoveryCancelledError();
 }
 
-async function executeAiPrompt(prompt: string, timeoutMs = 300000, signal?: AbortSignal): Promise<string> {
+async function getDiscoveryProvider(): Promise<AiProvider> {
+  const provider = await aiProvidersService.getActive();
+  if (!provider) throw new Error('No active AI provider configured. Please configure one in Settings > AI.');
+  if (!provider.enabled) throw new Error(`AI provider "${provider.name}" is disabled.`);
+  return provider;
+}
+
+async function executeAiPrompt(provider: AiProvider, prompt: string, signal?: AbortSignal): Promise<string> {
   throwIfCancelled(signal);
-  const startTime = Date.now();
-  const toolkit = getAIToolkit();
-  const { providers, runner } = toolkit.services;
-
-  const activeProvider = await providers.getActiveProvider();
-  if (!activeProvider) {
-    throw new Error('No active AI provider configured. Please configure one in Settings > AI.');
-  }
-
-  if (!activeProvider.enabled) {
-    throw new Error(`AI provider "${activeProvider.name}" is disabled.`);
-  }
-
-  logger.start('ai-discovery', `Invoking ${activeProvider.name} (${activeProvider.type}), prompt: ${prompt.length} chars`);
-
-  const { runId, provider, timeout } = await runner.createRun({
-    providerId: activeProvider.id,
-    prompt,
-    timeout: timeoutMs,
-    source: 'ai-discovery'
+  logger.start('ai-discovery', `Invoking ${provider.name} (${provider.type}), prompt: ${prompt.length} chars`);
+  const { done } = aiRunner.run({
+    provider, prompt, source: 'ai-discovery', timeoutMs: DEFAULT_AI_TIMEOUT_MS,
+    signal, persist: process.env.ENABLE_AI_DEBUG === '1',
   });
-
-  let discardRunPromise: Promise<void> | undefined;
-  const discardRun = async (): Promise<void> => {
-    if (process.env.ENABLE_AI_DEBUG === '1') return;
-    discardRunPromise ??= runner.deleteRun(runId)
-      .then(() => undefined)
-      .catch((err: Error) => {
-        logger.warn('ai-discovery', `Failed to delete provider run ${runId}: ${err.message}`);
-      });
-    await discardRunPromise;
-  };
-
-  if (signal?.aborted) {
-    await discardRun();
-    throw new DiscoveryCancelledError();
-  }
-
-  return new Promise((resolve, reject) => {
-    let output = '';
-    let settled = false;
-
-    let timeoutHandle: NodeJS.Timeout | undefined;
-
-    const settle = (callback: () => void) => {
-      if (settled) return;
-      settled = true;
-      if (timeoutHandle) clearTimeout(timeoutHandle);
-      signal?.removeEventListener('abort', onAbort);
-      callback();
-    };
-
-    const onData = (data: string | { text?: string; isReasoning?: boolean }) => {
-      if (typeof data !== 'string' && data.isReasoning) return;
-      output += typeof data === 'string' ? data : data.text ?? '';
-    };
-
-    const onComplete = async (metadata: { success: boolean; error?: string; errorDetails?: string; duration?: number }) => {
-      await discardRun();
-      const elapsed = Date.now() - startTime;
-      if (metadata.success) {
-        logger.done('ai-discovery', `${activeProvider.name} completed in ${elapsed}ms, response: ${output.length} chars`);
-        settle(() => resolve(output));
-      } else {
-        const errorMsg = metadata.errorDetails || metadata.error || 'Unknown error';
-        logger.error('ai-discovery', `${activeProvider.name} failed after ${elapsed}ms: ${metadata.error || 'Unknown error'}`);
-        if (metadata.errorDetails) {
-          logger.error('ai-discovery', `Error details: ${metadata.errorDetails}`);
-        }
-        settle(() => reject(new Error(`AI run failed: ${errorMsg}`)));
-      }
-    };
-
-    const stopProviderRun = () => {
-      void runner.stopRun(runId).catch((err: Error) => {
-        logger.warn('ai-discovery', `Failed to stop provider run ${runId}: ${err.message}`);
-      });
-    };
-
-    const onAbort = () => {
-      logger.warn('ai-discovery', `Cancelling provider run ${runId}`);
-      stopProviderRun();
-      settle(() => reject(new DiscoveryCancelledError()));
-    };
-
-    signal?.addEventListener('abort', onAbort, { once: true });
-    if (signal?.aborted) {
-      onAbort();
-      return;
-    }
-
-    timeoutHandle = setTimeout(() => {
-      logger.error('ai-discovery', `Provider run ${runId} timed out after ${timeoutMs}ms`);
-      stopProviderRun();
-      settle(() => reject(new Error(`AI discovery provider timed out after ${timeoutMs}ms`)));
-    }, timeoutMs);
-
-    const execution = provider.type === 'cli'
-      ? runner.executeCliRun(runId, provider, prompt, process.cwd(), onData, onComplete, timeout || timeoutMs)
-      : runner.executeApiRun(runId, provider, provider.defaultModel, prompt, process.cwd(), null, onData, onComplete);
-    void execution.catch(async (err: Error) => {
-      await discardRun();
-      settle(() => reject(err));
-    });
-  });
+  const { metadata, output } = await done;
+  throwIfCancelled(signal);
+  if (!metadata.success) throw new Error(`AI run failed: ${metadata.error ?? 'Unknown error'}`);
+  logger.done('ai-discovery', `AI response: ${output.length} chars`);
+  return output;
 }
 
 export interface DiscoveryCandidate {
@@ -490,8 +401,10 @@ export const aiDiscoveryService = {
 
     const candidates: DiscoveryCandidate[] = [];
 
+    // Keep one provider for all batches in this discovery.
+    const provider = personsToAnalyze.length ? await getDiscoveryProvider() : null;
     // Process in batches
-    for (let i = 0; i < personsToAnalyze.length; i += batchSize) {
+    for (let i = 0; provider && i < personsToAnalyze.length; i += batchSize) {
       throwIfCancelled(signal);
       progress.currentBatch = Math.floor(i / batchSize) + 1;
 
@@ -503,8 +416,7 @@ export const aiDiscoveryService = {
 
       const prompt = buildDiscoveryPrompt(batchSummaries, existingFavoriteIds);
 
-      // Execute Claude CLI directly with piped input
-      const output = await executeAiPrompt(prompt, 300000, signal);
+      const output = await executeAiPrompt(provider, prompt, signal);
       throwIfCancelled(signal);
 
       // Parse AI response
@@ -683,9 +595,7 @@ export const aiDiscoveryService = {
 
     const prompt = buildDiscoveryPrompt(summaries, existingFavoriteIds, customPrompt);
 
-    // Execute prompt via configured AI provider toolkit
-    logger.api('ai-discovery', `Sending prompt to AI provider via toolkit...`);
-    const output = await executeAiPrompt(prompt, 300000);
+    const output = await executeAiPrompt(await getDiscoveryProvider(), prompt);
 
     // Parse response
     logger.data('ai-discovery', `Parsing AI response...`);

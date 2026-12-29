@@ -103,7 +103,7 @@ export function ProviderForm({ provider, onSave, onClose }: ProviderFormProps) {
             <label htmlFor={`${id}-apiKey`}>API key</label>
             <input
               id={`${id}-apiKey`} name="apiKey" type="password" autoComplete="new-password"
-              placeholder={provider ? 'Leave blank to keep the saved key' : undefined} className={fieldClass}
+              placeholder={provider?.hasApiKey ? 'Leave blank to keep the saved key' : undefined} className={fieldClass}
             />
           </div>
           <div className="sm:col-span-2">
