@@ -23,11 +23,16 @@ FS_ACCESS_TOKEN=YOUR_TOKEN node scripts/index.ts PERSON_ID [options]
 **Options:**
 | Option | Description |
 |--------|-------------|
-| `--max=N` | Limit to N generations |
+| `--max=N` | Limit how many generations are visited from the root |
 | `--ignore=ID1,ID2` | Skip specific person IDs |
 | `--cache=all\|complete\|none` | Cache behavior (default: all) |
 | `--oldest=YEAR` | Only include people born after YEAR (supports BC notation) |
 | `--tsv=true` | Also generate TSV file during indexing |
+
+When `data/db-<root>.json` already exists, `--max` refreshes people within the limit
+using the selected cache mode. It keeps the remaining saved people and uses the
+same combined tree in JSON and PostgreSQL. Without a saved full tree, a limited
+run writes `data/db-<root>-<max>.json`.
 
 **Examples:**
 ```bash
