@@ -1,10 +1,11 @@
 import type { Page } from 'playwright';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { urlForLog } from '../../../server/src/lib/logger.js';
 import { browserService } from '../../../server/src/services/browser.service.js';
 import { credentialsService } from '../../../server/src/services/credentials.service.js';
 import { familySearchUploadService } from '../../../server/src/services/familysearch-upload.service.js';
 import { linkAncestry } from '../../../server/src/services/platform-linking.service.js';
+import { providerService } from '../../../server/src/services/provider.service.js';
 import { handleLoginIfNeeded } from '../../../server/src/services/scraper.service.js';
 import { getScraper } from '../../../server/src/services/scrapers/index.js';
 
@@ -20,6 +21,17 @@ function captureConsole() {
 afterEach(() => vi.restoreAllMocks());
 
 describe('provider log privacy', () => {
+  beforeEach(() => {
+    vi.spyOn(providerService, 'getConfig').mockImplementation(provider => ({
+      provider,
+      enabled: true,
+      browserScrapeEnabled: true,
+      browserLoggedIn: false,
+      rateLimit: { minDelayMs: 1000, maxDelayMs: 2000 },
+      autoLoginEnabled: true,
+    }));
+  });
+
   const query = '?state=fake-state&token=fake-token&login_hint=fake-user';
   const login = 'https://ident.familysearch.org/identity/login';
   const accountPicker = 'https://accounts.google.com/signin';

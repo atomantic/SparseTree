@@ -148,6 +148,11 @@ export const providerService = {
     return registry.providers[provider];
   },
 
+  getAutoLoginError(provider: BuiltInProvider): string | undefined {
+    if (this.getConfig(provider).autoLoginEnabled === true) return undefined;
+    return `Signed out of ${getProviderInfo(provider).displayName}. Log in on the Providers page, or turn on auto-login there.`;
+  },
+
   /**
    * Save/update configuration for a provider
    */
@@ -252,7 +257,10 @@ export const providerService = {
    * Ensure the user is authenticated with a provider.
    * Checks browser connection, session status, and attempts auto-login if needed.
    */
-  async ensureAuthenticated(provider: BuiltInProvider): Promise<EnsureAuthResult> {
+  async ensureAuthenticated(
+    provider: BuiltInProvider,
+    { manualLogin = false }: { manualLogin?: boolean } = {}
+  ): Promise<EnsureAuthResult> {
     // 1. Check/connect browser
     if (!browserService.isConnected()) {
       await browserService.connect().catch(() => null);
@@ -268,6 +276,11 @@ export const providerService = {
 
     if (loggedIn) {
       return { authenticated: true, alreadyLoggedIn: true };
+    }
+
+    if (!manualLogin) {
+      const error = this.getAutoLoginError(provider);
+      if (error) return { authenticated: false, error };
     }
 
     // 3. Determine login method
