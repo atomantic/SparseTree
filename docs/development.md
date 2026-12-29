@@ -58,10 +58,10 @@ pm2 restart ecosystem.config.cjs
 
 ### PostgreSQL database
 
-Raw provider JSON in `data/person/` remains the source of truth and the read-only
-fallback. PostgreSQL stores normalized query data, search indexes, local edits,
-favorites, relationships, enrichment, and audit state. There is no SQLite runtime
-or native SQLite addon. Existing `data/sparsetree.db` files are left untouched;
+Raw FamilySearch responses live in `data/provider-cache/familysearch/`. Saved
+`data/db-*.json` trees provide the read-only fallback. PostgreSQL stores
+normalized query data, search indexes, local edits, favorites, relationships,
+enrichment, and audit state. There is no SQLite runtime or native SQLite addon. Existing `data/sparsetree.db` files are left untouched;
 they can be read only by the explicit legacy metadata importer below.
 
 PostgreSQL is optional for read-only browsing. Without `DATABASE_URL`, or when a
@@ -86,7 +86,8 @@ export DATABASE_URL='postgresql://sparsetree:<password>@localhost:5432/sparsetre
 
 Do not put database credentials in `ecosystem.config.cjs` or commit them. Apply the
 baseline and pending forward-only migrations, then rebuild normalized rows from the
-provider cache:
+provider cache. If your installation still has raw files in `data/person`, run
+`node scripts/migrate-legacy-cache.ts` before rebuilding.
 
 ```bash
 npm run migrate:status

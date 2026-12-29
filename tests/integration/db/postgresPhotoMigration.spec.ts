@@ -66,8 +66,8 @@ describePostgres('photo migration after enabling PostgreSQL', () => {
       await admin.query(`CREATE SCHEMA "${schema}"`);
       await store.initDb();
       await mkdir(photosDir, { recursive: true });
-      await mkdir(join(dataDir, 'person'));
-      await writeFile(join(dataDir, 'person/TEST-123.json'), JSON.stringify(createFamilySearchResponse()));
+      await mkdir(join(dataDir, 'provider-cache', 'familysearch'), { recursive: true });
+      await writeFile(join(dataDir, 'provider-cache/familysearch/TEST-123.json'), JSON.stringify(createFamilySearchResponse()));
       await writeFile(join(photosDir, 'TEST-123.jpg'), portrait);
       await symlink('TEST-123.jpg', join(photosDir, 'TEST-123-familysearch.jpg'));
       const jsonApi = getApi('TEST-123');
