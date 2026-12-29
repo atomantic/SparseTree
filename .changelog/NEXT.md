@@ -183,6 +183,8 @@
 
 - **[issue-354] Keep manually added relatives after re-indexing** — Relatives connected to people in the rebuilt tree remain searchable and included in the tree’s member count.
 
+- **[issue-358] Run Prompt shows results without reloading** — Rebuilt the AI Providers page on the existing HTTP API. Prompts show completed output or a run error, and the browser no longer loads Socket.IO.
+
 ## Security
 
 - **[issue-320] FamilySearch test fixture anonymized** — Replaced real contributor and genealogy record identifiers, identity details, dates, and places with synthetic values while preserving the response structure used by both specs. The original fixture remains in Git history.
@@ -218,8 +220,6 @@
 - Dead `/socket.io` Vite proxy config
 - Removed `lodash.sample` and its declaration file, replacing it with a typed random-element helper for graph path selection.
 - Removed the legacy provider sync API, including single-person imports and batch sync that could overwrite local tree data.
-
-## Removed
 
 - Removed unused person relationship endpoints and their unused client dialog. Adding relatives continues through the checked `link-relationship` route; `unlink-relationship` remains available.
 - Removed unused ancestry hint progress, status, and cancel endpoints. Single-person hint processing remains available.

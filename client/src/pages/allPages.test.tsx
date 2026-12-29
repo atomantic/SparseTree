@@ -6,10 +6,6 @@ import App from '../App';
 import { SidebarProvider } from '../context/SidebarContext';
 import { ThemeProvider } from '../context/ThemeContext';
 
-vi.mock('socket.io-client', () => ({
-  io: () => ({ on() {}, off() {}, disconnect() {} }),
-}));
-
 const rootPerson = {
   id: 'P1', canonicalId: 'P1', personId: 'P1', name: 'Test Root',
   gender: 'male', living: false, lifespan: '1850–1920',
@@ -52,8 +48,8 @@ const responses: Record<string, unknown> = {
     familySearchLoggedIn: false, browserProcessRunning: false, autoConnect: false, browserSource: 'none',
   },
   '/indexer/status': { status: 'idle', jobId: null },
-  '/providers': [],
-  '/runs': [],
+  '/providers': { providers: [], activeProvider: null },
+  '/runs': { runs: [], total: 0 },
   '/map/db/P1': mapData,
   '/map/db/sparse': mapData,
   '/databases/db/stats': {
@@ -162,6 +158,7 @@ describe('application pages', () => {
         missingFixtures.add(endpoint);
         return Response.json({ success: false, error: `Missing fixture for ${endpoint}` }, { status: 500 });
       }
+      if (endpoint === '/providers' || endpoint === '/runs') return Response.json(responses[endpoint]);
       return Response.json({ success: true, data: responses[endpoint] });
     }));
 
