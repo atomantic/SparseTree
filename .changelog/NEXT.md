@@ -77,6 +77,8 @@
 
 - **[issue-414] Keep the vertical tree visible when branches share ancestors** — Closing shared branches keeps the tree on screen and lets you reopen those branches.
 
+- **[issue-448] Import favorites after each tree rebuild** — Trees added to PostgreSQL later pick up their saved favorites, notes, and tags without a server restart. Removed favorites stay removed.
+
 ## Privacy
 
 - **[issue-317] Remove AI discovery transcripts after runs finish** — Successful, failed, cancelled, and timed-out AI discovery runs now remove their saved transcripts unless AI debug mode is enabled. Existing transcripts in `data/ai/runs/` can be deleted by hand.
