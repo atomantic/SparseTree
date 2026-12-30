@@ -395,3 +395,5 @@
 - **Patch development tooling against new upstream advisories** — Updated the copies of `ws`, `js-yaml`, `fast-json-patch`, and `form-data` used by PM2 and the test tools. PM2 pins the first three to vulnerable versions, so `package.json` overrides them.
 
 - **[issue-514] Revert event edits when a person has several sources** — Reverting a birth, death, or burial field clears the edit wherever it is stored, and new edits replace the existing one instead of leaving an older value on the person page.
+
+- **[issue-520] Faster database listing and person reads** — The sidebar and dashboard load the database list in two queries instead of one per database, and person pages and searches run their lookups in parallel. Importing many ancestors also updates each database's timestamp once instead of once per person.
