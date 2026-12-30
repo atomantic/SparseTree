@@ -395,3 +395,5 @@
 - **Patch development tooling against new upstream advisories** — Updated the copies of `ws`, `js-yaml`, `fast-json-patch`, and `form-data` used by PM2 and the test tools. PM2 pins the first three to vulnerable versions, so `package.json` overrides them.
 
 - **[issue-514] Revert event edits when a person has several sources** — Reverting a birth, death, or burial field clears the edit wherever it is stored, and new edits replace the existing one instead of leaving an older value on the person page.
+
+- **[issue-523] Apply PM2 config changes and stop on failed builds** — `./update.sh` recreates SparseTree's PM2 apps so changed scripts and arguments take effect, `npm start` stops before starting PM2 when the build fails, and `npm run pm2:logs` and `npm run dev` show only SparseTree's logs.

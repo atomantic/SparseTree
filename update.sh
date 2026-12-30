@@ -108,7 +108,7 @@ echo ""
 
 # Install dependencies
 echo -e "${BLUE}Step 3:${NC} Installing dependencies..."
-run_cmd npm install
+run_cmd npm ci
 echo -e "${GREEN}✓${NC} Dependencies installed"
 echo ""
 
@@ -136,7 +136,10 @@ echo ""
 if [ "$NO_RESTART" = false ]; then
   echo -e "${BLUE}Step 6:${NC} Restarting services..."
   if [ -f "ecosystem.config.cjs" ]; then
-    run_cmd node ./node_modules/pm2/bin/pm2 restart ecosystem.config.cjs
+    # `pm2 restart <ecosystem>` keeps the script/args of registered processes, so recreate them.
+    # Delete fails when nothing is registered yet; that is fine. Only this ecosystem's apps are touched.
+    run_cmd node ./node_modules/pm2/bin/pm2 delete ecosystem.config.cjs --silent || true
+    run_cmd node ./node_modules/pm2/bin/pm2 start ecosystem.config.cjs
   else
     echo -e "${YELLOW}Warning:${NC} No ecosystem.config.cjs found, skipping PM2 restart"
   fi
