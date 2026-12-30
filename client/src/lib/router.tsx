@@ -24,6 +24,7 @@ interface RouteProps {
 
 interface Branch {
   segments: string[];
+  splat: boolean;
   elements: ReactNode[];
   score: number;
 }
@@ -111,8 +112,11 @@ function buildBranches(children: ReactNode, parentSegments: string[] = [], paren
     const elements = [...parents, element];
     if (nested) return buildBranches(nested, segments, elements);
 
-    const score = segments.reduce((sum, segment) => sum + (segment.startsWith(':') ? 4 : 11), index ? 2 : 0);
-    return [{ segments, elements, score }];
+    // A trailing `*` matches any remaining segments and scores 0, so it ranks below every other route.
+    const splat = segments.at(-1) === '*';
+    const fixed = splat ? segments.slice(0, -1) : segments;
+    const score = fixed.reduce((sum, segment) => sum + (segment.startsWith(':') ? 4 : 11), index ? 2 : 0);
+    return [{ segments: fixed, splat, elements, score }];
   });
 }
 
@@ -130,7 +134,7 @@ function decodeSegments(pathname: string): string[] {
 function matchBranch(branches: Branch[], pathname: string) {
   const segments = decodeSegments(pathname);
   for (const branch of branches) {
-    if (branch.segments.length !== segments.length) continue;
+    if (branch.splat ? segments.length < branch.segments.length : branch.segments.length !== segments.length) continue;
     const params: Params = {};
     const matches = branch.segments.every((pattern, i) => {
       const segment = segments[i];

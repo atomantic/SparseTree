@@ -435,3 +435,5 @@
 - **[issue-533] Fix layout, place editing and error recovery on the person page** — Birth and death places can now be added, edited and reverted inline and are no longer cut off, the lifespan updates right after a save, cause of death sits below the vital events, the family "+ Add" buttons stay on one line on phones, and a failed load offers Retry and a link to the Dashboard.
 
 - **[issue-534] Person detail panels read better in light mode and on narrow screens** — Audit issue, gender, and upload dialog colors and layout were tightened for light mode, the audit panel no longer flashes a loading card, close buttons are easier to hit, and the Ancestry comparison can be retried after an error.
+
+- **[issue-535] Unknown pages explain themselves and GEDCOM and Statistics are in the sidebar** — Unknown addresses now show a "Page not found" page with a link back to the Dashboard instead of a blank screen. GEDCOM Tools is in the Settings section, and Statistics is in each database's menu. The Remove button in the Dashboard confirmation is readable in light mode.

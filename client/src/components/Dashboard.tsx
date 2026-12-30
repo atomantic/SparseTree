@@ -61,7 +61,7 @@ function DeleteConfirmModal({ database, onConfirm, onCancel, isDeleting, error }
             type="button"
             onClick={onConfirm}
             disabled={isDeleting}
-            className="px-4 py-2.5 min-h-[40px] bg-red-600 text-app-text rounded hover:bg-red-500 transition-colors disabled:opacity-50 flex items-center justify-center gap-2 order-1 sm:order-2"
+            className="px-4 py-2.5 min-h-[40px] bg-red-600 text-white rounded hover:bg-red-500 transition-colors disabled:opacity-50 flex items-center justify-center gap-2 order-1 sm:order-2"
           >
             {isDeleting ? (
               <>

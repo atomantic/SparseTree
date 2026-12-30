@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Link, useLocation } from '../../lib/router';
-import { Home, Download, Bot, GitBranch, Search, Route, ChevronLeft, ChevronRight, ChevronDown, X, Menu, Database, Star, Network, Sun, Moon, Monitor, FileBarChart, LayoutDashboard, ShieldCheck, RefreshCw, Scan, Skull, ClipboardCheck } from '../../lib/icons';
+import { Home, Download, Bot, GitBranch, Search, Route, ChevronLeft, ChevronRight, ChevronDown, X, Menu, Database, Star, Network, Sun, Moon, Monitor, FileBarChart, LayoutDashboard, ShieldCheck, RefreshCw, Scan, Skull, ClipboardCheck, BarChart3, FileText } from '../../lib/icons';
 import { useSidebar } from '../../context/SidebarContext';
 import { useTheme } from '../../context/ThemeContext';
 import { api } from '../../services/api';
@@ -26,6 +26,7 @@ const bottomNavItems: NavItem[] = [
   { path: '/providers', label: 'AI Providers', icon: <Bot size={20} /> },
   { path: '/settings/browser', label: 'Browser Settings', icon: <Monitor size={20} /> },
   { path: '/settings/reports', label: 'Test Reports', icon: <FileBarChart size={20} /> },
+  { path: '/tools/gedcom', label: 'GEDCOM Tools', icon: <FileText size={20} /> },
 ];
 
 // Database sub-pages
@@ -39,6 +40,7 @@ const getDatabaseSubPages = (dbId: string, rootId: string): NavItem[] => [
   { path: `/db/${dbId}/integrity`, label: 'Data Integrity', icon: <ShieldCheck size={18} /> },
   { path: `/verify/${dbId}`, label: 'Verification Queue', icon: <ClipboardCheck size={18} /> },
   { path: `/db/${dbId}/audit`, label: 'Tree Auditor', icon: <Scan size={18} /> },
+  { path: `/db/${dbId}/stats`, label: 'Statistics', icon: <BarChart3 size={18} /> },
   { path: `/db/${dbId}/ancestry-update`, label: 'Ancestry Update', icon: <RefreshCw size={18} /> },
 ];
 
