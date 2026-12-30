@@ -7,7 +7,6 @@ SparseTree/
 ├── client/          # React + Vite + Tailwind frontend
 ├── server/          # Node.js API backend
 ├── shared/          # TypeScript types shared between client/server
-├── lib/             # Core library (API client, path finding, etc.)
 ├── scripts/         # Migration and utility scripts
 ├── data/            # Local data storage (git-ignored)
 ├── .browser/        # Browser automation profile
@@ -37,7 +36,7 @@ npm run build
 Start the app with PM2:
 
 ```bash
-pm2 start ecosystem.config.cjs
+npm run pm2:start
 ```
 
 - **Frontend**: http://localhost:6373
@@ -49,11 +48,13 @@ after building the shared package. The workspace build checks the server, shared
 package, and CLI scripts for TypeScript syntax that requires transformation.
 
 To apply changes to `ecosystem.config.cjs` (script, args, interpreter, env), recreate the processes.
-`pm2 restart` keeps the values the process was first registered with:
+`npm run pm2:restart` keeps the values the process was first registered with, so
+delete the registered processes and start them again. PM2 is a local dev dependency,
+so use `npx pm2` for subcommands without an npm script:
 
 ```bash
-pm2 delete ecosystem.config.cjs --silent
-pm2 start ecosystem.config.cjs
+npx pm2 delete ecosystem.config.cjs --silent
+npm run pm2:start
 ```
 
 **Note:** Don't use `pm2 kill` or `pm2 delete all` as this server may have multiple PM2 apps running.
@@ -276,18 +277,18 @@ git pull --rebase --autostash && git push
 ### Releasing
 
 ```bash
-# 1. Bump version in package.json
-# 2. Rename .changelog/NEXT.md to .changelog/v{version}.md (/release does steps 1 and 2)
-# 3. Push to main, then trigger release:
+# Run /release: picks the version bump, bumps package.json, and renames
+# .changelog/NEXT.md to .changelog/v{version}.md
+# Then push main and trigger the release:
 git push origin main:release
 ```
 
+Do not bump `package.json` or create `.changelog/v{version}.md` by hand during development.
 The release workflow creates a GitHub Release from those notes. If `NEXT.md` was not renamed, the workflow releases its contents and archives them on `main`.
 
 ### Commit Guidelines
 
 - Create commits after each feature or bug fix
-- Run lint before committing
 - Add an entry to `.changelog/NEXT.md` for each change
 
 ### Release Changelog
@@ -299,10 +300,17 @@ See `.changelog/README.md` for detailed format.
 ## Testing
 
 ```bash
-npm test                         # Run all tests
-npm test -w server               # Server tests only
-npm test -w client               # Client tests only
+npm run test:unit                # Vitest unit tests (tests/unit)
+npm run test:integration         # Vitest integration tests (tests/integration)
+npm run test:ci                  # Unit and integration tests with coverage
+npm run test:browser             # Playwright browser specs; starts its own Vite dev server on port 16373
+npm run test:scraper             # Playwright scraper specs; use synthetic pages, no provider login
+npm test -w client -- --run      # Client Vitest suite once (without --run it watches for changes in a terminal)
 ```
+
+The live PostgreSQL and indexer integration specs read `SPARSETREE_TEST_DATABASE_URL` and
+are skipped when it is unset (see [PostgreSQL database](#postgresql-database)). The root
+`npm test` runs Vitest in watch mode in a terminal, and there is no `npm test -w server` script.
 
 ## Code Style
 

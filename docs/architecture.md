@@ -34,16 +34,19 @@ data/
 ├── provider-cache/
 │   └── familysearch/    # Raw FamilySearch API responses
 │       └── {fsId}.json
-├── blobs/               # Content-addressed media storage
+├── photos/              # Downloaded person photos
+├── blobs/               # Legacy content-addressed media storage (migration and purge cleanup only)
 │   └── {hash[:2]}/
 │       └── {hash}.{ext}
 ├── augment/             # Rich augmentation data (Wikipedia links, etc.)
-│   └── {fsId}.json
+│   └── {personId}.json  # Keyed by canonical ID
+├── ai/                  # AI provider settings and run transcripts
+│   ├── providers.json
+│   └── runs/
 ├── favorites/           # Legacy JSON backups where present
 ├── credentials.json     # Encrypted provider credentials (git-ignored)
 ├── browser-config.json  # Browser automation settings
-├── provider-config.json # Provider enable/disable settings
-└── .data-version        # Migration tracking
+└── provider-config.json # Provider enable/disable settings
 ```
 
 For older installations with raw files in `data/person`, run
@@ -136,7 +139,7 @@ Available computed fields:
 2. Store raw JSON in `data/provider-cache/familysearch/{fsId}.json`
 3. Rebuild normalized PostgreSQL rows when `DATABASE_URL` is configured
 4. Register external ID mapping
-5. Download photos to blob storage
+5. Save downloaded photos to `data/photos/`
 
 ### Local Edits
 

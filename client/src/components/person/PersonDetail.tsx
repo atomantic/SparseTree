@@ -623,7 +623,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
 
             {/* Lifespan */}
             <p className="text-sm text-app-text-muted mb-2">
-              {person.lifespan.endsWith('-') ? `${person.lifespan}Living` : person.lifespan}
+              {person.lifespan.endsWith('-') ? `${person.lifespan}${person.living ? 'Living' : 'Unknown'}` : person.lifespan}
             </p>
 
             {/* IDs - compact grid on mobile */}
@@ -762,7 +762,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
                 isOverridden={deathDateOverride?.isOverridden ?? false}
                 onSave={(value) => handleSaveVitalEventField('death', 'date', value, person.death?.date ?? null)}
                 onRevert={() => handleRevertVitalEventField('death', 'date')}
-                emptyText="Living"
+                emptyText={person.living ? 'Living' : 'Unknown'}
                 compact
               />
               <VitalPlace
@@ -1045,6 +1045,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
               birthDate: buildVitalEventOverrides('birth').date?.value ?? person.birth?.date ?? undefined,
               birthPlace: buildVitalEventOverrides('birth').place?.value ?? person.birth?.place ?? undefined,
               deathDate: buildVitalEventOverrides('death').date?.value ?? person.death?.date ?? undefined,
+              living: person.living,
               deathPlace: buildVitalEventOverrides('death').place?.value ?? person.death?.place ?? undefined,
               fatherName: person.parents[0] ? (relatives[person.parents[0]]?.name || person.parents[0]) : undefined,
               motherName: person.parents[1] ? (relatives[person.parents[1]]?.name || person.parents[1]) : undefined,

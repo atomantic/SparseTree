@@ -14,7 +14,7 @@ const ancestrySignIn = 'https://www.ancestry.com/signin';
 const familySearchProfile = 'https://www.familysearch.org/tree/person/details/ABCD-123';
 const familySearchSignIn = 'https://ident.familysearch.org/identity/login';
 const signedOutMessage = (name: string) =>
-  `Signed out of ${name}. Log in on the Providers page, or turn on auto-login there.`;
+  `Signed out of ${name}. Log in on the Genealogy Providers page, or turn on auto-login there.`;
 
 function setAutoLogin(autoLoginEnabled?: boolean) {
   return vi.spyOn(providerService, 'getConfig').mockImplementation(provider => ({
