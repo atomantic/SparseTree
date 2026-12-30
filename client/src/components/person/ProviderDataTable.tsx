@@ -6,6 +6,9 @@ import type { PersonAugmentation, MultiPlatformComparison, BuiltInProvider, Comp
 import { api } from '../../services/api';
 import { RemovePlatformLinkDialog } from './RemovePlatformLinkDialog';
 
+/** Label for a missing death date: 'Living' or 'Unknown' when living status is known, else ''. */
+const missingDeathLabel = (living?: boolean) => (living === undefined ? '' : living ? 'Living' : 'Unknown');
+
 interface ProviderDataTableProps {
   dbId: string;
   personId: string;
@@ -21,6 +24,7 @@ interface ProviderDataTableProps {
     occupations?: string[];
     alternateNames?: string[];
     childrenCount?: number;
+    living?: boolean;
   };
   externalId?: string;
   augmentation: PersonAugmentation | null;
@@ -331,7 +335,7 @@ function ProviderCard({
               {renderMobileField('name', localData.name, 'sparsetree', false)}
               {renderMobileField('birthDate', localData.birthDate, 'sparsetree', false)}
               {renderMobileField('birthPlace', localData.birthPlace, 'sparsetree', false)}
-              {renderMobileField('deathDate', localData.deathDate || 'Living', 'sparsetree', false)}
+              {renderMobileField('deathDate', localData.deathDate || missingDeathLabel(localData.living), 'sparsetree', false)}
               {renderMobileField('deathPlace', localData.deathPlace, 'sparsetree', false)}
               {renderMobileField('fatherName', localData.fatherName, 'sparsetree', false)}
               {renderMobileField('motherName', localData.motherName, 'sparsetree', false)}
@@ -887,7 +891,7 @@ export function ProviderDataTable({
               <td className="px-2 py-1.5 text-app-text font-medium text-xs">{localData.name}</td>
               <td className="px-2 py-1.5 text-app-text text-xs">{localData.birthDate || ''}</td>
               <td className="px-2 py-1.5 text-app-text text-xs">{localData.birthPlace || ''}</td>
-              <td className="px-2 py-1.5 text-app-text text-xs">{localData.deathDate || 'Living'}</td>
+              <td className="px-2 py-1.5 text-app-text text-xs">{localData.deathDate || missingDeathLabel(localData.living)}</td>
               <td className="px-2 py-1.5 text-app-text text-xs">{localData.deathPlace || ''}</td>
               <td className="px-2 py-1.5 text-app-text text-xs">
                 {localData.fatherName ? (

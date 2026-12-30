@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import type { EditablePlatform, MultiPlatformComparison, PersonAugmentation } from '@fsf/shared';
 import { api } from '../../services/api';
 import { ProviderDataTable } from './ProviderDataTable';
@@ -17,7 +17,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function renderProviders(provider: EditablePlatform = 'ancestry') {
+function renderProviders(provider: EditablePlatform = 'ancestry', localData: ComponentProps<typeof ProviderDataTable>['localData'] = { name: 'John Smith', birthPlace: 'Ohio' }) {
   const platform = {
     platform: provider, externalId: 'ancestor', url: 'https://www.ancestry.com/', linkedAt: '2026-01-01',
   } as const;
@@ -32,7 +32,7 @@ function renderProviders(provider: EditablePlatform = 'ancestry') {
     return <ProviderDataTable
       dbId="tree"
       personId="person"
-      localData={{ name: 'John Smith', birthPlace: 'Ohio' }}
+      localData={localData}
       augmentation={augmentation}
       onAugmentationChanged={setAugmentation}
       hasPhoto={false}
@@ -225,4 +225,18 @@ it.each([
   expect(within(desktopRow).getByText('Not linked')).toBeTruthy();
   expect(api.removePlatformLink).toHaveBeenCalledWith('person', platform);
   await waitFor(() => expect(document.activeElement).toBe(link));
+});
+
+it.each([
+  ['deceased without a death date', { living: false }, 'Unknown'],
+  ['living without a death date', { living: true }, 'Living'],
+  ['without living status', {}, null],
+  ['with a recorded death date', { deathDate: '4 Apr 1980', living: false }, '4 Apr 1980'],
+] as const)('shows the death field for %s in both layouts', (_case, extra, expected) => {
+  renderProviders('ancestry', { name: 'John Smith', ...extra });
+  expect(screen.queryAllByText('Living')).toHaveLength(expected === 'Living' ? 2 : 0);
+  expect(screen.queryAllByText('Unknown')).toHaveLength(expected === 'Unknown' ? 2 : 0);
+  if (expected && expected !== 'Living' && expected !== 'Unknown') {
+    expect(screen.getAllByText(expected)).toHaveLength(2);
+  }
 });
