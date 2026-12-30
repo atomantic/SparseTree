@@ -117,7 +117,7 @@ describe('.browser/start.sh', () => {
 
     run();
 
-    expect(log()).toContain('--user-data-dir=' + path.join(fs.realpathSync(root), 'data') + ' http://localhost:3');
+    expect(log()).toContain('--user-data-dir=' + path.join(root, 'data') + ' http://localhost:3');
     expect(log().match(/^curl .*$/gm)?.every(line => line.includes('--max-time'))).toBe(true);
   });
 

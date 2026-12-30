@@ -88,21 +88,13 @@ export function createPostgresDatabase(
   };
 
   // Ordered by confidence, so the last identity per source wins in toDatabaseInfo.
-  const rootIdentities = async (rootIds: string[]): Promise<Map<string, IdentityRow[]>> => {
-    const rows = await store.queryAll<IdentityRow>(
-      'SELECT person_id, source, external_id FROM external_identity WHERE person_id = ANY(@rootIds::text[]) ORDER BY source, confidence ASC',
-      { rootIds },
-    );
-    const byRoot = new Map<string, IdentityRow[]>();
-    for (const row of rows) {
-      const identities = byRoot.get(row.person_id) ?? [];
-      identities.push(row);
-      byRoot.set(row.person_id, identities);
-    }
-    return byRoot;
-  };
+  const rootIdentities = (rootIds: string[]) => store.queryAll<IdentityRow>(
+    'SELECT person_id, source, external_id FROM external_identity WHERE person_id = ANY(@rootIds::text[]) ORDER BY source, confidence ASC',
+    { rootIds },
+  );
 
-  const toDatabaseInfo = (row: RootRow, identities: IdentityRow[] = []): DatabaseInfo => {
+  const toDatabaseInfo = (row: RootRow, allIdentities: IdentityRow[]): DatabaseInfo => {
+    const identities = allIdentities.filter(identity => identity.person_id === row.root_id);
     const externalIds = Object.fromEntries(identities.map(identity => [identity.source, identity.external_id]));
     return {
       id: row.root_id, filename: `root-${row.root_id}.json`, rootId: row.root_id,
@@ -119,8 +111,7 @@ export function createPostgresDatabase(
     const dbId = await resolveDbId(id);
     const row = await store.queryOne<RootRow>(`${rootSelect} WHERE d.db_id = @dbId`, { dbId });
     if (!row) throw new DatabaseNotFoundError(`Database ${id} not found`);
-    const identities = await rootIdentities([row.root_id]);
-    return toDatabaseInfo(row, identities.get(row.root_id));
+    return toDatabaseInfo(row, await rootIdentities([row.root_id]));
   };
 
   const ancestorIds = async (rootId: string, depth: number): Promise<string[]> => {
@@ -327,7 +318,7 @@ export function createPostgresDatabase(
       const rows = await store.queryAll<RootRow>(`${rootSelect} ORDER BY d.updated_at DESC`);
       if (!rows.length) return [];
       const identities = await rootIdentities(rows.map(row => row.root_id));
-      return rows.map(row => toDatabaseInfo(row, identities.get(row.root_id)));
+      return rows.map(row => toDatabaseInfo(row, identities));
     },
     getDatabaseInfo,
     getDatabase,
