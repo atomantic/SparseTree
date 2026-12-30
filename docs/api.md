@@ -43,8 +43,8 @@ Backend runs on port 6374 by default. SparseTree JSON endpoints use the envelope
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/ancestry-tree/:dbId/:personId` | Get ancestry tree (4 gen default) |
-| POST | `/api/ancestry-tree/:dbId/expand` | Expand specific parents |
+| GET | `/api/ancestry-tree/:dbId/:personId` | Get ancestry tree; `?depth=` generations (default 4, clamped to 1-15) |
+| POST | `/api/ancestry-tree/:dbId/expand` | Expand specific parents; `?depth=` generations (default 2, clamped to 1-10) |
 
 ## Favorites
 
