@@ -1,12 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getPhotoUrl as getSparseTreePhotoUrl } from '../../../server/src/services/sparse-tree.service.ts';
 import { resolvePhotoUrl as resolveAncestryTreePhotoUrl } from '../../../server/src/services/ancestry-tree.service.ts';
 import { getPhotoUrl as getFavoritePhotoUrl } from '../../../server/src/services/favorites.service.ts';
 import { resolveAncestryUploadPhoto } from '../../../server/src/services/ancestry-upload.service.ts';
 import { resolveFamilySearchPhoto } from '../../../server/src/services/familysearch-upload.service.ts';
+import { readPhotoIndex } from '../../../server/src/utils/paths.ts';
 
 let photosDir: string;
 
@@ -25,6 +26,37 @@ function createPhoto(personId: string, suffix: string, extension: 'jpg' | 'png')
 }
 
 describe('local photo caller priorities', () => {
+  it('resolves ancestry tree photos the same way from a directory listing', async () => {
+    createPhoto('ranked', '-wiki', 'png');
+    createPhoto('ranked', '', 'jpg');
+    createPhoto('legacy', '-findagrave', 'png');
+    fs.writeFileSync(path.join(photosDir, 'older.webp'), 'photo');
+    fs.symlinkSync('ranked.jpg', path.join(photosDir, 'linked-ancestry.jpg'));
+    fs.symlinkSync('deleted.jpg', path.join(photosDir, 'dangling-ancestry.jpg'));
+    const exists = await readPhotoIndex(photosDir);
+
+    for (const [personId, url] of [
+      ['ranked', '/api/augment/ranked/wiki-photo'],
+      ['legacy', '/api/browser/photos/legacy'],
+      ['older', '/api/browser/photos/older'],
+      ['linked', '/api/augment/linked/ancestry-photo'],
+      ['dangling', undefined],
+    ] as const) {
+      expect(resolveAncestryTreePhotoUrl(personId, photosDir)).toBe(url);
+      expect(resolveAncestryTreePhotoUrl(personId, photosDir, exists)).toBe(url);
+    }
+  });
+
+  it('probes each ancestry tree photo file at most once', () => {
+    const existsSync = vi.spyOn(fs, 'existsSync');
+
+    expect(resolveAncestryTreePhotoUrl('nobody', photosDir)).toBeUndefined();
+
+    const probed = existsSync.mock.calls.map(([file]) => file);
+    existsSync.mockRestore();
+    expect(new Set(probed).size).toBe(probed.length);
+  });
+
   it('keeps sparse and ancestry trees on ancestry, WikiTree, Wikipedia, then generic photos', () => {
     createPhoto('person-1', '-wikitree', 'jpg');
     createPhoto('person-1', '-wiki', 'jpg');

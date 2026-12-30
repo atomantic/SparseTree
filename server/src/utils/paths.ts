@@ -100,6 +100,27 @@ export function findPhoto(personId: string, suffix?: string): string | null {
   return resolvePhotoFile(personId, suffix || '', PHOTOS_DIR)?.path ?? null;
 }
 
+/** Answers whether a photo file is present; `fs.existsSync` or a `readPhotoIndex` lookup. */
+export type PhotoExists = (photoPath: string) => boolean;
+
+/**
+ * List the photo directory once so that many lookups need no further filesystem calls.
+ * Names match exactly, which is safe because photo writers use lowercase extensions.
+ */
+export async function readPhotoIndex(photosDir = PHOTOS_DIR): Promise<PhotoExists> {
+  const entries = await fs.promises.readdir(photosDir, { withFileTypes: true })
+    .catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    });
+  const names = new Set(await Promise.all(entries.map(entry => {
+    if (!entry.isSymbolicLink()) return entry.name;
+    // Like existsSync, ignore links whose target cannot be reached.
+    return fs.promises.access(path.join(photosDir, entry.name)).then(() => entry.name, () => '');
+  })));
+  return photoPath => names.has(path.basename(photoPath));
+}
+
 /**
  * Find the first available local photo according to the caller's source priority.
  * For each source, prefer jpg then png before older formats.
@@ -108,9 +129,10 @@ export function findLocalPhoto<Source extends PhotoLookupSource>(
   personId: string,
   sources: readonly Source[],
   photosDir = PHOTOS_DIR,
+  exists: PhotoExists = fs.existsSync,
 ): LocalPhoto<Source> | null {
   for (const source of sources) {
-    const photo = resolvePhotoFile(personId, getLocalPhotoSuffix(source), photosDir);
+    const photo = resolvePhotoFile(personId, getLocalPhotoSuffix(source), photosDir, exists);
     if (photo) return { source, ...photo };
   }
   return null;
@@ -125,12 +147,13 @@ function resolvePhotoFile(
   personId: string,
   suffix: string,
   photosDir: string,
+  exists: PhotoExists = fs.existsSync,
 ): { path: string; extension: PhotoExtension } | null {
   const id = requireFileId(personId);
   const base = suffix ? `${id}-${requireFileId(suffix)}` : id;
   for (const extension of PHOTO_EXTENSIONS) {
     const photoPath = resolveInside(photosDir, `${base}.${extension}`);
-    if (fs.existsSync(photoPath)) return { path: photoPath, extension };
+    if (exists(photoPath)) return { path: photoPath, extension };
   }
   return null;
 }
