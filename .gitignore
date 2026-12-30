@@ -20,6 +20,7 @@ shared/types/
 
 # Test outputs (generated reports, not source)
 test-results/
+playwright-report/
 client/public/code-coverage/
 
 # IDE

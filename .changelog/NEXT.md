@@ -395,3 +395,4 @@
 - **Patch development tooling against new upstream advisories** — Updated the copies of `ws`, `js-yaml`, `fast-json-patch`, and `form-data` used by PM2 and the test tools. PM2 pins the first three to vulnerable versions, so `package.json` overrides them.
 
 - **[issue-514] Revert event edits when a person has several sources** — Reverting a birth, death, or burial field clears the edit wherever it is stored, and new edits replace the existing one instead of leaving an older value on the person page.
+- **[issue-526] Keep release and browser test setup in step with NEXT.md** — The release workflow reads `.changelog/NEXT.md` when it is pushed without `/release`, and archives it on `main` without losing later entries. Browser tests no longer fail when `SPARSETREE_API_TOKEN` is set, `playwright-report/` stays out of `git status`, and a stray `test.only` fails the browser CI run.
