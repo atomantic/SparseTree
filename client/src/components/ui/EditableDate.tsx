@@ -1,6 +1,6 @@
-import { useState, useRef, useEffect, useId } from 'react';
+import { useId } from 'react';
 import { Pencil, Check, X, RotateCcw, Loader2 } from '../../lib/icons';
-import toast from '../../lib/toast';
+import { inlineButtonClass, useInlineEdit } from './useInlineEdit';
 
 interface EditableDateProps {
   value: string | null | undefined;
@@ -48,67 +48,25 @@ export function EditableDate({
   compact = false,
 }: EditableDateProps) {
   const accessibleLabel = label.toLowerCase();
-  const [isEditing, setIsEditing] = useState(false);
-  const [editValue, setEditValue] = useState(value ?? '');
-  const [isSaving, setIsSaving] = useState(false);
-  const [isReverting, setIsReverting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const {
+    isEditing, editValue, isSaving, isReverting, error, inputRef,
+    startEditing, changeDraft, save, cancel, revert,
+  } = useInlineEdit<HTMLInputElement>({
+    value,
+    onSave,
+    onRevert,
+    validate: draft => isValidGenealogyDate(draft)
+      ? null
+      : 'Invalid date format. Try: "12 Mar 1847", "1979-07-31", "abt 1523", "before 1800"',
+  });
   const errorId = useId();
-
-  useEffect(() => {
-    if (isEditing && inputRef.current) {
-      inputRef.current.focus();
-      inputRef.current.select();
-    }
-  }, [isEditing]);
-
-  useEffect(() => {
-    setEditValue(value ?? '');
-    setError(null);
-  }, [value]);
-
-  const handleSave = async () => {
-    if (editValue === value) {
-      setIsEditing(false);
-      return;
-    }
-
-    if (!isValidGenealogyDate(editValue)) {
-      setError('Invalid date format. Try: "12 Mar 1847", "1979-07-31", "abt 1523", "before 1800"');
-      return;
-    }
-
-    setIsSaving(true);
-    setError(null);
-    await onSave(editValue).catch(err => {
-      toast.error(err.message || 'Failed to save');
-    });
-    setIsSaving(false);
-    setIsEditing(false);
-  };
-
-  const handleCancel = () => {
-    setEditValue(value ?? '');
-    setError(null);
-    setIsEditing(false);
-  };
-
-  const handleRevert = async () => {
-    if (!onRevert) return;
-    setIsReverting(true);
-    await onRevert().catch(err => {
-      toast.error(err.message || 'Failed to revert');
-    });
-    setIsReverting(false);
-  };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      handleSave();
+      save();
     } else if (e.key === 'Escape') {
-      handleCancel();
+      cancel();
     }
   };
 
@@ -120,10 +78,7 @@ export function EditableDate({
             ref={inputRef}
             type="text"
             value={editValue}
-            onChange={(e) => {
-              setEditValue(e.target.value);
-              setError(null);
-            }}
+            onChange={(e) => changeDraft(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder="e.g., 12 Mar 1847, 1979-07-31"
             aria-label={label}
@@ -135,18 +90,20 @@ export function EditableDate({
             disabled={isSaving}
           />
           <button
-            onClick={handleSave}
+            type="button"
+            onClick={save}
             disabled={isSaving}
-            className="p-1 text-app-success hover:bg-app-success/10 rounded transition-colors disabled:opacity-50"
+            className={`${inlineButtonClass} text-app-success hover:bg-app-success/10`}
             title="Save"
             aria-label={`Save ${accessibleLabel}`}
           >
             {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
           </button>
           <button
-            onClick={handleCancel}
+            type="button"
+            onClick={cancel}
             disabled={isSaving}
-            className="p-1 text-app-error hover:bg-app-error/10 rounded transition-colors disabled:opacity-50"
+            className={`${inlineButtonClass} text-app-error hover:bg-app-error/10`}
             title="Cancel"
             aria-label={`Cancel editing ${accessibleLabel}`}
           >
@@ -177,11 +134,12 @@ export function EditableDate({
           )}
         </div>
       </div>
-      <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100 transition-opacity flex-shrink-0">
+      <div className={`flex items-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100 transition-opacity flex-shrink-0 ${compact ? '-my-1.5 pointer-coarse:my-0' : 'gap-0.5'}`}>
         {!disabled && (
           <button
-            onClick={() => setIsEditing(true)}
-            className={`${compact ? 'p-0.5' : 'p-1'} text-app-text-muted hover:text-app-accent hover:bg-app-accent/10 rounded transition-colors`}
+            type="button"
+            onClick={startEditing}
+            className={`${inlineButtonClass} text-app-text-muted hover:text-app-accent hover:bg-app-accent/10`}
             title={`Edit ${accessibleLabel}`}
             aria-label={`Edit ${accessibleLabel}`}
           >
@@ -190,9 +148,10 @@ export function EditableDate({
         )}
         {isOverridden && onRevert && (
           <button
-            onClick={handleRevert}
+            type="button"
+            onClick={revert}
             disabled={isReverting}
-            className={`${compact ? 'p-0.5' : 'p-1'} text-app-text-muted hover:text-amber-500 hover:bg-amber-500/10 rounded transition-colors disabled:opacity-50`}
+            className={`${inlineButtonClass} text-app-text-muted hover:text-amber-500 hover:bg-amber-500/10`}
             title={`Revert ${accessibleLabel} to original: ${originalValue ?? 'empty'}`}
             aria-label={`Revert ${accessibleLabel} to original`}
           >
