@@ -425,4 +425,7 @@
 - **[issue-538] Correct setup, API, and storage docs** — The API reference lists only routes that exist and includes the audit counts endpoint. Setup, test, and changelog steps use the repo scripts, and the storage layout shows the current photo, AI, and augmentation folders.
 
 - **[issue-539] Point error messages at the right Settings pages** — Sign-in, browser, and AI provider errors now name Genealogy Providers, AI Providers, and Browser Settings, matching the sidebar labels.
+
 - **[issue-528] Stopping a test run stops all of it** — Stop and server shutdown now end the whole test process tree instead of leaving Vitest workers running, and the unit test type runs only the unit suite.
+
+- **[issue-529] Accessible desktop photo actions** — Missing provider photos now show a button named for the provider, such as "Fetch photo from Ancestry", in the desktop table, and the "Use as primary" control names its provider, is marked busy while loading, and is a proper button.
