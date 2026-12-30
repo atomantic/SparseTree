@@ -28,11 +28,11 @@ async function openPerson(page: Page) {
   });
   await page.goto('/person/sample/p1');
   const edits = page.getByRole('button', { name: /^Edit / });
-  const photo = page.getByRole('button', { name: 'Use as primary' });
-  await expect(edits).toHaveCount(6);
+  const photo = page.getByRole('button', { name: 'Use FamilySearch photo as primary' });
+  await expect(edits).toHaveCount(8);
   await expect(photo).toHaveCount(1);
   // A linked provider with no photo offers Fetch even without hover or focus.
-  const fetchPhoto = page.getByRole('button', { name: 'Fetch this photo' });
+  const fetchPhoto = page.getByRole('button', { name: 'Fetch photo from Ancestry' });
   await expect.poll(() => isPainted(fetchPhoto)).toBe(true);
   return [...(await edits.all()), photo];
 }

@@ -35,8 +35,8 @@ export function CauseOfDeathSection({ personId }: Props) {
   return (
     <div className="mt-2 pt-2 border-t border-app-border/40 space-y-1.5 text-sm">
       <div className="flex items-start gap-2">
-        <Skull size={14} className="text-app-error shrink-0 mt-1" />
-        <span className="text-app-text-muted mt-1">Cause:</span>
+        <Skull size={14} className="text-app-error shrink-0 mt-2 pointer-coarse:mt-3.5" />
+        <span className="text-app-text-muted mt-1.5 pointer-coarse:mt-3">Cause:</span>
         <div className="flex-1 min-w-0">
           <EditableField
             label="Cause of death"
@@ -56,7 +56,7 @@ export function CauseOfDeathSection({ personId }: Props) {
               ? 'Remove from unusual deaths'
               : 'Mark as unusual death'
           }
-          className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-xs border transition-colors mt-1 ${
+          className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-xs border transition-colors mt-1 pointer-coarse:mt-2.5 ${
             info.isUnusualManual
               ? 'bg-app-accent text-white border-app-accent'
               : info.isUnusualAuto
