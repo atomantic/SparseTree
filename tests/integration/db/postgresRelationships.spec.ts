@@ -212,8 +212,7 @@ describePostgres('PostgreSQL relationship and identity services', () => {
     const response = await request(app()).post(`/api/path/${root}`).send({ source: 'ROOT-152', target: 'MOTHER-152' }).expect(200);
     expect(response.body.data.path.map((person: { id: string }) => person.id)).toEqual([root, mother]);
     const tree = await personService.getPersonTree(root, root, 2, 'ancestors');
-    expect(tree?.children?.[0]).toMatchObject({ id: father });
-    expect(tree?.children?.[0].children).toBeUndefined();
+    expect(tree?.children?.[0].children?.[0]).toMatchObject({ id: root, _collapsed: true });
     vi.spyOn(favoritesService, 'getFavoritesInDatabase').mockResolvedValue([{ personId: 'FATHER-152' }] as never);
     const sparse = await sparseTreeService.getSparseTree(root);
     expect(sparse.totalFavorites).toBe(1);

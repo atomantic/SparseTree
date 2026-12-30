@@ -63,24 +63,26 @@ describe('person tree traversal', () => {
     expect(batch.mock.calls.flatMap(call => call[0])).toEqual(['father', 'mother', 'shared']);
   });
 
-  it.each(['ancestors', 'descendants'] as const)('omits a relative already on the branch (%s)', async direction => {
+  it.each(['ancestors', 'descendants'] as const)('shows a repeated relative once and stops there (%s)', async direction => {
     const link = (id: string, next: string[]) =>
       direction === 'ancestors' ? add(id, next) : add(id, [], next);
     link('root', ['other']);
     link('other', ['root']);
 
-    expect(names(await tree(15, direction))).toEqual(['root', 'other']);
-    const bounded = await tree(1, direction);
-    expect(bounded.children![0]).not.toHaveProperty('_collapsed');
+    const result = await tree(15, direction);
+
+    expect(names(result)).toEqual(['root', ['other', 'root']]);
+    expect(result.children![0].children![0]).toMatchObject({ id: 'root', _collapsed: true });
+    expect(batch).toHaveBeenCalledTimes(1);
   });
 
-  it('omits a self-parent', async () => {
+  it('stops at a self-parent without another lookup', async () => {
     add('root', ['root']);
 
     const result = await tree();
 
-    expect(result).not.toHaveProperty('children');
-    expect(result).not.toHaveProperty('_collapsed');
+    expect(names(result)).toEqual(['root', 'root']);
+    expect(result.children![0]).toMatchObject({ _collapsed: true });
     expect(batch).not.toHaveBeenCalled();
   });
 
@@ -89,7 +91,16 @@ describe('person tree traversal', () => {
     add('father', ['alias']);
     people.set('alias', { ...people.get('root')!, id: 'alias' });
 
-    expect(names(await tree())).toEqual(['root', 'father']);
+    expect(names(await tree(15))).toEqual(['root', ['father', 'root']]);
+  });
+
+  it('keeps expanding the other parent beside a repeated one', async () => {
+    add('root', ['father']);
+    add('father', ['root', 'grandmother']);
+    add('grandmother', ['elder']);
+    add('elder');
+
+    expect(names(await tree(15))).toEqual(['root', ['father', 'root', ['grandmother', 'elder']]]);
   });
 
   it('shows a relative that cannot be loaded as Unknown', async () => {

@@ -39,9 +39,6 @@ export const personService = {
       frontier.forEach(person => loaded.set(person.id, person));
     }
 
-    // Different ids can name one person, so cycles are detected by canonical id.
-    const canonicalId = (id: string) => loaded.get(id)?.canonicalId ?? id;
-
     // `path` holds the current branch only, so a shared ancestor still appears on each branch.
     const buildTree = (p: PersonWithId, currentDepth: number, path: ReadonlySet<string>): TreeNode => {
       const node: TreeNode = {
@@ -52,24 +49,25 @@ export const personService = {
         occupation: p.occupation
       };
 
-      const nextIds = relativeIds(p)
-        .filter((id): id is string => Boolean(id) && !path.has(canonicalId(id!)));
+      const nextIds = relativeIds(p).filter((id): id is string => Boolean(id));
       if (nextIds.length === 0) return node;
 
-      if (currentDepth < depth) {
-        node.children = nextIds.map(id => {
-          const relative = loaded.get(id);
-          return relative
-            ? buildTree(relative, currentDepth + 1, new Set(path).add(canonicalId(id)))
-            : { id, name: 'Unknown', lifespan: '' };
-        });
-      } else {
+      // A person already on this branch closes a cycle: show them once more, without expanding again.
+      // Different ids can name one person, so compare canonical ids.
+      const key = p.canonicalId ?? p.id;
+      if (currentDepth === depth || path.has(key)) {
         node._collapsed = true;
+        return node;
       }
 
+      const branch = new Set(path).add(key);
+      node.children = nextIds.map(id => {
+        const relative = loaded.get(id);
+        return relative ? buildTree(relative, currentDepth + 1, branch) : { id, name: 'Unknown', lifespan: '' };
+      });
       return node;
     };
 
-    return buildTree(root, 0, new Set([canonicalId(root.id)]));
+    return buildTree(root, 0, new Set());
   }
 };
