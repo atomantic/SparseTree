@@ -3,7 +3,7 @@ import type { createPostgresService } from '../db/postgres.service.ts';
 import { buildLifespan } from '../utils/lifespan.ts';
 import { loadParentSlots } from './postgres-parent-slots.ts';
 import { getPostgresTreeStats } from './postgres-database-stats.ts';
-import { matchesAnniversary, sortAnniversaries } from './database-stats.ts';
+import { anniversaryPattern, matchesAnniversary, sortAnniversaries } from './database-stats.ts';
 
 export type PostgresStore = ReturnType<typeof createPostgresService>;
 
@@ -414,15 +414,22 @@ export function createPostgresDatabase(
     async getOnThisDay(rootId: string, month: number, day: number): Promise<OnThisDayEvent[]> {
       const dbId = await resolveDbId(rootId);
       if (!dbId) return [];
+      // Filter dates first so person_effective and media are read only for candidate rows; JS re-checks exactly.
+      // The media check is a LATERAL probe: an EXISTS in the select list lets PostgreSQL hash all of media instead.
       const rows = await store.queryAll<{
         person_id: string; display_name: string; gender: OnThisDayEvent['gender'];
         event_type: 'birth' | 'death'; date_original: string; date_year: number | null; place: string | null; has_photo: boolean;
       }>(
-        `SELECT ve.person_id, p.display_name, p.gender, ve.event_type, ve.date_original, ve.date_year, ve.place,
-           EXISTS (SELECT 1 FROM media m WHERE m.person_id = p.person_id) AS has_photo
-         FROM vital_event_effective ve JOIN database_membership dm ON ve.person_id = dm.person_id AND dm.db_id = @dbId
-         JOIN person_effective p ON ve.person_id = p.person_id
-         WHERE ve.event_type IN ('birth', 'death') AND ve.date_original IS NOT NULL`, { dbId },
+        `WITH anniversaries AS MATERIALIZED (
+           SELECT ve.person_id, ve.event_type, ve.date_original, ve.date_year, ve.place
+           FROM vital_event_effective ve JOIN database_membership dm ON ve.person_id = dm.person_id AND dm.db_id = @dbId
+           WHERE ve.event_type IN ('birth', 'death') AND ve.date_original ~* @datePattern
+         )
+         SELECT a.person_id, p.display_name, p.gender, a.event_type, a.date_original, a.date_year, a.place,
+           m.person_id IS NOT NULL AS has_photo
+         FROM anniversaries a JOIN person_effective p ON a.person_id = p.person_id
+         LEFT JOIN LATERAL (SELECT person_id FROM media WHERE person_id = p.person_id LIMIT 1) m ON TRUE`,
+        { dbId, datePattern: anniversaryPattern(month, day) },
       );
       const events: OnThisDayEvent[] = [];
       for (const row of rows) {
