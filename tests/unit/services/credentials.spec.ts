@@ -95,15 +95,17 @@ describe('credentialsService', () => {
     service.saveCredentials(provider, { password: SECRET });
     const original = readStored().familysearch?.encryptedPassword ?? '';
     const [iv, authTag, ciphertext] = original.split(':');
+    // OpenSSL 4 reports a failed GCM tag check as "bad decrypt"
+    const authFailure = /unable to authenticate data|bad decrypt/;
     const flip = (value: string) => `${value.slice(0, -1)}${value.endsWith('a') ? 'b' : 'a'}`;
 
     writeStored({ familysearch: { encryptedPassword: `${iv}:${authTag}:${flip(ciphertext)}` } });
     expect(() => service.getCredentials(provider)).toThrow(Error);
-    expect(() => service.getCredentials(provider)).toThrow(/unable to authenticate data/);
+    expect(() => service.getCredentials(provider)).toThrow(authFailure);
 
     writeStored({ familysearch: { encryptedPassword: `${iv}:${flip(authTag)}:${ciphertext}` } });
     expect(() => service.getCredentials(provider)).toThrow(Error);
-    expect(() => service.getCredentials(provider)).toThrow(/unable to authenticate data/);
+    expect(() => service.getCredentials(provider)).toThrow(authFailure);
 
     writeStored({ familysearch: { encryptedPassword: 'not-encrypted' } });
     expect(() => service.getCredentials(provider)).toThrow(Error);
