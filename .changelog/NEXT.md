@@ -407,9 +407,15 @@
 - **[issue-519] Faster On This Day on large trees** — The home dashboard now filters birth and death dates by month and day in the database before loading people and photos, so each load reads far fewer rows.
 
 - **[issue-521] Faster, bounded person tree requests** — The person tree endpoint loads relatives one generation at a time, stops at looping parent/child links, and limits depth to 15. An unrecognized `direction` now returns an error.
+
 - **[issue-520] Faster database listing and person reads** — The sidebar and dashboard load the database list in two queries instead of one per database, and person pages and searches run their lookups in parallel. Importing many ancestors also updates each database's timestamp once instead of once per person.
+
 - **[issue-523] Apply PM2 config changes and stop on failed builds** — `./update.sh` recreates SparseTree's PM2 apps so changed scripts and arguments take effect, `npm start` stops before starting PM2 when the build fails, and `npm run pm2:logs` and `npm run dev` show only SparseTree's logs.
+
 - **[issue-524] Faster CI runs** — Test jobs now start in parallel, Playwright downloads only the cached headless browser, documentation-only changes skip CI, and hung jobs stop after 15 minutes.
+
 - **[issue-525] Keep coverage reports out of the built app** — Coverage reports are now written to `coverage/` and served by the API outside production, so `npm run build` no longer bundles them into `client/dist`. If you have an old report, delete the `client/public/code-coverage` folder and rebuild.
+
 - **[issue-526] Keep release and browser test setup in step with NEXT.md** — The release workflow reads `.changelog/NEXT.md` when it is pushed without `/release`, and archives it on `main` without losing later entries. Browser tests no longer fail when `SPARSETREE_API_TOKEN` is set, `playwright-report/` stays out of `git status`, and a stray `test.only` fails the browser CI run.
+
 - **[issue-527] Browser launch works on Linux and follows your port settings** — The browser start script finds Chrome or Chromium on macOS and Linux (or uses `CHROME`) and says why when it cannot. The server honors `CDP_PORT` and `SHARED_CDP_PORTS`, and launching from the web UI no longer opens a second app tab.
