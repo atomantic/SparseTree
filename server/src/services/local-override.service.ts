@@ -165,13 +165,6 @@ export function createLocalOverrideService(store: ReturnType<typeof createPostgr
       // Get direct person overrides
       const personOverrides = await this.getOverridesForEntity('person', personId);
 
-      // Get vital event IDs for this person
-      const vitalEventRows = await store.queryAll<{ id: number }>(
-        `SELECT id FROM vital_event WHERE person_id = @personId`,
-        { personId }
-      );
-      const vitalEventIds = vitalEventRows.map(r => r.id.toString());
-
       // Get claim IDs for this person
       const claimRows = await store.queryAll<{ claim_id: string }>(
         `SELECT claim_id FROM claim WHERE person_id = @personId`,
@@ -179,12 +172,15 @@ export function createLocalOverrideService(store: ReturnType<typeof createPostgr
       );
       const claimIds = claimRows.map(r => r.claim_id);
 
-      // Get overrides for events
-      const eventOverrides: LocalOverride[] = [];
-      for (const eventId of vitalEventIds) {
-        const overrides = await this.getOverridesForEntity('vital_event', eventId);
-        eventOverrides.push(...overrides);
-      }
+      // Get overrides for events, newest first like the vital_event_effective view
+      const eventRows = await store.queryAll<OverrideRow>(
+        `SELECT o.* FROM local_override o
+         JOIN vital_event v ON o.entity_type = 'vital_event' AND o.entity_id = v.id::text
+         WHERE v.person_id = @personId
+         ORDER BY o.updated_at DESC, o.override_id DESC`,
+        { personId }
+      );
+      const eventOverrides = eventRows.map(rowToOverride);
 
       // Get overrides for claims
       const claimOverrides: LocalOverride[] = [];
@@ -203,6 +199,22 @@ export function createLocalOverrideService(store: ReturnType<typeof createPostgr
       const result = await store.run(
         `DELETE FROM local_override WHERE entity_type = @entityType AND entity_id = @entityId AND field_name = @fieldName`,
         { entityType, entityId, fieldName }
+      );
+      return (result.rowCount ?? 0) > 0;
+    },
+
+    /**
+     * Remove a vital event field's override from every source row for that event.
+     * Imports can still add the short legacy spelling (`date` for `birth_date`),
+     * which vital_event_effective treats as the same field.
+     */
+    async removeVitalEventOverrides(personId: string, eventType: string, fieldName: string): Promise<boolean> {
+      const result = await store.run(
+        `DELETE FROM local_override
+         WHERE entity_type = 'vital_event'
+           AND entity_id IN (SELECT id::text FROM vital_event WHERE person_id = @personId AND event_type = @eventType)
+           AND field_name IN (@fieldName, @legacyFieldName)`,
+        { personId, eventType, fieldName, legacyFieldName: fieldName.replace(`${eventType}_`, '') }
       );
       return (result.rowCount ?? 0) > 0;
     },
@@ -258,12 +270,19 @@ export function createLocalOverrideService(store: ReturnType<typeof createPostgr
     },
 
     /**
-     * Get vital event ID by person and event type
+     * Get vital event ID by person and event type. An event can have one row per
+     * source: prefer the row holding the newest override of fieldName, then the
+     * row vital_event_effective ranks first.
      */
-    async getVitalEventId(personId: string, eventType: string): Promise<number | null> {
+    async getVitalEventId(personId: string, eventType: string, fieldName?: string): Promise<number | null> {
       const row = await store.queryOne<{ id: number }>(
-        `SELECT id FROM vital_event WHERE person_id = @personId AND event_type = @eventType LIMIT 1`,
-        { personId, eventType }
+        `SELECT v.id FROM vital_event v
+         LEFT JOIN local_override o
+           ON o.entity_type = 'vital_event' AND o.entity_id = v.id::text AND o.field_name = @fieldName
+         WHERE v.person_id = @personId AND v.event_type = @eventType
+         ORDER BY o.updated_at DESC NULLS LAST, o.override_id DESC, v.confidence DESC NULLS LAST, v.id
+         LIMIT 1`,
+        { personId, eventType, fieldName: fieldName ?? null }
       );
       return row ? Number(row.id) : null;
     },
@@ -271,8 +290,8 @@ export function createLocalOverrideService(store: ReturnType<typeof createPostgr
     /**
      * Create a vital event if it doesn't exist (for adding overrides to events that don't have source data)
      */
-    async ensureVitalEvent(personId: string, eventType: string): Promise<number> {
-      const existingId = await this.getVitalEventId(personId, eventType);
+    async ensureVitalEvent(personId: string, eventType: string, fieldName?: string): Promise<number> {
+      const existingId = await this.getVitalEventId(personId, eventType, fieldName);
       if (existingId !== null) {
         return existingId;
       }

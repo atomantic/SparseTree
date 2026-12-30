@@ -205,8 +205,8 @@ canonical person also clears decisions about that person and their links.
 | GET | `/api/persons/:dbId/quick-search` | Search names in a database with `q` |
 | POST | `/api/persons/:dbId/:personId/sync` | Refresh a person's FamilySearch data |
 | GET | `/api/persons/:dbId/:personId/overrides` | List local overrides for a person |
-| PUT | `/api/persons/:dbId/:personId/override` | Create or update a local override |
-| DELETE | `/api/persons/:dbId/:personId/override` | Remove a local override |
+| PUT | `/api/persons/:dbId/:personId/override` | Create or update a local override; a `vital_event` without `entityId` updates the event's existing override |
+| DELETE | `/api/persons/:dbId/:personId/override` | Remove a local override; a `vital_event` without `entityId` clears the field on every source row for the event |
 | POST | `/api/persons/:dbId/:personId/claim` | Add a person claim |
 | PUT | `/api/persons/:dbId/:personId/claim/:claimId` | Update a person claim |
 | DELETE | `/api/persons/:dbId/:personId/claim/:claimId` | Remove a person claim |

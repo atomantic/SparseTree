@@ -21,6 +21,12 @@ import { providerPersonUrl } from '../utils/providerPersonUrl.ts';
 
 const VALID_RELATIONSHIP_TYPES = ['father', 'mother', 'spouse', 'child'] as const;
 
+/** Event type named by an override field such as `birth_date`, or null if it is not editable. */
+function overrideEventType(fieldName: string): string | null {
+  const eventType = fieldName.split('_')[0];
+  return ['birth', 'death', 'burial'].includes(eventType) ? eventType : null;
+}
+
 function relationshipPair(personId: string, targetId: string, relationshipType: string) {
   if (relationshipType === 'spouse') {
     const [firstId, secondId] = [personId, targetId].sort();
@@ -61,25 +67,19 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
   /**
    * Resolve the entity ID for override operations.
    * For 'person' entities, uses canonical ID. For 'vital_event' without an explicit entityId,
-   * looks up or creates the event based on fieldName prefix.
+   * finds the event row to edit, or creates one, based on the fieldName prefix.
    */
   async function resolveOverrideEntityId(
     entityType: string,
     entityId: string | undefined,
     fieldName: string,
-    canonical: string,
-    mode: 'ensure' | 'lookup'
+    canonical: string
   ): Promise<string | null> {
     if (entityType === 'person') return canonical;
 
     if (entityType === 'vital_event' && !entityId) {
-      const eventType = fieldName.split('_')[0];
-      if (!['birth', 'death', 'burial'].includes(eventType)) return null;
-      if (mode === 'ensure') {
-        return (await localOverrideService.ensureVitalEvent(canonical, eventType)).toString();
-      }
-      const eventId = await localOverrideService.getVitalEventId(canonical, eventType);
-      return eventId !== null ? eventId.toString() : null;
+      const eventType = overrideEventType(fieldName);
+      return eventType && (await localOverrideService.ensureVitalEvent(canonical, eventType, fieldName)).toString();
     }
 
     return entityId || null;
@@ -327,7 +327,7 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
     const canonical = await resolveCanonicalOrFail(personId, res);
     if (!canonical) return;
 
-    const resolvedEntityId = await resolveOverrideEntityId(entityType, entityId, fieldName, canonical, 'ensure');
+    const resolvedEntityId = await resolveOverrideEntityId(entityType, entityId, fieldName, canonical);
     if (!resolvedEntityId) {
       return res.status(400).json({ success: false, error: 'Could not resolve entity ID' });
     }
@@ -362,12 +362,18 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
     const canonical = await resolveCanonicalOrFail(personId, res);
     if (!canonical) return;
 
-    const resolvedEntityId = await resolveOverrideEntityId(entityType, entityId, fieldName, canonical, 'lookup');
-    if (!resolvedEntityId) {
+    // Without an entityId, any source row for the event may hold the override.
+    const allEventRows = entityType === 'vital_event' && !entityId;
+    const target = allEventRows
+      ? overrideEventType(fieldName)
+      : await resolveOverrideEntityId(entityType, entityId, fieldName, canonical);
+    if (!target) {
       return res.status(400).json({ success: false, error: 'Could not resolve entity ID' });
     }
 
-    const removed = await localOverrideService.removeOverride(entityType, resolvedEntityId, fieldName);
+    const removed = allEventRows
+      ? await localOverrideService.removeVitalEventOverrides(canonical, target, fieldName)
+      : await localOverrideService.removeOverride(entityType, target, fieldName);
 
     res.json({
       success: true,
@@ -639,7 +645,7 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
     }
 
     const { entityType, internalField } = fieldMapping[fieldName];
-    const entityId = await resolveOverrideEntityId(entityType, undefined, internalField, canonical, 'ensure');
+    const entityId = await resolveOverrideEntityId(entityType, undefined, internalField, canonical);
     if (!entityId) {
       return res.status(400).json({ success: false, error: 'Could not resolve entity ID' });
     }
