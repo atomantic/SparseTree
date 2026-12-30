@@ -1,244 +1,178 @@
 import type { PostgresStore } from './postgres-database.ts';
 import type { TreeStats } from './database-stats.ts';
 
-export async function getPostgresTreeStats(store: PostgresStore, dbId: string): Promise<TreeStats> {
-  // Total persons
-  const totalResult = await store.queryOne<{ count: number }>(
-    'SELECT COUNT(*)::int as count FROM database_membership WHERE db_id = @dbId',
-    { dbId }
-  );
-  const totalPersons = totalResult?.count ?? 0;
+// The effective views re-aggregate their tables on every reference, so each is
+// referenced once per query and every metric derives from the materialized rows.
+const vitalStatsSql = `WITH facts AS (
+  SELECT ve.person_id,
+    MAX(ve.date_original) FILTER (WHERE ve.event_type = 'birth') AS birth_date,
+    MAX(ve.date_original) FILTER (WHERE ve.event_type = 'death') AS death_date,
+    MAX(ve.date_year) FILTER (WHERE ve.event_type = 'birth') AS birth_year,
+    MAX(ve.date_year) FILTER (WHERE ve.event_type = 'death') AS death_year,
+    MAX(ve.place) FILTER (WHERE ve.event_type = 'birth') AS birth_place,
+    MAX(ve.place) FILTER (WHERE ve.event_type = 'death') AS death_place
+  FROM vital_event_effective ve
+  JOIN database_membership dm ON ve.person_id = dm.person_id AND dm.db_id = @dbId
+  WHERE ve.event_type IN ('birth', 'death')
+  GROUP BY ve.person_id
+), people AS MATERIALIZED (
+  SELECT f.*, p.gender, p.living FROM facts f JOIN person_effective p ON p.person_id = f.person_id
+), lifespan AS (
+  SELECT gender, birth_year / 100 AS century, death_year - birth_year AS age
+  FROM people WHERE death_year - birth_year BETWEEN 0 AND 120
+)
+SELECT
+  (SELECT json_build_object(
+     'hasBirthDate', COUNT(birth_date),
+     'hasBirthPlace', COUNT(birth_place),
+     'hasDeathDate', COUNT(death_date) FILTER (WHERE living = FALSE),
+     'hasDeathPlace', COUNT(death_place) FILTER (WHERE living = FALSE)
+   ) FROM people) AS completeness,
+  (SELECT COALESCE(json_agg(t ORDER BY century), '[]') FROM (
+     SELECT birth_year / 100 AS century, COUNT(*) AS count
+     FROM people WHERE birth_year IS NOT NULL GROUP BY 1
+   ) t) AS centuries,
+  -- "level" is the GROUPING() mask: 3 = overall, 1 = by gender, 2 = by century.
+  (SELECT json_agg(t ORDER BY level, gender, century) FROM (
+     SELECT GROUPING(gender, century) AS level, gender, century,
+       ROUND(AVG(age), 1)::float8 AS "avgAge", COUNT(*) AS count
+     FROM lifespan GROUP BY GROUPING SETS ((), (gender), (century))
+   ) t) AS lifespans,
+  (SELECT COALESCE(json_agg(t ORDER BY count DESC, place), '[]') FROM (
+     SELECT birth_place AS place, COUNT(*) AS count
+     FROM people WHERE birth_place != '' GROUP BY 1 ORDER BY count DESC, place LIMIT 30
+   ) t) AS "birthPlaces",
+  -- Last comma-separated segment, left untrimmed: SQL TRIM and JS trim() disagree.
+  (SELECT COALESCE(json_agg(t ORDER BY segment), '[]') FROM (
+     SELECT regexp_replace(birth_place, '^.*,', '') AS segment, COUNT(*) AS count
+     FROM people WHERE birth_place != '' GROUP BY 1
+   ) t) AS "birthSegments"`;
 
-  // Gender breakdown
-  const genderRows = await store.queryAll<{ gender: string | null; count: number }>(
-    `SELECT p.gender, COUNT(*)::int as count
-     FROM database_membership dm
-     JOIN person_effective p ON dm.person_id = p.person_id
-     WHERE dm.db_id = @dbId
-     GROUP BY p.gender`,
-    { dbId }
-  );
-  const gender = { male: 0, female: 0, unknown: 0 };
-  for (const row of genderRows) {
-    const key = row.gender === 'male' ? 'male' : row.gender === 'female' ? 'female' : 'unknown';
-    gender[key] = row.count;
+interface VitalStats {
+  completeness: Omit<TreeStats['completeness'], 'hasPhoto'>;
+  centuries: TreeStats['centuries'];
+  lifespans: { level: number; gender: string | null; century: number; avgAge: number; count: number }[];
+  birthPlaces: TreeStats['birthPlaces'];
+  birthSegments: { segment: string; count: number }[];
+}
+
+const personStatsSql = `WITH members AS MATERIALIZED (
+  SELECT p.gender, p.display_name
+  FROM database_membership dm
+  JOIN person_effective p ON dm.person_id = p.person_id
+  WHERE dm.db_id = @dbId
+)
+SELECT
+  COUNT(*)::int AS "totalPersons",
+  json_build_object(
+    'male', COUNT(*) FILTER (WHERE gender = 'male'),
+    'female', COUNT(*) FILTER (WHERE gender = 'female'),
+    'unknown', COUNT(*) FILTER (WHERE gender IS DISTINCT FROM 'male' AND gender IS DISTINCT FROM 'female')
+  ) AS gender,
+  -- Surname distribution (everything after the first space of display_name, top 30)
+  (SELECT COALESCE(json_agg(t ORDER BY count DESC, surname), '[]') FROM (
+     SELECT surname, COUNT(*) AS count
+     FROM (
+       SELECT TRIM(SUBSTR(display_name, STRPOS(display_name, ' ') + 1)) AS surname
+       FROM members WHERE STRPOS(display_name, ' ') > 0
+     ) named
+     WHERE surname != ''
+     GROUP BY surname
+     HAVING COUNT(*) > 1
+     ORDER BY count DESC, surname
+     LIMIT 30
+   ) t) AS surnames
+FROM members`;
+
+type PersonStats = Pick<TreeStats, 'totalPersons' | 'gender' | 'surnames'>;
+
+function topBirthCountries(segments: VitalStats['birthSegments']): TreeStats['birthCountries'] {
+  const counts = new Map<string, number>();
+  for (const { segment, count } of segments) {
+    const country = segment.trim();
+    if (country) counts.set(country, (counts.get(country) ?? 0) + count);
   }
+  return [...counts]
+    .map(([country, count]) => ({ country, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 20);
+}
 
-  // Completeness: birth date
-  const birthDateResult = await store.queryOne<{ count: number }>(
-    `SELECT COUNT(DISTINCT ve.person_id)::int as count
-     FROM vital_event_effective ve
-     JOIN database_membership dm ON ve.person_id = dm.person_id AND dm.db_id = @dbId
-     WHERE ve.event_type = 'birth' AND ve.date_original IS NOT NULL`,
-    { dbId }
-  );
+export async function getPostgresTreeStats(store: PostgresStore, dbId: string): Promise<TreeStats> {
+  // Four lanes, so one request never holds more than four pooled connections.
+  const [vitals, people, [photoResult, occupationRows], [providerRows, favResult, generationRows]] = await Promise.all([
+    store.queryOne<VitalStats>(vitalStatsSql, { dbId }),
+    store.queryOne<PersonStats>(personStatsSql, { dbId }),
+    (async () => [
+      await store.queryOne<{ count: number }>(
+        `SELECT COUNT(DISTINCT m.person_id)::int as count
+         FROM media m
+         JOIN database_membership dm ON m.person_id = dm.person_id AND dm.db_id = @dbId`,
+        { dbId }
+      ),
+      // Top occupations from claims table
+      await store.queryAll<{ occupation: string; count: number }>(
+        `SELECT c.value_text as occupation, COUNT(DISTINCT c.person_id)::int as count
+         FROM claim_effective c
+         JOIN database_membership dm ON c.person_id = dm.person_id AND dm.db_id = @dbId
+         WHERE c.predicate = 'occupation' AND c.value_text IS NOT NULL AND c.value_text != ''
+         GROUP BY c.value_text
+         ORDER BY count DESC, occupation
+         LIMIT 30`,
+        { dbId }
+      ),
+    ] as const)(),
+    (async () => [
+      await store.queryAll<{ source: string; count: number }>(
+        `SELECT ei.source, COUNT(DISTINCT ei.person_id)::int as count
+         FROM external_identity ei
+         JOIN database_membership dm ON ei.person_id = dm.person_id AND dm.db_id = @dbId
+         GROUP BY ei.source
+         ORDER BY count DESC, ei.source`,
+        { dbId }
+      ),
+      await store.queryOne<{ count: number }>(
+        'SELECT COUNT(*)::int as count FROM favorite WHERE db_id = @dbId',
+        { dbId }
+      ),
+      // Generation distribution (from database_membership)
+      await store.queryAll<{ generation: number; count: number }>(
+        `SELECT generation, COUNT(*)::int as count
+         FROM database_membership
+         WHERE db_id = @dbId AND generation IS NOT NULL
+         GROUP BY generation
+         ORDER BY generation`,
+        { dbId }
+      ),
+    ] as const)(),
+  ]);
 
-  // Completeness: birth place
-  const birthPlaceResult = await store.queryOne<{ count: number }>(
-    `SELECT COUNT(DISTINCT ve.person_id)::int as count
-     FROM vital_event_effective ve
-     JOIN database_membership dm ON ve.person_id = dm.person_id AND dm.db_id = @dbId
-     WHERE ve.event_type = 'birth' AND ve.place IS NOT NULL`,
-    { dbId }
-  );
-
-  // Completeness: death date (only for non-living)
-  const deathDateResult = await store.queryOne<{ count: number }>(
-    `SELECT COUNT(DISTINCT ve.person_id)::int as count
-     FROM vital_event_effective ve
-     JOIN database_membership dm ON ve.person_id = dm.person_id AND dm.db_id = @dbId
-     JOIN person_effective p ON ve.person_id = p.person_id AND p.living = FALSE
-     WHERE ve.event_type = 'death' AND ve.date_original IS NOT NULL`,
-    { dbId }
-  );
-
-  // Completeness: death place (only for non-living)
-  const deathPlaceResult = await store.queryOne<{ count: number }>(
-    `SELECT COUNT(DISTINCT ve.person_id)::int as count
-     FROM vital_event_effective ve
-     JOIN database_membership dm ON ve.person_id = dm.person_id AND dm.db_id = @dbId
-     JOIN person_effective p ON ve.person_id = p.person_id AND p.living = FALSE
-     WHERE ve.event_type = 'death' AND ve.place IS NOT NULL`,
-    { dbId }
-  );
-
-  // Completeness: has photo
-  const photoResult = await store.queryOne<{ count: number }>(
-    `SELECT COUNT(DISTINCT m.person_id)::int as count
-     FROM media m
-     JOIN database_membership dm ON m.person_id = dm.person_id AND dm.db_id = @dbId`,
-    { dbId }
-  );
-
-  // Provider coverage
-  const providerRows = await store.queryAll<{ source: string; count: number }>(
-    `SELECT ei.source, COUNT(DISTINCT ei.person_id)::int as count
-     FROM external_identity ei
-     JOIN database_membership dm ON ei.person_id = dm.person_id AND dm.db_id = @dbId
-     GROUP BY ei.source
-     ORDER BY count DESC`,
-    { dbId }
-  );
   const providers: Record<string, number> = {};
   for (const row of providerRows) {
     providers[row.source] = row.count;
   }
 
-  // Favorites count
-  const favResult = await store.queryOne<{ count: number }>(
-    'SELECT COUNT(*)::int as count FROM favorite WHERE db_id = @dbId',
-    { dbId }
-  );
-
-  // Generation distribution (from database_membership)
-  const generationRows = await store.queryAll<{ generation: number; count: number }>(
-    `SELECT generation, COUNT(*)::int as count
-     FROM database_membership
-     WHERE db_id = @dbId AND generation IS NOT NULL
-     GROUP BY generation
-     ORDER BY generation`,
-    { dbId }
-  );
-
-  // Century distribution (from birth year)
-  const centuryRows = await store.queryAll<{ century: number; count: number }>(
-    `SELECT CAST((ve.date_year / 100) AS INTEGER) as century, COUNT(DISTINCT ve.person_id)::int as count
-     FROM vital_event_effective ve
-     JOIN database_membership dm ON ve.person_id = dm.person_id AND dm.db_id = @dbId
-     WHERE ve.event_type = 'birth' AND ve.date_year IS NOT NULL
-     GROUP BY century
-     ORDER BY century`,
-    { dbId }
-  );
-
-  // Surname distribution (extract last word of display_name, top 30)
-  const surnameRows = await store.queryAll<{ surname: string; count: number }>(
-    `SELECT
-       TRIM(SUBSTR(p.display_name, STRPOS(p.display_name, ' ') + 1)) as surname,
-       COUNT(*)::int as count
-     FROM database_membership dm
-     JOIN person_effective p ON dm.person_id = p.person_id
-     WHERE dm.db_id = @dbId
-       AND p.display_name IS NOT NULL
-       AND STRPOS(p.display_name, ' ') > 0
-     GROUP BY surname
-     HAVING TRIM(SUBSTR(p.display_name, STRPOS(p.display_name, ' ') + 1)) != '' AND COUNT(*) > 1
-     ORDER BY count DESC
-     LIMIT 30`,
-    { dbId }
-  );
-
-  // Lifespan statistics — average age at death
-  // Join birth and death vital_events for the same person, compute age
-  const lifespanOverall = await store.queryOne<{ avgAge: number; count: number }>(
-    `SELECT ROUND(AVG(d.date_year - b.date_year), 1)::float8 as "avgAge", COUNT(*)::int as count
-     FROM vital_event_effective b
-     JOIN vital_event_effective d ON b.person_id = d.person_id
-     JOIN database_membership dm ON b.person_id = dm.person_id AND dm.db_id = @dbId
-     WHERE b.event_type = 'birth' AND b.date_year IS NOT NULL
-       AND d.event_type = 'death' AND d.date_year IS NOT NULL
-       AND (d.date_year - b.date_year) BETWEEN 0 AND 120`,
-    { dbId }
-  );
-
-  const lifespanByGender = await store.queryAll<{ gender: string; avgAge: number; count: number }>(
-    `SELECT COALESCE(p.gender, 'unknown') as gender,
-            ROUND(AVG(d.date_year - b.date_year), 1)::float8 as "avgAge",
-            COUNT(*)::int as count
-     FROM vital_event_effective b
-     JOIN vital_event_effective d ON b.person_id = d.person_id
-     JOIN database_membership dm ON b.person_id = dm.person_id AND dm.db_id = @dbId
-     JOIN person_effective p ON b.person_id = p.person_id
-     WHERE b.event_type = 'birth' AND b.date_year IS NOT NULL
-       AND d.event_type = 'death' AND d.date_year IS NOT NULL
-       AND (d.date_year - b.date_year) BETWEEN 0 AND 120
-     GROUP BY p.gender
-     ORDER BY p.gender`,
-    { dbId }
-  );
-
-  // Top birth places (full place string, top 30)
-  const birthPlaceRows = await store.queryAll<{ place: string; count: number }>(
-    `SELECT ve.place, COUNT(DISTINCT ve.person_id)::int as count
-     FROM vital_event_effective ve
-     JOIN database_membership dm ON ve.person_id = dm.person_id AND dm.db_id = @dbId
-     WHERE ve.event_type = 'birth' AND ve.place IS NOT NULL AND ve.place != ''
-     GROUP BY ve.place
-     ORDER BY count DESC
-     LIMIT 30`,
-    { dbId }
-  );
-
-  // Top birth countries — extract last comma-separated segment in JS for reliability
-  const allBirthPlaces = await store.queryAll<{ place: string }>(
-    `SELECT ve.place
-     FROM vital_event_effective ve
-     JOIN database_membership dm ON ve.person_id = dm.person_id AND dm.db_id = @dbId
-     WHERE ve.event_type = 'birth' AND ve.place IS NOT NULL AND ve.place != ''`,
-    { dbId }
-  );
-  const countryCounts = new Map<string, number>();
-  for (const { place } of allBirthPlaces) {
-    const parts = place.split(',');
-    const country = parts[parts.length - 1].trim();
-    if (country) {
-      countryCounts.set(country, (countryCounts.get(country) ?? 0) + 1);
-    }
-  }
-  const birthCountryRows = [...countryCounts.entries()]
-    .map(([country, count]) => ({ country, count }))
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 20);
-
-  // Top occupations from claims table
-  const occupationRows = await store.queryAll<{ occupation: string; count: number }>(
-    `SELECT c.value_text as occupation, COUNT(DISTINCT c.person_id)::int as count
-     FROM claim_effective c
-     JOIN database_membership dm ON c.person_id = dm.person_id AND dm.db_id = @dbId
-     WHERE c.predicate = 'occupation' AND c.value_text IS NOT NULL AND c.value_text != ''
-     GROUP BY c.value_text
-     ORDER BY count DESC
-     LIMIT 30`,
-    { dbId }
-  );
-
-  const lifespanByCentury = await store.queryAll<{ century: number; avgAge: number; count: number }>(
-    `SELECT CAST((b.date_year / 100) AS INTEGER) as century,
-            ROUND(AVG(d.date_year - b.date_year), 1)::float8 as "avgAge",
-            COUNT(*)::int as count
-     FROM vital_event_effective b
-     JOIN vital_event_effective d ON b.person_id = d.person_id
-     JOIN database_membership dm ON b.person_id = dm.person_id AND dm.db_id = @dbId
-     WHERE b.event_type = 'birth' AND b.date_year IS NOT NULL
-       AND d.event_type = 'death' AND d.date_year IS NOT NULL
-       AND (d.date_year - b.date_year) BETWEEN 0 AND 120
-     GROUP BY century
-     ORDER BY century`,
-    { dbId }
-  );
+  const lifespans = vitals!.lifespans;
+  const overall = lifespans.find(r => r.level === 3);
 
   return {
-    totalPersons,
-    gender,
-    completeness: {
-      hasBirthDate: birthDateResult?.count ?? 0,
-      hasBirthPlace: birthPlaceResult?.count ?? 0,
-      hasDeathDate: deathDateResult?.count ?? 0,
-      hasDeathPlace: deathPlaceResult?.count ?? 0,
-      hasPhoto: photoResult?.count ?? 0,
-    },
+    totalPersons: people!.totalPersons,
+    gender: people!.gender,
+    completeness: { ...vitals!.completeness, hasPhoto: photoResult?.count ?? 0 },
     providers,
     favorites: favResult?.count ?? 0,
-    generations: generationRows.map(r => ({ generation: r.generation, count: r.count })),
-    centuries: centuryRows.map(r => ({ century: r.century, count: r.count })),
-    surnames: surnameRows.map(r => ({ surname: r.surname, count: r.count })),
+    generations: generationRows,
+    centuries: vitals!.centuries,
+    surnames: people!.surnames,
     lifespans: {
-      overall: lifespanOverall?.count ? { avgAge: lifespanOverall.avgAge, count: lifespanOverall.count } : null,
-      byGender: lifespanByGender.map(r => ({ gender: r.gender, avgAge: r.avgAge, count: r.count })),
-      byCentury: lifespanByCentury.map(r => ({ century: r.century, avgAge: r.avgAge, count: r.count })),
+      overall: overall?.count ? { avgAge: overall.avgAge, count: overall.count } : null,
+      byGender: lifespans.filter(r => r.level === 1)
+        .map(r => ({ gender: r.gender ?? 'unknown', avgAge: r.avgAge, count: r.count })),
+      byCentury: lifespans.filter(r => r.level === 2)
+        .map(r => ({ century: r.century, avgAge: r.avgAge, count: r.count })),
     },
-    birthPlaces: birthPlaceRows.map(r => ({ place: r.place, count: r.count })),
-    birthCountries: birthCountryRows.map(r => ({ country: r.country, count: r.count })),
-    occupations: occupationRows.map(r => ({ occupation: r.occupation, count: r.count })),
+    birthPlaces: vitals!.birthPlaces,
+    birthCountries: topBirthCountries(vitals!.birthSegments),
+    occupations: occupationRows,
   };
 }

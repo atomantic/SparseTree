@@ -397,3 +397,5 @@
 - **[issue-514] Revert event edits when a person has several sources** — Reverting a birth, death, or burial field clears the edit wherever it is stored, and new edits replace the existing one instead of leaving an older value on the person page.
 
 - **[issue-515] Faster ancestry trees that stop at loops** — Large trees load without stalling the server on photo checks, a looping family line no longer repeats until the depth limit, and requested depth is now bounded.
+
+- **[issue-516] Faster Tree Stats on large trees** — The stats page runs fewer, parallel database queries, and the gender breakdown now counts everyone without a male or female value as unknown instead of dropping some of them.
