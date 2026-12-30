@@ -145,6 +145,46 @@ describePostgres('PostgreSQL person search and production routes', () => {
     expect((await search.search(root, { hasBio: true })).results.map(p => externalId(p.id))).toEqual(['BIO', 'JOHN', 'ROOT']);
   });
 
+  it('matches a death place with a birth range, only within the requested database', async () => {
+    await store.run(`INSERT INTO person(person_id, display_name) VALUES ('outsider', 'Zoe Outsider');
+      INSERT INTO database_info(db_id, root_id) VALUES ('other-db', 'outsider')`);
+    await store.run(`INSERT INTO database_membership(db_id, person_id) VALUES ('other-db', 'outsider'), ('other-db', @root)`, { root });
+    await store.run(`INSERT INTO vital_event(person_id, event_type, date_original, place, source) VALUES
+      (@root, 'death', '1980', 'Lisbon, Portugal', 'test'),
+      ('outsider', 'birth', '1900', 'Lisbon, Portugal', 'test'),
+      (@john, 'burial', '1900', 'Lisbon, Portugal', 'test')`, { root, john: ids.get('JOHN') });
+    const found = async (db: string, params: Parameters<typeof search.search>[1]) => {
+      const result = await search.search(db, params);
+      expect(result.total).toBe(result.results.length);
+      return result.results.map(p => p.id).sort();
+    };
+    for (const q of [undefined, 'Zoe']) {
+      const range = { q, birthAfter: '1890', birthBefore: '1910' };
+      expect(await found(root, { q, location: 'lisbon' })).toEqual([root]);
+      expect(await found(root, range)).toEqual([root]);
+      expect(await found(root, { ...range, location: 'lisbon' })).toEqual([root]);
+      expect(await found('other-db', { ...range, location: 'lisbon' })).toEqual(['outsider', root].sort());
+      // The year bounds apply to the birth, never to the death.
+      expect(await found(root, { q, location: 'lisbon', birthAfter: '1970' })).toEqual([]);
+    }
+  });
+
+  it('filters and reports overridden vital dates and places', async () => {
+    await store.run(`INSERT INTO local_override(override_id, entity_type, entity_id, field_name, override_value)
+      SELECT field, 'vital_event', v.id::text, field, value
+      FROM vital_event v, (VALUES ('date', '1700'), ('place', 'Oslo, Norway')) edit(field, value)
+      WHERE v.person_id = @root AND v.event_type = 'birth'`, { root });
+    const total = async (params: Parameters<typeof search.search>[1]) => (await search.search(root, params)).total;
+    expect(await total({ location: 'Oslo', birthBefore: '1700' })).toBe(1);
+    expect(await total({ location: 'London' })).toBe(0);
+    expect(await total({ q: 'Zoe', birthAfter: '1900' })).toBe(0);
+    expect((await search.quickSearch(root, 'Zoe'))[0].birthYear).toBe(1700);
+    // A cleared value matches nothing.
+    await store.run(`UPDATE local_override SET override_value = ''`);
+    expect(await total({ location: 'Oslo' })).toBe(0);
+    expect(await total({ birthBefore: '1700' })).toBe(0);
+  });
+
   it('indexes person and claim inserts, updates, moves, predicate changes and deletions', async () => {
     await store.run(`UPDATE person SET display_name = 'Renamed Person', birth_name = 'Maiden Name', bio = 'New biography'
       WHERE person_id = @id`, { id: root });

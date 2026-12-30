@@ -401,3 +401,5 @@
 - **[issue-516] Faster Tree Stats on large trees** — The stats page runs fewer, parallel database queries, and the gender breakdown now counts everyone without a male or female value as unknown instead of dropping some of them.
 
 - **[issue-517] Faster browsing without PostgreSQL** — Tree files are now read in the background and kept in memory until they change, so the dashboard and tree views no longer re-read them on every request.
+
+- **[issue-518] Faster filtered search** — Location and birth-year filters now read vital events only for the people being searched, instead of everyone in every tree.
