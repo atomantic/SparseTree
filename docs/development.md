@@ -236,6 +236,13 @@ CDP_PORT=9920 ./.browser/start.sh
 
 The browser profile is stored in `.browser/data/` to persist logins.
 
+The script finds Chrome or Chromium on macOS and Linux. These environment variables change its behavior:
+
+- `CHROME`: path or command name of the browser to launch
+- `CDP_PORT`: port for the browser SparseTree launches (default `9920`)
+- `SHARED_CDP_PORTS`: ports of already-running browsers to reuse, separated by spaces or commas (default `5556`; empty for none)
+- `OPEN_APP_TAB=0`: do not open the web UI in a tab
+
 ### Connect via Web UI
 
 1. Navigate to `/settings/browser`
@@ -245,7 +252,8 @@ The browser profile is stored in `.browser/data/` to persist logins.
 ### CDP Configuration
 
 - Default port: `9920`
-- Config file: `data/browser-config.json`
+- The server takes its defaults from `CDP_PORT` and `SHARED_CDP_PORTS`
+- Config file: `data/browser-config.json` (saved values override the environment)
 - Auto-connect: Can be enabled to connect on server start
 
 ## Git Workflow
