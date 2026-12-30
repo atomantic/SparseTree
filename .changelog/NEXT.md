@@ -399,3 +399,5 @@
 - **[issue-515] Faster ancestry trees that stop at loops** — Large trees load without stalling the server on photo checks, a looping family line no longer repeats until the depth limit, and requested depth is now bounded.
 
 - **[issue-516] Faster Tree Stats on large trees** — The stats page runs fewer, parallel database queries, and the gender breakdown now counts everyone without a male or female value as unknown instead of dropping some of them.
+
+- **[issue-517] Faster browsing without PostgreSQL** — Tree files are now read in the background and kept in memory until they change, so the dashboard and tree views no longer re-read them on every request.
