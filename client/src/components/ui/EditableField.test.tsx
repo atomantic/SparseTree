@@ -32,6 +32,19 @@ describe('editable person fields', () => {
     expect(field.getAttribute('aria-describedby')).toBe(error.id);
   });
 
+  it('never submits a surrounding form from its controls', () => {
+    const props = { value: '1847', isOverridden: true, onSave: vi.fn(async () => {}), onRevert: vi.fn(async () => {}) };
+    render(<><EditableField label="Place" {...props} /><EditableDate label="Date" {...props} /></>);
+    const expectPlainButtons = () => {
+      for (const button of screen.getAllByRole('button')) expect(button.getAttribute('type')).toBe('button');
+    };
+
+    expectPlainButtons();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit place' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit date' }));
+    expectPlainButtons();
+  });
+
   it('renders the edited person name as the page heading', () => {
     render(<EditableField label="Name" heading value="Ada Lovelace" onSave={vi.fn(async () => {})} />);
     expect(screen.getByRole('heading', { level: 1, name: 'Ada Lovelace' })).toBeTruthy();

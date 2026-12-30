@@ -6,6 +6,7 @@ import { createApp } from './app.ts';
 import { isQueryStoreUnavailable } from './services/database.service.ts';
 import { createAuditPersistence } from './services/audit-persistence.ts';
 import { startServer } from './startup.ts';
+import { testRunnerService } from './services/test-runner.service.ts';
 
 const app = createApp();
 const httpServer = createServer(app);
@@ -19,10 +20,15 @@ const shutdown = () => {
   const timeout = setTimeout(() => {
     void postgresService.closeDb().finally(() => process.exit(1));
   }, 5000);
-  httpServer.close(() => {
-    clearTimeout(timeout);
-    void postgresService.closeDb().then(() => process.exit(0), () => process.exit(1));
-  });
+  // Test runs lead their own process group, so they outlive the server unless stopped
+  void testRunnerService.shutdown()
+    .catch((error: Error) => logger.error('server', `Could not stop the test run: ${error.message}`))
+    .then(() => {
+      httpServer.close(() => {
+        clearTimeout(timeout);
+        void postgresService.closeDb().then(() => process.exit(0), () => process.exit(1));
+      });
+    });
 };
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);

@@ -61,3 +61,42 @@ it('offers only the failed field after a partial upload', async () => {
   expect(screen.getByRole<HTMLInputElement>('checkbox', { name: /^death place/i }).checked).toBe(false);
   expect(screen.getByRole('alert').textContent).toContain('birthDate: Edit failed');
 });
+
+it('retries a failed comparison without repeating the upload', async () => {
+  const name = { field: 'name', label: 'Name', localValue: 'New Name', fsValue: 'Old Name', canUpload: true };
+  const comparison = {
+    differences: [name],
+    photo: { localPhotoUrl: null, localPhotoPath: null, fsHasPhoto: false, photoDiffers: false },
+    ancestryData: {},
+    localData: {},
+  };
+  const compare = vi.spyOn(api, 'compareForAncestryUpload')
+    .mockRejectedValueOnce(new Error('Ancestry is unreachable'))
+    .mockResolvedValueOnce(comparison);
+  const upload = vi.spyOn(api, 'uploadToAncestry');
+
+  render(<UploadToAncestryDialog dbId="db" personId="person" onClose={vi.fn()} />);
+  expect(await screen.findByText('Ancestry is unreachable')).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(screen.getByText('Comparing with Ancestry...')).toBeTruthy();
+  expect(await screen.findByRole('checkbox', { name: /^name/i })).toBeTruthy();
+  expect(screen.queryByText('Ancestry is unreachable')).toBeNull();
+  expect(compare).toHaveBeenCalledTimes(2);
+  expect(upload).not.toHaveBeenCalled();
+});
+
+it('renders long Ancestry values in full', async () => {
+  const longValue = 'Gloucestershire Parish Church of St Mary the Virgin, Nailsworth, Gloucestershire, England, United Kingdom';
+  vi.spyOn(api, 'compareForAncestryUpload').mockResolvedValue({
+    differences: [{ field: 'birthPlace', label: 'Birth Place', localValue: longValue, fsValue: 'Short', canUpload: true }],
+    photo: { localPhotoUrl: null, localPhotoPath: null, fsHasPhoto: false, photoDiffers: false },
+    ancestryData: {},
+    localData: {},
+  });
+
+  render(<UploadToAncestryDialog dbId="db" personId="person" onClose={vi.fn()} />);
+  const value = await screen.findByText(longValue);
+  expect(value.className).toContain('break-words');
+  expect(value.className).not.toContain('truncate');
+});

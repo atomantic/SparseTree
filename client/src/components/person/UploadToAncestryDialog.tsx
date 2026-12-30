@@ -21,19 +21,20 @@ export function UploadToAncestryDialog({ dbId, personId, onClose }: UploadToAnce
   const [differences, setDifferences] = useState<FieldDifference[]>([]);
   const [photo, setPhoto] = useState<PhotoComparison | null>(null);
   const [selectedFields, setSelectedFields] = useState<Set<string>>(new Set());
+  const requestRef = useRef(0);
 
-  useEffect(() => {
-    loadComparison();
-  }, [dbId, personId]);
-
+  // Only the newest comparison may write; a person change or unmount invalidates older responses.
   const loadComparison = async (retryFields?: ReadonlySet<string>) => {
+    const requestId = ++requestRef.current;
+    const isCurrent = () => requestRef.current === requestId;
     setLoading(true);
     setError(null);
 
     const result = await api.compareForAncestryUpload(dbId, personId).catch(err => {
-      setError(err.message);
+      if (isCurrent()) setError(err.message);
       return null;
     });
+    if (!isCurrent()) return;
 
     if (result) {
       setDifferences(result.differences || []);
@@ -56,6 +57,11 @@ export function UploadToAncestryDialog({ dbId, personId, onClose }: UploadToAnce
 
     setLoading(false);
   };
+
+  useEffect(() => {
+    loadComparison();
+    return () => { requestRef.current++; };
+  }, [dbId, personId]);
 
   const toggleField = (field: string) => {
     setSelectedFields(prev => {
@@ -124,7 +130,7 @@ export function UploadToAncestryDialog({ dbId, personId, onClose }: UploadToAnce
             aria-label="Close"
             disabled={uploading}
             onClick={onClose}
-            className="text-app-text-muted hover:text-app-text transition-colors"
+            className="p-2 -mr-2 rounded text-app-text-muted hover:text-app-text hover:bg-app-hover transition-colors"
           >
             <X size={20} />
           </button>
@@ -138,9 +144,16 @@ export function UploadToAncestryDialog({ dbId, personId, onClose }: UploadToAnce
               <span className="ml-3 text-app-text-muted">Comparing with Ancestry...</span>
             </div>
           ) : error ? (
-            <div className="flex items-center gap-3 p-4 bg-app-error/10 rounded-lg text-app-error">
+            <div className="flex flex-wrap items-center gap-3 p-4 bg-app-error/10 rounded-lg text-app-error">
               <AlertCircle size={20} />
-              <span>{error}</span>
+              <span className="flex-1 min-w-0 break-words">{error}</span>
+              <button
+                type="button"
+                onClick={() => loadComparison()}
+                className="px-3 py-1.5 text-sm rounded border border-app-error/40 hover:bg-app-error/10 transition-colors"
+              >
+                Retry
+              </button>
             </div>
           ) : hasNoDifferences ? (
             <div className="flex items-center gap-3 p-4 bg-app-success/10 rounded-lg text-app-success">
@@ -181,13 +194,13 @@ export function UploadToAncestryDialog({ dbId, personId, onClose }: UploadToAnce
                             {getFieldIcon(diff.field)}
                             <span className="font-medium text-app-text">{diff.label}</span>
                           </span>
-                          <span className="flex items-center gap-2 text-sm">
-                            <span className="text-app-success font-mono truncate">
+                          <span className="flex flex-col sm:flex-row sm:items-center gap-2 text-sm">
+                            <span className="text-app-success font-mono break-words min-w-0">
                               <span className="sr-only">Local: </span>
                               {(Array.isArray(diff.localValue) ? diff.localValue.join(', ') : diff.localValue) || '(empty)'}
                             </span>
-                            <ArrowRight size={12} className="text-app-text-subtle flex-shrink-0" />
-                            <span className="text-app-text-muted font-mono truncate">
+                            <ArrowRight size={12} className="text-app-text-subtle flex-shrink-0 rotate-90 sm:rotate-0" />
+                            <span className="text-app-text-muted font-mono break-words min-w-0">
                               <span className="sr-only">Ancestry: </span>
                               {(Array.isArray(diff.fsValue) ? diff.fsValue.join(', ') : diff.fsValue) || '(empty)'}
                             </span>

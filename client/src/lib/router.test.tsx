@@ -10,7 +10,7 @@ import {
 afterEach(cleanup);
 
 // Captured with React Router 7.18.8 matchRoutes, including routes that redirect.
-const routeCases: [string, string | null, Record<string, string>][] = [
+const routeCases: [string, string, Record<string, string>][] = [
   ['/', '(index)', {}],
   ['/tree/family', 'tree/:dbId', { dbId: 'family' }],
   ['/tree/family/ABC', 'tree/:dbId/:personId', { dbId: 'family', personId: 'ABC' }],
@@ -50,11 +50,11 @@ const routeCases: [string, string | null, Record<string, string>][] = [
   ['/person/a%20b/%E0%A4%A', 'person/:dbId/:personId', { dbId: 'a%20b', personId: '%E0%A4%A' }],
   ['/person/a%20b/%ZZ', 'person/:dbId/:personId', { dbId: 'a%20b', personId: '%ZZ' }],
   ['/tree/family//', 'tree/:dbId', { dbId: 'family' }],
-  ['/tree//family', null, {}],
+  ['/tree//family', '*', {}],
   ['/indexer?rootId=ABC#top', 'indexer', {}],
   ['/db/family/audit/tree/', 'db/:dbId/audit/:tab', { dbId: 'family', tab: 'tree' }],
-  ['/db/family/audit/tree/extra', null, {}],
-  ['/missing', null, {}],
+  ['/db/family/audit/tree/extra', '*', {}],
+  ['/missing', '*', {}],
   ['/favorites//', 'favorites', {}],
 ];
 
@@ -107,11 +107,7 @@ describe('production route matching', () => {
     );
     const checkRoute = () => {
       expect(screen.getByTestId('location').textContent).toBe(address);
-      if (pattern) {
-        expect(JSON.parse(screen.getByTestId('match').textContent!)).toEqual([pattern, params]);
-      } else {
-        expect(screen.queryByTestId('match')).toBeNull();
-      }
+      expect(JSON.parse(screen.getByTestId('match').textContent!)).toEqual([pattern, params]);
     };
 
     window.history.replaceState(null, '', address);
@@ -139,6 +135,27 @@ describe('production route matching', () => {
       </MemoryRouter>,
     );
     expect(screen.getByTestId('match').textContent).toBe('["new",{}]');
+  });
+});
+
+describe('catch-all routes', () => {
+  it.each([
+    ['/a/b', ['literal', {}]],
+    ['/a/c', ['param', { x: 'c' }]],
+    ['/a', ['splat', {}]],
+    ['/a/b/c', ['splat', {}]],
+    ['/', ['splat', {}]],
+  ])('resolves %s to %j when the catch-all is listed first', (address, expected) => {
+    render(
+      <MemoryRouter initialEntries={[address]}>
+        <Routes>
+          <Route path="*" element={<MatchProbe pattern="splat" />} />
+          <Route path="a/:x" element={<MatchProbe pattern="param" />} />
+          <Route path="a/b" element={<MatchProbe pattern="literal" />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(JSON.parse(screen.getByTestId('match').textContent!)).toEqual(expected);
   });
 });
 

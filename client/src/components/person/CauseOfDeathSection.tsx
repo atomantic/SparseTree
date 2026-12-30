@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Skull, Sparkles } from '../../lib/icons';
 import { EditableField } from '../ui/EditableField';
+import toast from '../../lib/toast';
 import { deathsApi } from '../../services/deaths-api';
 import type { DeathInfo } from '../../services/deaths-api';
 
@@ -24,16 +25,18 @@ export function CauseOfDeathSection({ personId }: Props) {
 
   const toggleUnusual = async () => {
     setTogglingUnusual(true);
-    await update({ isUnusualManual: !info.isUnusualManual }).finally(() =>
-      setTogglingUnusual(false)
-    );
+    await update({ isUnusualManual: !info.isUnusualManual })
+      .catch((err: Error) => {
+        toast.error(err.message || 'Failed to update unusual death');
+      })
+      .finally(() => setTogglingUnusual(false));
   };
 
   return (
     <div className="mt-2 pt-2 border-t border-app-border/40 space-y-1.5 text-sm">
       <div className="flex items-start gap-2">
-        <Skull size={14} className="text-app-error shrink-0 mt-1" />
-        <span className="text-app-text-muted mt-1">Cause:</span>
+        <Skull size={14} className="text-app-error shrink-0 mt-2 pointer-coarse:mt-3.5" />
+        <span className="text-app-text-muted mt-1.5 pointer-coarse:mt-3">Cause:</span>
         <div className="flex-1 min-w-0">
           <EditableField
             label="Cause of death"
@@ -53,7 +56,7 @@ export function CauseOfDeathSection({ personId }: Props) {
               ? 'Remove from unusual deaths'
               : 'Mark as unusual death'
           }
-          className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-xs border transition-colors mt-1 ${
+          className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-xs border transition-colors mt-1 pointer-coarse:mt-2.5 ${
             info.isUnusualManual
               ? 'bg-app-accent text-white border-app-accent'
               : info.isUnusualAuto

@@ -4,7 +4,7 @@
  * Shows audit issues for a specific person on their detail page.
  * Allows accept/reject/dismiss directly from the person context.
  */
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -29,7 +29,7 @@ const SEVERITY_COLORS: Record<AuditIssueSeverity, string> = {
   error: 'text-app-error dark:text-red-500',
   warning: 'text-app-warning dark:text-yellow-500',
   info: 'text-app-accent',
-  hint: 'text-gray-400',
+  hint: 'text-app-text-muted',
 };
 
 const SEVERITY_BG: Record<AuditIssueSeverity, string> = {
@@ -65,19 +65,22 @@ interface PersonAuditIssuesProps {
 
 export function PersonAuditIssues({ dbId, personId }: PersonAuditIssuesProps) {
   const [issues, setIssues] = useState<AuditIssue[]>([]);
-  const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const requestRef = useRef(0);
 
+  // Only the newest request may write; a person change or unmount invalidates older responses.
   const loadIssues = useCallback(() => {
-    setLoading(true);
+    const requestId = ++requestRef.current;
+    const isCurrent = () => requestRef.current === requestId;
     api.getAuditIssues(dbId, { personId })
-      .then(setIssues)
-      .catch(() => setIssues([]))
-      .finally(() => setLoading(false));
+      .then(next => { if (isCurrent()) setIssues(next); })
+      .catch(() => { if (isCurrent()) setIssues([]); });
   }, [dbId, personId]);
 
   useEffect(() => {
+    setIssues([]);
     loadIssues();
+    return () => { requestRef.current++; };
   }, [loadIssues]);
 
   const handleAccept = useCallback((issueId: string) => {
@@ -101,17 +104,6 @@ export function PersonAuditIssues({ dbId, personId }: PersonAuditIssuesProps) {
       .catch(err => toast.error(`Failed: ${err.message}`))
       .finally(() => setActionLoading(null));
   }, [dbId, loadIssues]);
-
-  if (loading) {
-    return (
-      <div className="bg-app-card rounded-lg border border-app-border p-3">
-        <div className="flex items-center gap-2 text-xs text-app-text-muted">
-          <Loader2 size={14} className="animate-spin" />
-          Loading audit issues...
-        </div>
-      </div>
-    );
-  }
 
   if (issues.length === 0) return null;
 
@@ -151,15 +143,15 @@ export function PersonAuditIssues({ dbId, personId }: PersonAuditIssuesProps) {
                       {ISSUE_TYPE_LABELS[issue.issueType] || issue.issueType}
                     </span>
                   </div>
-                  <p className="text-xs text-app-text leading-relaxed">{issue.description}</p>
+                  <p className="text-xs text-app-text leading-relaxed break-words">{issue.description}</p>
                   {issue.suggestedValue ? (
-                    <div className="mt-1.5 flex items-center gap-2 text-xs">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
                       <span className="text-app-text-muted">Current:</span>
-                      <span className="text-app-error dark:text-red-400 line-through">{issue.currentValue}</span>
+                      <span className="text-app-error dark:text-red-400 line-through break-words min-w-0">{issue.currentValue}</span>
                       <span className="text-app-text-muted">→</span>
-                      <span className="text-app-success dark:text-green-400 font-medium">{issue.suggestedValue}</span>
+                      <span className="text-app-success dark:text-green-400 font-medium break-words min-w-0">{issue.suggestedValue}</span>
                       {issue.suggestedSource && (
-                        <span className="text-app-text-subtle">({issue.suggestedSource})</span>
+                        <span className="text-app-text-subtle break-words min-w-0">({issue.suggestedSource})</span>
                       )}
                     </div>
                   ) : null}
