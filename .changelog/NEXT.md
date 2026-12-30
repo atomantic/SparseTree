@@ -429,3 +429,5 @@
 - **[issue-528] Stopping a test run stops all of it** — Stop and server shutdown now end the whole test process tree instead of leaving Vitest workers running, and the unit test type runs only the unit suite.
 
 - **[issue-529] Accessible desktop photo actions** — Missing provider photos now show a button named for the provider, such as "Fetch photo from Ancestry", in the desktop table, and the "Use as primary" control names its provider, is marked busy while loading, and is a proper button.
+
+- **[issue-531] Keep your text when an inline save fails** — If saving a name, date, biography or other inline field fails, the editor now stays open with what you typed so you can retry. The Edit, Save, Cancel and Revert buttons are also larger and easier to tap.

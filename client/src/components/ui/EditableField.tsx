@@ -1,6 +1,5 @@
-import { useState, useRef, useEffect } from 'react';
 import { Pencil, Check, X, RotateCcw, Loader2 } from '../../lib/icons';
-import toast from '../../lib/toast';
+import { inlineButtonClass, useInlineEdit } from './useInlineEdit';
 
 interface EditableFieldProps {
   value: string | null | undefined;
@@ -36,57 +35,17 @@ export function EditableField({
   heading = false,
 }: EditableFieldProps) {
   const accessibleLabel = label.toLowerCase();
-  const [isEditing, setIsEditing] = useState(false);
-  const [editValue, setEditValue] = useState(value ?? '');
-  const [isSaving, setIsSaving] = useState(false);
-  const [isReverting, setIsReverting] = useState(false);
-  const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
-
-  useEffect(() => {
-    if (isEditing && inputRef.current) {
-      inputRef.current.focus();
-      inputRef.current.select();
-    }
-  }, [isEditing]);
-
-  useEffect(() => {
-    setEditValue(value ?? '');
-  }, [value]);
-
-  const handleSave = async () => {
-    if (editValue === value) {
-      setIsEditing(false);
-      return;
-    }
-
-    setIsSaving(true);
-    await onSave(editValue).catch(err => {
-      toast.error(err.message || 'Failed to save');
-    });
-    setIsSaving(false);
-    setIsEditing(false);
-  };
-
-  const handleCancel = () => {
-    setEditValue(value ?? '');
-    setIsEditing(false);
-  };
-
-  const handleRevert = async () => {
-    if (!onRevert) return;
-    setIsReverting(true);
-    await onRevert().catch(err => {
-      toast.error(err.message || 'Failed to revert');
-    });
-    setIsReverting(false);
-  };
+  const {
+    isEditing, editValue, isSaving, isReverting, inputRef,
+    startEditing, changeDraft, save, cancel, revert,
+  } = useInlineEdit<HTMLInputElement | HTMLTextAreaElement>({ value, onSave, onRevert });
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !multiline) {
       e.preventDefault();
-      handleSave();
+      save();
     } else if (e.key === 'Escape') {
-      handleCancel();
+      cancel();
     }
   };
 
@@ -98,7 +57,7 @@ export function EditableField({
           <textarea
             ref={inputRef as React.RefObject<HTMLTextAreaElement>}
             value={editValue}
-            onChange={(e) => setEditValue(e.target.value)}
+            onChange={(e) => changeDraft(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
             aria-label={label}
@@ -110,27 +69,29 @@ export function EditableField({
             ref={inputRef as React.RefObject<HTMLInputElement>}
             type="text"
             value={editValue}
-            onChange={(e) => setEditValue(e.target.value)}
+            onChange={(e) => changeDraft(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
             aria-label={label}
-            className={`flex-1 px-2 py-1 bg-app-bg border border-app-accent rounded text-app-text text-sm focus:outline-none focus:ring-1 focus:ring-app-accent ${inputClassName}`}
+            className={`flex-1 px-2 py-1 bg-app-bg border border-app-accent rounded text-app-text text-sm focus:outline-none focus:ring-1 focus:ring-app-accent min-h-8 pointer-coarse:min-h-11 ${inputClassName}`}
             disabled={isSaving}
           />
         )}
         <button
-          onClick={handleSave}
+          type="button"
+          onClick={save}
           disabled={isSaving}
-          className="p-1 text-app-success hover:bg-app-success/10 rounded transition-colors disabled:opacity-50"
+          className={`${inlineButtonClass} text-app-success hover:bg-app-success/10`}
           title="Save"
           aria-label={`Save ${accessibleLabel}`}
         >
           {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
         </button>
         <button
-          onClick={handleCancel}
+          type="button"
+          onClick={cancel}
           disabled={isSaving}
-          className="p-1 text-app-error hover:bg-app-error/10 rounded transition-colors disabled:opacity-50"
+          className={`${inlineButtonClass} text-app-error hover:bg-app-error/10`}
           title="Cancel"
           aria-label={`Cancel editing ${accessibleLabel}`}
         >
@@ -142,7 +103,7 @@ export function EditableField({
 
   return (
     <div className={`group flex items-start gap-2 ${className}`}>
-      <div className={`flex-1 ${displayClassName}`}>
+      <div className={`flex-1 flex min-h-8 pointer-coarse:min-h-11 flex-col justify-center ${displayClassName}`}>
         <div className="flex items-center gap-2">
           {heading ? (
             <h1 className={`m-0 ${value ? 'text-app-text' : 'text-app-text-subtle italic'}`}>
@@ -163,8 +124,9 @@ export function EditableField({
       <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100 transition-opacity">
         {!disabled && (
           <button
-            onClick={() => setIsEditing(true)}
-            className="p-1 text-app-text-muted hover:text-app-accent hover:bg-app-accent/10 rounded transition-colors"
+            type="button"
+            onClick={startEditing}
+            className={`${inlineButtonClass} text-app-text-muted hover:text-app-accent hover:bg-app-accent/10`}
             title={`Edit ${accessibleLabel}`}
             aria-label={`Edit ${accessibleLabel}`}
           >
@@ -173,9 +135,10 @@ export function EditableField({
         )}
         {isOverridden && onRevert && (
           <button
-            onClick={handleRevert}
+            type="button"
+            onClick={revert}
             disabled={isReverting}
-            className="p-1 text-app-text-muted hover:text-amber-500 hover:bg-amber-500/10 rounded transition-colors disabled:opacity-50"
+            className={`${inlineButtonClass} text-app-text-muted hover:text-amber-500 hover:bg-amber-500/10`}
             title={`Revert ${accessibleLabel} to original: ${originalValue ?? 'empty'}`}
             aria-label={`Revert ${accessibleLabel} to original`}
           >
