@@ -10,7 +10,8 @@ import { usePageTitle } from '../../hooks/usePageTitle';
 import { useSidebar } from '../../context/SidebarContext';
 import { EditableField } from '../ui/EditableField';
 import { EditableDate } from '../ui/EditableDate';
-import { VitalPlace } from './VitalPlace';
+import { FamilyColumn } from './FamilyColumn';
+import { PersonLoadError } from './PersonLoadError';
 import { UploadToFamilySearchDialog } from './UploadToFamilySearchDialog';
 import { UploadToAncestryDialog } from './UploadToAncestryDialog';
 import { ProviderDataTable } from './ProviderDataTable';
@@ -128,12 +129,14 @@ function InlineAddInput({ onAdd, onCancel, placeholder, label }: { onAdd: (value
 
 export function PersonDetail() {
   const { dbId, personId } = useParams<{ dbId: string; personId: string }>();
+  const [attempt, setAttempt] = useState(0);
   if (!dbId || !personId) return null;
 
-  return <PersonDetailPage key={JSON.stringify([dbId, personId])} dbId={dbId} personId={personId} />;
+  // Retry remounts the page, which clears every load error and fetches everything again
+  return <PersonDetailPage key={JSON.stringify([dbId, personId, attempt])} dbId={dbId} personId={personId} onRetry={() => setAttempt(n => n + 1)} />;
 }
 
-function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }) {
+function PersonDetailPage({ dbId, personId, onRetry }: { dbId: string; personId: string; onRetry: () => void }) {
   const navigate = useNavigate();
   const { refreshDatabases, expandDatabase } = useSidebar();
   const { family, error: familyError, reload } = usePersonFamily(dbId, personId);
@@ -395,6 +398,12 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
     }
   }, [reload]);
 
+  // A failed refresh must not reject: the mutation before it already succeeded
+  const reloadAfterChange = useCallback(
+    () => reload().catch(() => { toast.error('Failed to refresh the person'); }),
+    [reload],
+  );
+
   const handleSavePersonField = useCallback(async (fieldName: string, value: string, originalValue: string | null) => {
     await api.setPersonOverride(dbId, personId, {
       entityType: 'person',
@@ -403,9 +412,9 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
       originalValue,
     });
     await refreshOverrides();
-    await reload();
+    await reloadAfterChange();
     toast.success('Saved');
-  }, [dbId, personId, refreshOverrides, reload]);
+  }, [dbId, personId, refreshOverrides, reloadAfterChange]);
 
   const handleRevertPersonField = useCallback(async (fieldName: string) => {
     await api.revertPersonOverride(dbId, personId, {
@@ -413,9 +422,9 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
       fieldName,
     });
     await refreshOverrides();
-    await reload().catch(() => toast.error('Failed to refresh the person'));
+    await reloadAfterChange();
     toast.success('Reverted to original');
-  }, [dbId, personId, refreshOverrides, reload]);
+  }, [dbId, personId, refreshOverrides, reloadAfterChange]);
 
   const handleSaveVitalEventField = useCallback(async (eventType: string, fieldName: string, value: string, originalValue: string | null) => {
     await api.setPersonOverride(dbId, personId, {
@@ -425,8 +434,9 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
       originalValue,
     });
     await refreshOverrides();
+    await reloadAfterChange();
     toast.success('Saved');
-  }, [dbId, personId, refreshOverrides]);
+  }, [dbId, personId, refreshOverrides, reloadAfterChange]);
 
   const handleRevertVitalEventField = useCallback(async (eventType: string, fieldName: string) => {
     await api.revertPersonOverride(dbId, personId, {
@@ -434,13 +444,9 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
       fieldName: `${eventType}_${fieldName}`,
     });
     await refreshOverrides();
-    await reload().catch(() => toast.error('Failed to refresh the person'));
+    await reloadAfterChange();
     toast.success('Reverted to original');
-  }, [dbId, personId, refreshOverrides, reload]);
-
-  const handleRevertPlace = async (eventType: 'birth' | 'death') => {
-    await handleRevertVitalEventField(eventType, 'place');
-  };
+  }, [dbId, personId, refreshOverrides, reloadAfterChange]);
 
   const handleAddClaim = useCallback(async (predicate: string, value: string) => {
     try {
@@ -529,7 +535,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
 
   const loadError = error || familyError;
   if (loadError) {
-    return <div className="text-center py-8 text-app-error">Error: {loadError}</div>;
+    return <PersonLoadError message={loadError} onRetry={onRetry} />;
   }
 
   if (loading || !family) {
@@ -541,6 +547,24 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
   const birthDateOverride = buildVitalEventOverrides('birth').date;
   const deathDateOverride = buildVitalEventOverrides('death').date;
   const bioOverride = getPersonOverride('bio');
+  const renderPlace = (eventType: 'birth' | 'death') => {
+    const override = buildVitalEventOverrides(eventType).place;
+    const recorded = person[eventType]?.place;
+    return (
+      <EditableField
+        label={`${eventType === 'birth' ? 'Birth' : 'Death'} place`}
+        value={override?.value ?? recorded ?? ''}
+        originalValue={override ? override.originalValue : recorded}
+        isOverridden={!!override}
+        onSave={(value) => handleSaveVitalEventField(eventType, 'place', value, recorded ?? null)}
+        onRevert={() => handleRevertVitalEventField(eventType, 'place')}
+        placeholder="Enter place..."
+        emptyText="Add place"
+        className="min-w-0"
+        displayClassName="min-w-0 text-xs [overflow-wrap:anywhere]"
+      />
+    );
+  };
   const hasRelative = (id: string) => Object.hasOwn(relatives, id);
   const parents = person.parents.filter((id): id is string => id !== null && hasRelative(id));
   const spouses = (person.spouses ?? []).filter(id => id !== personId && id !== person.id && hasRelative(id));
@@ -574,7 +598,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
   const wikiTreeId = getExternalId('wikitree');
 
   return (
-    <div className="h-full flex flex-col p-6">
+    <div className="h-full flex flex-col p-4 sm:p-6">
       {/* Header - Mobile-friendly layout */}
       <div className="mb-4">
         {/* Mobile: stacked, Desktop: side-by-side */}
@@ -731,7 +755,7 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
           {/* Vital Events - stack on mobile, row on desktop */}
           <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 sm:gap-x-6 sm:gap-y-2 text-sm">
             {/* Birth */}
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <Calendar size={14} className="text-app-success shrink-0" />
               <span className="text-app-text-muted">Birth:</span>
               <EditableDate
@@ -744,15 +768,11 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
                 emptyText="—"
                 compact
               />
-              <VitalPlace
-                label="birth place"
-                value={person.birth?.place}
-                onRevert={getVitalEventOverride('birth', 'place') ? () => handleRevertPlace('birth') : undefined}
-              />
+              {renderPlace('birth')}
             </div>
 
             {/* Death */}
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <Calendar size={14} className="text-app-error shrink-0" />
               <span className="text-app-text-muted">Death:</span>
               <EditableDate
@@ -765,32 +785,28 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
                 emptyText="Living"
                 compact
               />
-              <VitalPlace
-                label="death place"
-                value={person.death?.place}
-                onRevert={getVitalEventOverride('death', 'place') ? () => handleRevertPlace('death') : undefined}
-              />
+              {renderPlace('death')}
             </div>
-
-            {/* Cause of death + story */}
-            {!person.living && <CauseOfDeathSection personId={personId} />}
 
             {/* Burial */}
             {(person.burial?.date || person.burial?.place) && (
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <MapPin size={14} className="text-app-text-muted shrink-0" />
                 <span className="text-app-text-muted">Burial:</span>
                 {person.burial?.date && (
                   <span className="text-app-text text-sm">{person.burial.date}</span>
                 )}
                 {person.burial?.place && (
-                  <span className="text-app-text-subtle text-xs truncate max-w-[150px]" title={person.burial.place}>
+                  <span className="min-w-0 text-app-text-subtle text-xs [overflow-wrap:anywhere]">
                     {person.burial.date ? '• ' : ''}{person.burial.place}
                   </span>
                 )}
               </div>
             )}
           </div>
+
+          {/* Cause of death + story */}
+          {!person.living && <CauseOfDeathSection personId={personId} />}
 
           {family.relativesUnavailable && (
             <p role="status" className="mt-3 text-xs text-app-text-muted">Family members are temporarily unavailable.</p>
@@ -803,117 +819,69 @@ function PersonDetailPage({ dbId, personId }: { dbId: string; personId: string }
             aria-label="Family"
             className="mt-3 pt-3 border-t border-app-border/50 grid grid-cols-1 md:grid-cols-3 gap-3"
           >
-            {/* Parents */}
-            <div className="flex flex-wrap items-start gap-2 md:flex-col md:items-start md:gap-2 md:bg-app-bg/30 md:border md:border-app-border/50 md:rounded-lg md:p-2">
-              <div className="flex items-center justify-between gap-2 text-xs text-app-text-muted w-24 shrink-0 pt-2 md:w-full md:pt-0 md:pb-1 md:border-b md:border-app-border/40">
-                <div className="flex items-center gap-1">
-                <Users size={12} />
-                <h2 className="font-normal">Parents</h2>
-                </div>
-                {person.parents.filter(id => id != null).length < 2 && (
-                  <button
-                    type="button"
-                    className="text-[10px] text-app-accent hover:underline"
-                    title="Add or link a parent"
-                    aria-label="Add parent"
-                    onClick={() => {
-                      const knownGenders = parents
-                        .map(id => relatives[id].gender)
-                        .filter((g): g is 'male' | 'female' => g === 'male' || g === 'female');
-                      const nextRole: RelationshipType =
-                        knownGenders.includes('male') ? 'mother' : 'father';
-                      setRelationshipModalType(nextRole);
-                    }}
-                  >
-                    + Add
-                  </button>
-                )}
-              </div>
-              {parents.length > 0 ? (
-                <div className="flex flex-wrap gap-1.5 flex-1">
-                  {person.parents.map((parentId, idx) => parentId && hasRelative(parentId) ? (
-                    <FamilyMemberCard
-                      key={parentId}
-                      person={relatives[parentId]}
-                      dbId={dbId}
-                      type={idx === 1 ? 'mother' : 'father'}
-                      onRemove={setRelationshipRemoval}
-                      gender={idx === 0 ? 'male' : 'female'}
-                    />
-                  ) : null)}
-                </div>
-              ) : (
-                <span className="text-xs text-app-text-subtle pt-2 md:pt-0">—</span>
-              )}
-            </div>
+            <FamilyColumn
+              icon={<Users size={12} />}
+              title="Parents"
+              addName="parent"
+              onAdd={person.parents.filter(id => id != null).length < 2 ? () => {
+                const knownGenders = parents
+                  .map(id => relatives[id].gender)
+                  .filter((g): g is 'male' | 'female' => g === 'male' || g === 'female');
+                setRelationshipModalType(knownGenders.includes('male') ? 'mother' : 'father');
+              } : undefined}
+              emptyText="—"
+              isEmpty={parents.length === 0}
+            >
+              {person.parents.map((parentId, idx) => parentId && hasRelative(parentId) ? (
+                <FamilyMemberCard
+                  key={parentId}
+                  person={relatives[parentId]}
+                  dbId={dbId}
+                  type={idx === 1 ? 'mother' : 'father'}
+                  onRemove={setRelationshipRemoval}
+                  gender={idx === 0 ? 'male' : 'female'}
+                />
+              ) : null)}
+            </FamilyColumn>
 
             {/* Spouses - filter out self */}
-            <div className="flex flex-wrap items-start gap-2 md:flex-col md:items-start md:gap-2 md:bg-app-bg/30 md:border md:border-app-border/50 md:rounded-lg md:p-2">
-              <div className="flex items-center justify-between gap-2 text-xs text-app-text-muted w-24 shrink-0 pt-2 md:w-full md:pt-0 md:pb-1 md:border-b md:border-app-border/40">
-                <div className="flex items-center gap-1">
-                <Heart size={12} />
-                <h2 className="font-normal">Spouse{spouses.length > 1 ? 's' : ''}</h2>
-                </div>
-                <button
-                  type="button"
-                  className="text-[10px] text-app-accent hover:underline"
-                  title="Add or link a spouse"
-                  aria-label="Add spouse"
-                  onClick={() => setRelationshipModalType('spouse')}
-                >
-                  + Add
-                </button>
-              </div>
-              {spouses.length > 0 ? (
-                <div className="flex flex-wrap gap-1.5 flex-1">
-                  {spouses.map((spouseId) => (
-                    <FamilyMemberCard
-                      key={spouseId}
-                      person={relatives[spouseId]}
-                      dbId={dbId}
-                      type="spouse"
-                      onRemove={setRelationshipRemoval}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <span className="text-xs text-app-text-subtle pt-2 md:pt-0">None</span>
-              )}
-            </div>
+            <FamilyColumn
+              icon={<Heart size={12} />}
+              title={spouses.length > 1 ? 'Spouses' : 'Spouse'}
+              addName="spouse"
+              onAdd={() => setRelationshipModalType('spouse')}
+              emptyText="None"
+              isEmpty={spouses.length === 0}
+            >
+              {spouses.map((spouseId) => (
+                <FamilyMemberCard
+                  key={spouseId}
+                  person={relatives[spouseId]}
+                  dbId={dbId}
+                  type="spouse"
+                  onRemove={setRelationshipRemoval}
+                />
+              ))}
+            </FamilyColumn>
 
-            {/* Children */}
-            <div className="flex flex-wrap items-start gap-2 md:flex-col md:items-start md:gap-2 md:bg-app-bg/30 md:border md:border-app-border/50 md:rounded-lg md:p-2">
-              <div className="flex items-center justify-between gap-2 text-xs text-app-text-muted w-24 shrink-0 pt-2 md:w-full md:pt-0 md:pb-1 md:border-b md:border-app-border/40">
-                <div className="flex items-center gap-1">
-                <Users size={12} />
-                <h2 className="font-normal">Children</h2>
-                </div>
-                <button
-                  type="button"
-                  className="text-[10px] text-app-accent hover:underline"
-                  title="Add or link a child"
-                  aria-label="Add child"
-                  onClick={() => setRelationshipModalType('child')}
-                >
-                  + Add
-                </button>
-              </div>
-              {children.length > 0 ? (
-                <div className="flex flex-wrap gap-1.5 flex-1">
-                  {children.map((childId) => (
-                    <FamilyMemberCard
-                      key={childId}
-                      person={relatives[childId]}
-                      dbId={dbId}
-                      type="child"
-                      onRemove={setRelationshipRemoval}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <span className="text-xs text-app-text-subtle pt-2 md:pt-0">None</span>
-              )}
-            </div>
+            <FamilyColumn
+              icon={<Users size={12} />}
+              title="Children"
+              addName="child"
+              onAdd={() => setRelationshipModalType('child')}
+              emptyText="None"
+              isEmpty={children.length === 0}
+            >
+              {children.map((childId) => (
+                <FamilyMemberCard
+                  key={childId}
+                  person={relatives[childId]}
+                  dbId={dbId}
+                  type="child"
+                  onRemove={setRelationshipRemoval}
+                />
+              ))}
+            </FamilyColumn>
           </div>
         </div>
 

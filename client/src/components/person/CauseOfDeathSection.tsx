@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Skull, Sparkles } from '../../lib/icons';
 import { EditableField } from '../ui/EditableField';
+import toast from '../../lib/toast';
 import { deathsApi } from '../../services/deaths-api';
 import type { DeathInfo } from '../../services/deaths-api';
 
@@ -24,9 +25,11 @@ export function CauseOfDeathSection({ personId }: Props) {
 
   const toggleUnusual = async () => {
     setTogglingUnusual(true);
-    await update({ isUnusualManual: !info.isUnusualManual }).finally(() =>
-      setTogglingUnusual(false)
-    );
+    await update({ isUnusualManual: !info.isUnusualManual })
+      .catch((err: Error) => {
+        toast.error(err.message || 'Failed to update unusual death');
+      })
+      .finally(() => setTogglingUnusual(false));
   };
 
   return (
