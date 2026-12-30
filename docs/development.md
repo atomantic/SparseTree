@@ -48,10 +48,12 @@ For server-only development with file watching, run `npm run dev -w server`
 after building the shared package. The workspace build checks the server, shared
 package, and CLI scripts for TypeScript syntax that requires transformation.
 
-To restart after config changes:
+To apply changes to `ecosystem.config.cjs` (script, args, interpreter, env), recreate the processes.
+`pm2 restart` keeps the values the process was first registered with:
 
 ```bash
-pm2 restart ecosystem.config.cjs
+pm2 delete ecosystem.config.cjs --silent
+pm2 start ecosystem.config.cjs
 ```
 
 **Note:** Don't use `pm2 kill` or `pm2 delete all` as this server may have multiple PM2 apps running.

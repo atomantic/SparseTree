@@ -8,7 +8,10 @@ import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
 const PM2 = join(dirname(require.resolve('pm2/package.json')), 'bin', 'pm2');
-const ECO = 'ecosystem.config.cjs';
+const ECO = join(import.meta.dirname, '..', 'ecosystem.config.cjs');
+// pm2 logs takes one name, or a /regex/ matching several; list only this project's apps.
+const { apps } = require(ECO);
+const LOG_FILTER = `/^(${apps.map(app => app.name).join('|')})$/`;
 
 function pm2(...args) {
   execFileSync(process.execPath, [PM2, ...args], {
@@ -26,7 +29,7 @@ await new Promise(r => setTimeout(r, 1500));
 
 // Start fresh and tail logs
 pm2('start', ECO);
-spawn(process.execPath, [PM2, 'logs'], {
+spawn(process.execPath, [PM2, 'logs', LOG_FILTER], {
   stdio: 'inherit',
   windowsHide: true
 });

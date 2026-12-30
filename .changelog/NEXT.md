@@ -408,3 +408,4 @@
 
 - **[issue-521] Faster, bounded person tree requests** — The person tree endpoint loads relatives one generation at a time, stops at looping parent/child links, and limits depth to 15. An unrecognized `direction` now returns an error.
 - **[issue-520] Faster database listing and person reads** — The sidebar and dashboard load the database list in two queries instead of one per database, and person pages and searches run their lookups in parallel. Importing many ancestors also updates each database's timestamp once instead of once per person.
+- **[issue-523] Apply PM2 config changes and stop on failed builds** — `./update.sh` recreates SparseTree's PM2 apps so changed scripts and arguments take effect, `npm start` stops before starting PM2 when the build fails, and `npm run pm2:logs` and `npm run dev` show only SparseTree's logs.

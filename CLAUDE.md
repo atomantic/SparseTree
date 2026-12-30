@@ -22,7 +22,7 @@ SparseTree is a genealogy toolkit for creating local databases of your family tr
 
 ```bash
 # Development
-pm2 restart ecosystem.config.cjs     # Restart app (ports 6373/6374)
+npm start                            # Rebuild and recreate app (ports 6373/6374)
 npm run build                        # Build all packages
 
 # Migrations
