@@ -75,6 +75,7 @@ function PhotoPreview({ src, alt, isPrimary }: { src: string | null; alt: string
 function PhotoThumbnail({
   src,
   alt,
+  providerName,
   onUsePhoto,
   onSetPrimary,
   loading,
@@ -84,6 +85,7 @@ function PhotoThumbnail({
 }: {
   src: string | null;
   alt: string;
+  providerName: string;
   onUsePhoto?: () => void;
   onSetPrimary?: () => void;
   loading?: boolean;
@@ -95,6 +97,7 @@ function PhotoThumbnail({
   const showAction = showUseButton || showSetPrimaryButton;
   const handleClick = showSetPrimaryButton ? onSetPrimary : onUsePhoto;
   const buttonTitle = showSetPrimaryButton ? "Use as primary" : "Fetch this photo";
+  const buttonLabel = showSetPrimaryButton ? `Use ${providerName} photo as primary` : `Fetch photo from ${providerName}`;
 
   return (
     <div className="relative group w-8">
@@ -102,7 +105,10 @@ function PhotoThumbnail({
       {showAction && handleClick && (
         <button
           onClick={handleClick}
+          type="button"
           disabled={loading}
+          aria-label={buttonLabel}
+          aria-busy={loading}
           className={`absolute inset-0 flex items-center justify-center bg-black/50 rounded ${src ? 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 transition-opacity' : 'opacity-100'}`}
           title={buttonTitle}
         >
@@ -882,7 +888,7 @@ export function ProviderDataTable({
                 </span>
               </td>
               <td className="px-2 py-1.5">
-                <PhotoThumbnail src={sparseTreePhotoUrl} alt={localData.name} />
+                <PhotoThumbnail src={sparseTreePhotoUrl} alt={localData.name} providerName={PROVIDER_DISPLAY.sparsetree.name} />
               </td>
               <td className="px-2 py-1.5 text-app-text font-medium text-xs">{localData.name}</td>
               <td className="px-2 py-1.5 text-app-text text-xs">{localData.birthDate || ''}</td>
@@ -923,6 +929,7 @@ export function ProviderDataTable({
                 <PhotoThumbnail
                   src={fsPhotoUrl}
                   alt="FamilySearch photo"
+                  providerName={PROVIDER_DISPLAY.familysearch.name}
                   onUsePhoto={onScrapePhoto}
                   onSetPrimary={() => handleUsePhoto('familysearch')}
                   loading={scrapeLoading || applyingField === 'photo-familysearch'}
@@ -984,6 +991,7 @@ export function ProviderDataTable({
                 <PhotoThumbnail
                   src={ancestryPhotoUrl}
                   alt="Ancestry photo"
+                  providerName={PROVIDER_DISPLAY.ancestry.name}
                   onUsePhoto={() => onFetchPhoto('ancestry')}
                   onSetPrimary={() => handleUsePhoto('ancestry')}
                   loading={fetchingPhotoFrom === 'ancestry' || applyingField === 'photo-ancestry'}
@@ -1071,6 +1079,7 @@ export function ProviderDataTable({
                 <PhotoThumbnail
                   src={wikiTreePhotoUrl}
                   alt="WikiTree photo"
+                  providerName={PROVIDER_DISPLAY.wikitree.name}
                   onUsePhoto={() => onFetchPhoto('wikitree')}
                   onSetPrimary={() => handleUsePhoto('wikitree')}
                   loading={fetchingPhotoFrom === 'wikitree' || applyingField === 'photo-wikitree'}
@@ -1134,6 +1143,7 @@ export function ProviderDataTable({
                 <PhotoThumbnail
                   src={wikiPhotoUrl}
                   alt="Wikipedia photo"
+                  providerName={PROVIDER_DISPLAY.wikipedia.name}
                   onUsePhoto={() => onFetchPhoto('wikipedia')}
                   loading={fetchingPhotoFrom === 'wikipedia'}
                   showUseButton={!!wikiPlatform && !hasWikiPhoto}
@@ -1184,6 +1194,7 @@ export function ProviderDataTable({
                 <PhotoThumbnail
                   src={linkedInPhotoUrl}
                   alt="LinkedIn photo"
+                  providerName={PROVIDER_DISPLAY.linkedin.name}
                   onUsePhoto={() => onFetchPhoto('linkedin')}
                   loading={fetchingPhotoFrom === 'linkedin'}
                   showUseButton={!!linkedInPlatform && !hasLinkedInPhoto}

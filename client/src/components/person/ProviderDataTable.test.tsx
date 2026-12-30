@@ -8,6 +8,12 @@ import { ProviderDataTable } from './ProviderDataTable';
 vi.mock('../../services/api', () => ({
   api: {
     removePlatformLink: vi.fn(),
+    useProviderPhoto: vi.fn(),
+    getFsPhotoUrl: () => '/fs.jpg',
+    getAncestryPhotoUrl: () => '/ancestry.jpg',
+    getWikiTreePhotoUrl: () => '/wikitree.jpg',
+    getWikiPhotoUrl: () => '/wiki.jpg',
+    getLinkedInPhotoUrl: () => '/linkedin.jpg',
     getMultiPlatformComparison: vi.fn().mockRejectedValue(new Error('No comparison fixture')),
   },
 }));
@@ -17,17 +23,31 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function renderProviders(provider: EditablePlatform = 'ancestry') {
-  const platform = {
+type PhotoFlags = {
+  hasFsPhoto: boolean;
+  hasAncestryPhoto: boolean;
+  hasWikiTreePhoto: boolean;
+  hasWikiPhoto: boolean;
+  hasLinkedInPhoto: boolean;
+};
+
+// FamilySearch's desktop row is always shown as linked and has no augmentation platform entry.
+function renderProviders(provider: EditablePlatform | null = 'ancestry', photos: Partial<PhotoFlags> = {}) {
+  const platforms = provider ? [{
     platform: provider, externalId: 'ancestor', url: 'https://www.ancestry.com/', linkedAt: '2026-01-01',
-  } as const;
+  }] : [];
+  const flags: PhotoFlags = {
+    hasFsPhoto: false, hasAncestryPhoto: false, hasWikiTreePhoto: false, hasWikiPhoto: false, hasLinkedInPhoto: false,
+    ...photos,
+  };
   const onFetchPhoto = vi.fn(async (_platform: string) => {});
+  const onScrapePhoto = vi.fn(async () => {});
   const onShowLinkInput = vi.fn();
   const onShowAncestryUploadDialog = vi.fn();
   const noopAsync = vi.fn(async () => {});
   function Providers() {
     const [augmentation, setAugmentation] = useState<PersonAugmentation>({
-      id: 'person', platforms: [platform], photos: [], descriptions: [], updatedAt: '2026-01-01',
+      id: 'person', platforms, photos: [], descriptions: [], updatedAt: '2026-01-01',
     });
     return <ProviderDataTable
       dbId="tree"
@@ -36,13 +56,9 @@ function renderProviders(provider: EditablePlatform = 'ancestry') {
       augmentation={augmentation}
       onAugmentationChanged={setAugmentation}
       hasPhoto={false}
-      hasFsPhoto={false}
-      hasWikiPhoto={false}
-      hasAncestryPhoto={false}
-      hasWikiTreePhoto={false}
-      hasLinkedInPhoto={false}
+      {...flags}
       onSyncFromFamilySearch={noopAsync}
-      onScrapePhoto={noopAsync}
+      onScrapePhoto={onScrapePhoto}
       onFetchPhoto={onFetchPhoto}
       onShowUploadDialog={vi.fn()}
       onShowAncestryUploadDialog={onShowAncestryUploadDialog}
@@ -53,7 +69,7 @@ function renderProviders(provider: EditablePlatform = 'ancestry') {
     />;
   }
   render(<Providers />);
-  return { onFetchPhoto, onShowLinkInput, onShowAncestryUploadDialog };
+  return { onFetchPhoto, onScrapePhoto, onShowLinkInput, onShowAncestryUploadDialog };
 }
 
 it.each([
@@ -64,10 +80,47 @@ it.each([
   const linkedRow = screen.getByRole('row', { name: new RegExp(`^${linkedName}`) });
   const unlinkedRow = screen.getByRole('row', { name: new RegExp(`^${unlinkedName}`) });
 
-  const fetch = within(linkedRow).getByRole('button', { name: 'Fetch this photo' });
+  const fetch = within(linkedRow).getByRole('button', { name: `Fetch photo from ${linkedName}` });
   fireEvent.click(fetch);
   expect(onFetchPhoto).toHaveBeenCalledExactlyOnceWith(provider);
-  expect(within(unlinkedRow).queryByRole('button', { name: 'Fetch this photo' })).toBeNull();
+  expect(within(unlinkedRow).queryByRole('button', { name: /Fetch photo from/ })).toBeNull();
+});
+
+it.each([
+  ['familysearch', 'FamilySearch', null],
+  ['ancestry', 'Ancestry', 'ancestry'],
+  ['wikitree', 'WikiTree', 'wikitree'],
+  ['wikipedia', 'Wikipedia', 'wikipedia'],
+  ['linkedin', 'LinkedIn', 'linkedin'],
+] as const)('renders a named desktop fetch button for linked %s without a photo', (key, name, platform) => {
+  const { onFetchPhoto, onScrapePhoto } = renderProviders(platform);
+  const table = screen.getByRole('table');
+  const fetch = within(table).getByRole('button', { name: `Fetch photo from ${name}` });
+  expect(fetch.getAttribute('type')).toBe('button');
+  expect(fetch.getAttribute('title')).toBe('Fetch this photo');
+  fireEvent.click(fetch);
+  if (key === 'familysearch') {
+    expect(onScrapePhoto).toHaveBeenCalledOnce();
+    expect(onFetchPhoto).not.toHaveBeenCalled();
+  } else {
+    expect(onFetchPhoto).toHaveBeenCalledExactlyOnceWith(key);
+    expect(onScrapePhoto).not.toHaveBeenCalled();
+  }
+});
+
+it.each([
+  ['ancestry', 'Ancestry', { hasAncestryPhoto: true }],
+  ['wikitree', 'WikiTree', { hasWikiTreePhoto: true }],
+] as const)('sets the existing %s photo as primary through an accessibly named button', async (platform, name, photos) => {
+  vi.mocked(api.useProviderPhoto).mockResolvedValueOnce({ photoPath: '/photo.jpg', provider: platform, message: 'ok' });
+  renderProviders(platform, photos);
+  const table = screen.getByRole('table');
+  const use = within(table).getByRole('button', { name: `Use ${name} photo as primary` });
+  expect(use.getAttribute('type')).toBe('button');
+  expect(use.getAttribute('aria-busy')).toBe('false');
+  fireEvent.click(use);
+  await waitFor(() => expect(api.useProviderPhoto).toHaveBeenCalledWith('tree', 'person', platform));
+  expect(within(table).queryByRole('button', { name: new RegExp(`Fetch photo from ${name}`) })).toBeNull();
 });
 
 it('labels provider refinements and offers Use without counting them as conflicts', async () => {
