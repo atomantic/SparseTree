@@ -129,6 +129,53 @@ function PhotoThumbnail({
   );
 }
 
+/** Link status shared by the cards and the table: a difference count, Linked, or Not linked. */
+function ProviderStatus({ isLinked, differenceCount = 0, compact = false }: {
+  isLinked: boolean;
+  differenceCount?: number;
+  compact?: boolean;
+}) {
+  const size = compact ? 'text-[10px] gap-0.5' : 'text-xs gap-1';
+  const iconSize = compact ? 8 : 10;
+  if (!isLinked) return <span className={`${size} text-app-text-subtle`}>Not linked</span>;
+  return differenceCount > 0 ? (
+    <span className={`${size} text-app-warning dark:text-amber-400 flex items-center`}>
+      <AlertCircle size={iconSize} /> {differenceCount} diff
+    </span>
+  ) : (
+    <span className={`${size} text-app-success dark:text-green-400 flex items-center`}>
+      <Check size={iconSize} /> Linked
+    </span>
+  );
+}
+
+/** Provider-colored action, at least 28px square, shared by the cards and the table. */
+function ProviderActionButton({ provider, icon: Icon, label, title = label, busy = false, onClick, children }: {
+  provider: string;
+  icon: typeof Download;
+  label: string;
+  title?: string;
+  busy?: boolean;
+  onClick: () => void;
+  children?: ReactNode;
+}) {
+  const { bg, text } = getProviderDisplay(provider);
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={busy}
+      aria-label={label}
+      aria-busy={busy}
+      title={title}
+      className={`inline-flex items-center justify-center gap-1 min-w-7 min-h-7 p-1.5 rounded text-xs ${bg} ${text} hover:opacity-80 disabled:opacity-50`}
+    >
+      {busy ? <Loader2 size={14} className="animate-spin" /> : <Icon size={14} />}
+      {children}
+    </button>
+  );
+}
+
 // Field labels for display
 const FIELD_LABELS: Record<string, string> = {
   name: 'Name',
@@ -170,6 +217,7 @@ interface MobileProviderCardsProps {
   onShowUploadDialog: () => void;
   onShowAncestryUploadDialog: () => void;
   renderLinkActions: (platform: EditablePlatform, isLinked: boolean) => ReactNode;
+  hintsAction: ReactNode;
   handleRefreshProvider: (provider: BuiltInProvider) => Promise<void>;
   handleUseValue: (fieldName: string, provider: BuiltInProvider, value: string | null) => Promise<void>;
   handleUsePhoto: (provider: BuiltInProvider) => Promise<void>;
@@ -189,6 +237,7 @@ function ProviderCard({
   onDownload,
   onUpload,
   linkActions,
+  hintsAction,
   onFetchPhotoAction,
   onUsePhotoAction,
   downloading,
@@ -209,6 +258,7 @@ function ProviderCard({
   onDownload?: () => void;
   onUpload?: () => void;
   linkActions?: ReactNode;
+  hintsAction?: ReactNode;
   onFetchPhotoAction?: () => void;
   onUsePhotoAction?: () => void;
   downloading?: boolean;
@@ -239,18 +289,8 @@ function ProviderCard({
             <span className="flex items-center gap-1 mt-0.5">
               {isPrimary ? (
                 <span className="text-[10px] text-app-accent font-medium">Primary</span>
-              ) : isLinked ? (
-                differenceCount > 0 ? (
-                  <span className="text-[10px] text-app-warning dark:text-amber-400 flex items-center gap-0.5">
-                    <AlertCircle size={8} /> {differenceCount} diff
-                  </span>
-                ) : (
-                  <span className="text-[10px] text-app-success dark:text-green-400 flex items-center gap-0.5">
-                    <Check size={8} /> Linked
-                  </span>
-                )
               ) : (
-                <span className="text-[10px] text-app-text-subtle">Not linked</span>
+                <ProviderStatus isLinked={isLinked} differenceCount={differenceCount} compact />
               )}
             </span>
           </span>
@@ -264,7 +304,7 @@ function ProviderCard({
             href={url}
             target="_blank"
             rel="noopener noreferrer"
-            className={`p-1.5 rounded ${providerInfo.bg} ${providerInfo.text} hover:opacity-80`}
+            className={`inline-flex items-center justify-center min-w-7 min-h-7 p-1.5 rounded ${providerInfo.bg} ${providerInfo.text} hover:opacity-80`}
             aria-label={`Open ${providerInfo.name} profile`}
             title={`Open ${providerInfo.name} profile`}
           >
@@ -272,30 +312,13 @@ function ProviderCard({
           </a>
         )}
         {isLinked && onDownload && (
-          <button
-            type="button"
-            onClick={onDownload}
-            disabled={downloading}
-            className={`p-1.5 rounded ${providerInfo.bg} ${providerInfo.text} hover:opacity-80 disabled:opacity-50`}
-            aria-label={`Download from ${providerInfo.name}`}
-            title={`Download from ${providerInfo.name}`}
-          >
-            {downloading ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-          </button>
+          <ProviderActionButton provider={providerKey} icon={Download} label={`Download from ${providerInfo.name}`} busy={downloading} onClick={onDownload} />
         )}
         {isLinked && onUpload && (
-          <button
-            type="button"
-            onClick={onUpload}
-            className={`p-1.5 rounded ${providerInfo.bg} ${providerInfo.text} hover:opacity-80`}
-            aria-label={`Upload to ${providerInfo.name}`}
-            title={`Upload to ${providerInfo.name}`}
-          >
-            <Upload size={14} />
-          </button>
+          <ProviderActionButton provider={providerKey} icon={Upload} label={`Upload to ${providerInfo.name}`} onClick={onUpload} />
         )}
       </div>
-      {linkActions && <div className="px-3 pb-1.5">{linkActions}</div>}
+      {linkActions && <div className="flex flex-wrap items-center gap-1 px-3 pb-1.5">{linkActions}{hintsAction}</div>}
 
       {/* Expanded content */}
       {isExpanded && (
@@ -398,6 +421,7 @@ function MobileProviderCards({
   onShowUploadDialog,
   onShowAncestryUploadDialog,
   renderLinkActions,
+  hintsAction,
   handleRefreshProvider,
   handleUseValue,
   handleUsePhoto,
@@ -469,7 +493,7 @@ function MobileProviderCards({
   const cardFields = { localData, renderMobileField, applyingField };
 
   return (
-    <div className="md:hidden">
+    <div className="xl:hidden">
       {/* SparseTree - Primary */}
       <ProviderCard
         {...cardFields}
@@ -512,6 +536,7 @@ function MobileProviderCards({
         onDownload={ancestryPlatform ? () => handleRefreshProvider('ancestry') : undefined}
         onUpload={ancestryPlatform ? onShowAncestryUploadDialog : undefined}
         linkActions={renderLinkActions('ancestry', !!ancestryPlatform)}
+        hintsAction={hintsAction}
         downloading={refreshingProvider === 'ancestry'}
         fetchingPhoto={fetchingPhotoFrom === 'ancestry'}
         showPhotoUseButton={!!ancestryPlatform && !hasAncestryPhoto}
@@ -614,9 +639,9 @@ export function ProviderDataTable({
 
   const renderLinkActions = (platform: EditablePlatform, isLinked: boolean) => {
     const provider = getProviderDisplay(platform);
-    const buttonClass = `inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs whitespace-nowrap ${provider.bg} ${provider.text} hover:opacity-80`;
+    const buttonClass = `inline-flex items-center gap-1 px-1.5 py-0.5 min-h-7 rounded text-xs whitespace-nowrap ${provider.bg} ${provider.text} hover:opacity-80`;
     return (
-      <div className="flex flex-wrap items-center gap-1">
+      <div className="flex flex-wrap items-center xl:justify-end gap-1">
         <button
           type="button"
           onClick={() => onShowLinkInput(platform)}
@@ -641,6 +666,12 @@ export function ProviderDataTable({
       </div>
     );
   };
+
+  const hintsAction = ancestryPlatform && onProcessAncestryHints && (
+    <ProviderActionButton provider="ancestry" icon={Zap} label="Process free hints on Ancestry" busy={hintsProcessing} onClick={onProcessAncestryHints}>
+      Hints
+    </ProviderActionButton>
+  );
 
   // Reload after either genealogy provider link changes.
   useEffect(() => {
@@ -826,7 +857,7 @@ export function ProviderDataTable({
         <h2 className="text-sm font-semibold text-app-text-secondary">Provider Data</h2>
       </div>
 
-      {/* Mobile Card View - shown on small screens */}
+      {/* Card view: the 11-column table needs an xl viewport to fit beside the sidebar */}
       <MobileProviderCards
         localData={localData}
         sparseTreePhotoUrl={sparseTreePhotoUrl}
@@ -857,6 +888,7 @@ export function ProviderDataTable({
         onShowUploadDialog={onShowUploadDialog}
         onShowAncestryUploadDialog={onShowAncestryUploadDialog}
         renderLinkActions={renderLinkActions}
+        hintsAction={hintsAction}
         handleRefreshProvider={handleRefreshProvider}
         handleUseValue={handleUseValue}
         handleUsePhoto={handleUsePhoto}
@@ -865,8 +897,8 @@ export function ProviderDataTable({
         getDifferenceCount={getDifferenceCount}
       />
 
-      {/* Desktop Table View - hidden on small screens */}
-      <div className="overflow-x-auto hidden md:block">
+      {/* Table view */}
+      <div className="overflow-x-auto hidden xl:block">
         <table className="w-full text-xs">
           <thead>
             <tr className="bg-app-bg/30 text-left">
@@ -949,27 +981,12 @@ export function ProviderDataTable({
               <td className="px-2 py-1.5 text-xs">{renderProviderValue('familysearch', 'fatherName')}</td>
               <td className="px-2 py-1.5 text-xs">{renderProviderValue('familysearch', 'motherName')}</td>
               <td className="px-2 py-1.5">
-                <span className="text-xs text-app-success dark:text-green-400 flex items-center gap-1">
-                  <Check size={10} /> Linked
-                </span>
+                <ProviderStatus isLinked differenceCount={getDifferenceCount('familysearch')} />
               </td>
               <td className="px-2 py-1.5">
-                <div className="flex items-center justify-end gap-1">
-                  <button
-                    onClick={onSyncFromFamilySearch}
-                    disabled={syncLoading}
-                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs ${PROVIDER_DISPLAY.familysearch.bg} ${PROVIDER_DISPLAY.familysearch.text} hover:opacity-80 disabled:opacity-50`}
-                    title="Download from FamilySearch (includes photo)"
-                  >
-                    {syncLoading ? <Loader2 size={10} className="animate-spin" /> : <Download size={10} />}
-                  </button>
-                  <button
-                    onClick={onShowUploadDialog}
-                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs ${PROVIDER_DISPLAY.familysearch.bg} ${PROVIDER_DISPLAY.familysearch.text} hover:opacity-80`}
-                    title="Upload to FamilySearch"
-                  >
-                    <Upload size={10} />
-                  </button>
+                <div className="flex flex-wrap items-center justify-end gap-1">
+                  <ProviderActionButton provider="familysearch" icon={Download} label="Download from FamilySearch" title="Download from FamilySearch (includes photo)" busy={syncLoading} onClick={onSyncFromFamilySearch} />
+                  <ProviderActionButton provider="familysearch" icon={Upload} label="Upload to FamilySearch" onClick={onShowUploadDialog} />
                 </div>
               </td>
             </tr>
@@ -1011,51 +1028,16 @@ export function ProviderDataTable({
               <td className="px-2 py-1.5 text-xs">{ancestryPlatform && renderProviderValue('ancestry', 'fatherName')}</td>
               <td className="px-2 py-1.5 text-xs">{ancestryPlatform && renderProviderValue('ancestry', 'motherName')}</td>
               <td className="px-2 py-1.5">
-                {ancestryPlatform ? (
-                  getDifferenceCount('ancestry') > 0 ? (
-                    <span className="text-xs text-app-warning dark:text-amber-400 flex items-center gap-1">
-                      <AlertCircle size={10} /> {getDifferenceCount('ancestry')} diff
-                    </span>
-                  ) : (
-                    <span className="text-xs text-app-success dark:text-green-400 flex items-center gap-1">
-                      <Check size={10} /> Linked
-                    </span>
-                  )
-                ) : (
-                  <span className="text-xs text-app-text-subtle">Not linked</span>
-                )}
+                <ProviderStatus isLinked={!!ancestryPlatform} differenceCount={getDifferenceCount('ancestry')} />
               </td>
               <td className="px-2 py-1.5">
-                <div className="flex items-center justify-end gap-1">
+                <div className="flex flex-wrap items-center justify-end gap-1">
                   {renderLinkActions('ancestry', !!ancestryPlatform)}
                   {ancestryPlatform && (
                     <>
-                      <button
-                        onClick={() => handleRefreshProvider('ancestry')}
-                        disabled={refreshingProvider === 'ancestry'}
-                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs ${PROVIDER_DISPLAY.ancestry.bg} ${PROVIDER_DISPLAY.ancestry.text} hover:opacity-80 disabled:opacity-50`}
-                        title="Download from Ancestry (includes photo)"
-                      >
-                        {refreshingProvider === 'ancestry' ? <Loader2 size={10} className="animate-spin" /> : <Download size={10} />}
-                      </button>
-                      <button
-                        onClick={onShowAncestryUploadDialog}
-                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs ${PROVIDER_DISPLAY.ancestry.bg} ${PROVIDER_DISPLAY.ancestry.text} hover:opacity-80`}
-                        title="Upload photo to Ancestry"
-                      >
-                        <Upload size={10} />
-                      </button>
-                      {onProcessAncestryHints && (
-                        <button
-                          onClick={onProcessAncestryHints}
-                          disabled={hintsProcessing}
-                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs ${PROVIDER_DISPLAY.ancestry.bg} ${PROVIDER_DISPLAY.ancestry.text} hover:opacity-80 disabled:opacity-50`}
-                          title="Process free hints on Ancestry"
-                        >
-                          {hintsProcessing ? <Loader2 size={10} className="animate-spin" /> : <Zap size={10} />}
-                          Hints
-                        </button>
-                      )}
+                      <ProviderActionButton provider="ancestry" icon={Download} label="Download from Ancestry" title="Download from Ancestry (includes photo)" busy={refreshingProvider === 'ancestry'} onClick={() => handleRefreshProvider('ancestry')} />
+                      <ProviderActionButton provider="ancestry" icon={Upload} label="Upload to Ancestry" onClick={onShowAncestryUploadDialog} />
+                      {hintsAction}
                     </>
                   )}
                 </div>
@@ -1099,28 +1081,13 @@ export function ProviderDataTable({
               <td className="px-2 py-1.5 text-xs">{wikiTreePlatform && renderProviderValue('wikitree', 'fatherName')}</td>
               <td className="px-2 py-1.5 text-xs">{wikiTreePlatform && renderProviderValue('wikitree', 'motherName')}</td>
               <td className="px-2 py-1.5">
-                {wikiTreePlatform ? (
-                  <span className="text-xs text-app-success dark:text-green-400 flex items-center gap-1">
-                    <Check size={10} /> Linked
-                  </span>
-                ) : (
-                  <span className="text-xs text-app-text-subtle">Not linked</span>
-                )}
+                <ProviderStatus isLinked={!!wikiTreePlatform} differenceCount={getDifferenceCount('wikitree')} />
               </td>
               <td className="px-2 py-1.5">
-                <div className="flex items-center justify-end gap-1">
+                <div className="flex flex-wrap items-center justify-end gap-1">
                   {renderLinkActions('wikitree', !!wikiTreePlatform)}
                   {wikiTreePlatform && (
-                    <>
-                      <button
-                        onClick={() => handleRefreshProvider('wikitree')}
-                        disabled={refreshingProvider === 'wikitree'}
-                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs ${PROVIDER_DISPLAY.wikitree.bg} ${PROVIDER_DISPLAY.wikitree.text} hover:opacity-80 disabled:opacity-50`}
-                        title="Download from WikiTree (includes photo)"
-                      >
-                        {refreshingProvider === 'wikitree' ? <Loader2 size={10} className="animate-spin" /> : <Download size={10} />}
-                      </button>
-                    </>
+                    <ProviderActionButton provider="wikitree" icon={Download} label="Download from WikiTree" title="Download from WikiTree (includes photo)" busy={refreshingProvider === 'wikitree'} onClick={() => handleRefreshProvider('wikitree')} />
                   )}
                 </div>
               </td>
@@ -1162,16 +1129,10 @@ export function ProviderDataTable({
               <td className="px-2 py-1.5 text-xs"></td>
               <td className="px-2 py-1.5 text-xs"></td>
               <td className="px-2 py-1.5">
-                {wikiPlatform ? (
-                  <span className="text-xs text-app-success dark:text-green-400 flex items-center gap-1">
-                    <Check size={10} /> Linked
-                  </span>
-                ) : (
-                  <span className="text-xs text-app-text-subtle">Not linked</span>
-                )}
+                <ProviderStatus isLinked={!!wikiPlatform} />
               </td>
               <td className="px-2 py-1.5">
-                <div className="flex items-center justify-end gap-1">
+                <div className="flex flex-wrap items-center justify-end gap-1">
                   {renderLinkActions('wikipedia', !!wikiPlatform)}
                 </div>
               </td>
@@ -1213,16 +1174,10 @@ export function ProviderDataTable({
               <td className="px-2 py-1.5 text-xs"></td>
               <td className="px-2 py-1.5 text-xs"></td>
               <td className="px-2 py-1.5">
-                {linkedInPlatform ? (
-                  <span className="text-xs text-app-success dark:text-green-400 flex items-center gap-1">
-                    <Check size={10} /> Linked
-                  </span>
-                ) : (
-                  <span className="text-xs text-app-text-subtle">Not linked</span>
-                )}
+                <ProviderStatus isLinked={!!linkedInPlatform} />
               </td>
               <td className="px-2 py-1.5">
-                <div className="flex items-center justify-end gap-1">
+                <div className="flex flex-wrap items-center justify-end gap-1">
                   {renderLinkActions('linkedin', !!linkedInPlatform)}
                 </div>
               </td>

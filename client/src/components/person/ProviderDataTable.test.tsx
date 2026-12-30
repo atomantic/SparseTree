@@ -34,10 +34,9 @@ type PhotoFlags = {
 // FamilySearch's desktop row is always shown as linked and has no augmentation platform entry.
 function renderProviders(
   provider: EditablePlatform | null = 'ancestry',
-  { photos = {}, localData = { name: 'John Smith', birthPlace: 'Ohio' } }: {
+  { photos = {}, localData = { name: 'John Smith', birthPlace: 'Ohio' }, ...props }: {
     photos?: Partial<PhotoFlags>;
-    localData?: ComponentProps<typeof ProviderDataTable>['localData'];
-  } = {},
+  } & Partial<ComponentProps<typeof ProviderDataTable>> = {},
 ) {
   const platforms = provider ? [{
     platform: provider, externalId: 'ancestor', url: 'https://www.ancestry.com/', linkedAt: '2026-01-01',
@@ -72,6 +71,7 @@ function renderProviders(
       syncLoading={false}
       scrapeLoading={false}
       fetchingPhotoFrom={null}
+      {...props}
     />;
   }
   render(<Providers />);
@@ -167,6 +167,75 @@ it('labels provider refinements and offers Use without counting them as conflict
   expect(within(mobileField as HTMLElement).getByRole('button', { name: 'Use Name from Ancestry' })).toBeTruthy();
 });
 
+it.each([
+  ['familysearch', 'FamilySearch', 'ancestry'],
+  ['ancestry', 'Ancestry', 'ancestry'],
+  ['wikitree', 'WikiTree', 'wikitree'],
+] as const)('shows the %s difference count in both layouts', async (provider, name, linked) => {
+  vi.mocked(api.getMultiPlatformComparison).mockResolvedValueOnce({
+    personId: 'person', canonicalId: 'person', displayName: 'John Smith',
+    fields: [
+      {
+        fieldName: 'birthPlace', label: 'Birth Place', localValue: 'Ohio',
+        providerValues: { [provider]: { value: 'Texas', status: 'different' } },
+      },
+      {
+        fieldName: 'birthDate', label: 'Birth Date', localValue: '1932',
+        providerValues: { [provider]: { value: '1933', status: 'different' } },
+      },
+    ],
+    providers: [{ provider, isLinked: true }],
+    summary: { totalFields: 2, matchingFields: 0, differingFields: 2, missingOnProviders: {} },
+    generatedAt: '2026-01-01',
+  });
+  renderProviders(linked);
+
+  const desktopRow = await screen.findByRole('row', { name: new RegExp(`^${name}.*2 diff`) });
+  expect(within(desktopRow).queryByText('Linked')).toBeNull();
+  expect(screen.getByRole('button', { name: `${name} 2 diff` })).toBeTruthy();
+});
+
+it('names every icon action in the desktop table', () => {
+  renderProviders('ancestry', { onProcessAncestryHints: vi.fn(async () => {}) });
+  const table = within(screen.getByRole('table'));
+  for (const name of [
+    'Download from FamilySearch', 'Upload to FamilySearch',
+    'Download from Ancestry', 'Upload to Ancestry', 'Process free hints on Ancestry',
+  ]) {
+    expect(table.getByRole('button', { name }).getAttribute('type')).toBe('button');
+  }
+});
+
+it('processes Ancestry hints from the card and the table', () => {
+  const onProcessAncestryHints = vi.fn(async () => {});
+  renderProviders('ancestry', { onProcessAncestryHints });
+  const hints = screen.getAllByRole('button', { name: 'Process free hints on Ancestry' });
+  expect(hints).toHaveLength(2);
+  hints.forEach(button => fireEvent.click(button));
+  expect(onProcessAncestryHints).toHaveBeenCalledTimes(2);
+});
+
+it('disables both Ancestry hints buttons while hints are processing', () => {
+  const onProcessAncestryHints = vi.fn(async () => {});
+  renderProviders('ancestry', { onProcessAncestryHints, hintsProcessing: true });
+  const hints = screen.getAllByRole<HTMLButtonElement>('button', { name: 'Process free hints on Ancestry' });
+  expect(hints).toHaveLength(2);
+  hints.forEach(button => {
+    expect(button.disabled).toBe(true);
+    expect(button.querySelector('.animate-spin')).toBeTruthy();
+    fireEvent.click(button);
+  });
+  expect(onProcessAncestryHints).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['Ancestry is not linked', 'wikitree', { onProcessAncestryHints: vi.fn(async () => {}) }],
+  ['no hints handler is provided', 'ancestry', {}],
+] as const)('hides hints when %s', (_case, linked, props) => {
+  renderProviders(linked, props);
+  expect(screen.queryByRole('button', { name: 'Process free hints on Ancestry' })).toBeNull();
+});
+
 it.each(['different', 'more_detail'] as const)('offers Use for a missing parent and hides it for a parent marked %s', async status => {
   vi.mocked(api.getMultiPlatformComparison).mockResolvedValueOnce({
     personId: 'person', canonicalId: 'person', displayName: 'John Smith',
@@ -208,7 +277,7 @@ function pressButton(button: HTMLElement, key: 'Enter' | ' ') {
 it('allows keyboard activation of card actions independently of the card toggle', () => {
   const { onShowAncestryUploadDialog, onShowLinkInput } = renderProviders();
   const ancestryToggle = screen.getByRole('button', { name: 'Ancestry Linked' });
-  const upload = screen.getByRole('button', { name: 'Upload to Ancestry' });
+  const upload = screen.getAllByRole('button', { name: 'Upload to Ancestry' })[0];
   upload.focus();
   pressButton(upload, 'Enter');
   expect(onShowAncestryUploadDialog).toHaveBeenCalledOnce();

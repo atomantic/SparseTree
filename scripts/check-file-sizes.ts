@@ -47,7 +47,7 @@ export const FILE_LIMITS: readonly FileLimit[] = [
   },
   {
     path: 'client/src/components/person/ProviderDataTable.tsx',
-    limit: 1280,
+    limit: 1240,
     note: 'extract PhotoThumbnail / ComparisonCell / ProviderRow',
   },
   {

@@ -61,7 +61,8 @@ test('person actions appear on Tab and hover with a fine pointer', async ({ page
 });
 
 test.describe('touch', () => {
-  test.use({ hasTouch: true, viewport: { width: 820, height: 1080 } });
+  // Wide enough for the provider table, whose photo actions overlay the thumbnails.
+  test.use({ hasTouch: true, viewport: { width: 1366, height: 1024 } });
 
   test('person actions are visible without hover', async ({ page }) => {
     for (const button of await openPerson(page)) {

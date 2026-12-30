@@ -426,6 +426,8 @@
 
 - **[issue-539] Point error messages at the right Settings pages** — Sign-in, browser, and AI provider errors now name Genealogy Providers, AI Providers, and Browser Settings, matching the sidebar labels.
 
+- **[issue-532] Show provider data as cards until the table fits** — Tablets and narrow windows keep the provider cards, so the Mother, Status, and Actions columns are no longer cut off. Cards gain the Ancestry Hints action, the table shows difference counts for FamilySearch and WikiTree, and action buttons are larger and named for screen readers.
+
 - **[issue-528] Stopping a test run stops all of it** — Stop and server shutdown now end the whole test process tree instead of leaving Vitest workers running, and the unit test type runs only the unit suite.
 
 - **[issue-529] Accessible desktop photo actions** — Missing provider photos now show a button named for the provider, such as "Fetch photo from Ancestry", in the desktop table, and the "Use as primary" control names its provider, is marked busy while loading, and is a proper button.
