@@ -95,7 +95,7 @@ describePostgres('GEDCOM import and export against PostgreSQL', () => {
   });
 
   beforeEach(async () => {
-    await store.run('TRUNCATE person, database_info, local_override CASCADE');
+    await store.run('TRUNCATE person, database_info, local_override, source_citation CASCADE');
     vi.spyOn(databaseService, 'getDatabase').mockImplementation(id => service.getDatabase(id));
     vi.spyOn(postgresWriter, 'isConfigured').mockReturnValue(true);
     vi.spyOn(postgresWriter, 'databaseExists').mockImplementation(id => writer.databaseExists(id));
@@ -275,6 +275,87 @@ describePostgres('GEDCOM import and export against PostgreSQL', () => {
     const second = await gedcomService.importGedcom(exported, 'Round Trip Copy');
 
     await readPerson(second.rootId);
+  });
+
+  it('stores sources with their fact, replaces them on reimport and keeps them through an export', async () => {
+    const content = `0 HEAD
+1 CHAR UTF-8
+0 @I1@ INDI
+1 NAME Ada /Example/
+1 SOUR Family Bible
+2 PAGE Entry 4
+1 BIRT
+2 DATE 1800
+2 SOUR @S1@
+3 PAGE 12
+2 SOUR @S1@
+3 PAGE 11
+1 DEAT
+2 SOUR Letter
+1 BURI
+2 SOUR @S1@
+0 @I2@ INDI
+1 NAME Ben /Example/
+0 @S1@ SOUR
+1 TITL Parish Register
+1 AUTH Oldtown Parish
+1 PUBL Oldtown Press
+1 REPO @R1@
+0 @R1@ REPO
+1 NAME County Archive
+0 TRLR
+`;
+    const register = {
+      title: 'Parish Register', author: 'Oldtown Parish', publisher: 'Oldtown Press', repository: 'County Archive',
+    };
+    const inFile = [
+      { title: 'Family Bible', page: 'Entry 4' },
+      { fact: 'birth', ...register, page: '12' },
+      { fact: 'birth', ...register, page: '11' },
+      { fact: 'death', title: 'Letter' },
+      { fact: 'burial', ...register },
+    ];
+    const rows = () => store.queryAll(
+      `SELECT c.entity_type, COALESCE(e.event_type, c.entity_id) AS target, c.title, c.page
+       FROM source_citation c
+       LEFT JOIN vital_event e ON c.entity_type = 'vital_event' AND e.id::text = c.entity_id
+       WHERE c.provider = 'gedcom' ORDER BY c.citation_id`,
+    );
+
+    const { rootId } = await gedcomService.importGedcom(content, 'Sourced Tree');
+    const stored = [
+      { entity_type: 'person', target: rootId, title: 'Family Bible', page: 'Entry 4' },
+      { entity_type: 'vital_event', target: 'birth', title: 'Parish Register', page: '12' },
+      { entity_type: 'vital_event', target: 'birth', title: 'Parish Register', page: '11' },
+      { entity_type: 'vital_event', target: 'death', title: 'Letter', page: null },
+      { entity_type: 'vital_event', target: 'burial', title: 'Parish Register', page: null },
+    ];
+    expect(await rows()).toEqual(stored);
+    const tree = await service.getDatabase(rootId);
+    expect(tree[rootId].sources).toEqual(inFile);
+    expect(Object.values(tree).find(person => person.name === 'Ben Example')?.sources).toBeUndefined();
+
+    await gedcomService.importGedcom(content, 'Sourced Tree', true);
+    expect(await rows()).toEqual(stored);
+
+    const exported = await gedcomService.exportToGedcom(rootId);
+    const copy = await gedcomService.importGedcom(exported, 'Sourced Copy');
+    const { sources } = (await service.getPerson(copy.dbId, copy.rootId))!;
+    // The export writes events before the citations of the person
+    expect(sources).toEqual([...inFile.slice(1), inFile[0]]);
+    await store.run(
+      `DELETE FROM source_citation WHERE entity_id = @id
+       OR entity_id IN (SELECT id::text FROM vital_event WHERE person_id = @id)`, { id: copy.rootId },
+    );
+
+    // Dropping the burial also deletes its event, so its citation must not be left behind.
+    await store.run(
+      `INSERT INTO source_citation (citation_id, entity_type, entity_id, title, provider)
+       VALUES ('other-provider', 'person', @rootId, 'Kept', 'familysearch')`, { rootId },
+    );
+    await gedcomService.importGedcom(content.replace('1 BURI\n2 SOUR @S1@\n', ''), 'Sourced Tree', true);
+    expect(await rows()).toEqual(stored.slice(0, -1));
+    expect((await service.getPerson(rootId, rootId))?.sources).toEqual([...inFile.slice(0, -1), { title: 'Kept' }]);
   });
 
   it('preserves GEDCOM fact identities and overrides across the source migration and reimport', async () => {

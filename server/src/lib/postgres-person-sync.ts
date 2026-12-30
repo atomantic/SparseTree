@@ -1,6 +1,7 @@
 /** Provider-owned person rows synchronized during a PostgreSQL JSON rebuild. */
 
 import { createHash } from 'node:crypto';
+import type { SourceCitation } from '@fsf/shared';
 import type { QueryResultRow } from 'pg';
 import { ulid } from '../utils/ulid.ts';
 import { parseYear } from '../utils/parseYear.ts';
@@ -436,6 +437,55 @@ async function syncNotes(
   );
 }
 
+/** Citations of vital events are found through the event, so run this before stale events are deleted. */
+async function deleteSourceCitations(tx: PostgresTransaction, personIds: string[], source: string): Promise<void> {
+  await tx.run(
+    `DELETE FROM source_citation
+     WHERE provider = @source AND (
+       (entity_type = 'person' AND entity_id = ANY(@personIds::text[]))
+       OR (entity_type = 'vital_event' AND entity_id IN (
+         SELECT id::text FROM vital_event WHERE person_id = ANY(@personIds::text[])))
+     )`,
+    { personIds, source }
+  );
+}
+
+async function insertSourceCitations(
+  tx: PostgresTransaction,
+  personId: string,
+  citations: SourceCitation[],
+  source: string,
+): Promise<void> {
+  if (citations.length === 0) return;
+  const events = await tx.queryAll<{ id: string; event_type: string }>(
+    'SELECT id::text, event_type FROM vital_event WHERE person_id = @personId AND source = @source',
+    { personId, source }
+  );
+  const eventIds = new Map(events.map((event) => [event.event_type, event.id]));
+  // Readers sort by ID, so ascending IDs keep the order of the file.
+  const citationIds = citations.map(() => ulid()).sort();
+  for (const [index, citation] of citations.entries()) {
+    const eventId = citation.fact && eventIds.get(citation.fact);
+    await tx.run(
+      `INSERT INTO source_citation
+         (citation_id, entity_type, entity_id, title, author, publisher, repository, page, provider)
+       VALUES
+         (@citationId, @entityType, @entityId, @title, @author, @publisher, @repository, @page, @source)`,
+      {
+        citationId: citationIds[index],
+        entityType: eventId ? 'vital_event' : 'person',
+        entityId: eventId ?? personId,
+        title: citation.title ?? null,
+        author: citation.author ?? null,
+        publisher: citation.publisher ?? null,
+        repository: citation.repository ?? null,
+        page: citation.page ?? null,
+        source,
+      }
+    );
+  }
+}
+
 export async function syncPeople(
   tx: PostgresTransaction,
   externalIds: string[],
@@ -446,10 +496,12 @@ export async function syncPeople(
   for (const externalId of externalIds) {
     await upsertPerson(tx, externalId, personIds.get(externalId)!, database[externalId], source);
   }
+  await deleteSourceCitations(tx, externalIds.map((externalId) => personIds.get(externalId)!), source);
   for (const externalId of externalIds) {
     const personId = personIds.get(externalId)!;
     const person = database[externalId];
     await syncVitalEvents(tx, personId, person, source);
+    await insertSourceCitations(tx, personId, person.sources ?? [], source);
     await syncClaims(tx, personId, person, source);
     await syncLifeEvents(tx, personId, person.allLifeEvents ?? [], source);
     await syncNotes(tx, personId, person.notes ?? [], source);

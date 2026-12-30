@@ -15,6 +15,7 @@ import { PersonLoadError } from './PersonLoadError';
 import { UploadToFamilySearchDialog } from './UploadToFamilySearchDialog';
 import { UploadToAncestryDialog } from './UploadToAncestryDialog';
 import { ProviderDataTable } from './ProviderDataTable';
+import { SourcesSection } from './SourcesSection';
 import { LinkPlatformDialog } from './LinkPlatformDialog';
 import { RelationshipModal } from './RelationshipModal';
 import { FamilyMemberCard, RemoveRelationshipDialog, type RelationshipRemoval } from './PersonFamilyRelationship';
@@ -1005,6 +1006,8 @@ function PersonDetailPage({ dbId, personId, onRetry }: { dbId: string; personId:
               />
             )}
           </div>
+
+          <SourcesSection sources={person.sources} />
 
           {/* Audit Issues */}
           <PersonAuditIssues dbId={dbId} personId={personId} />

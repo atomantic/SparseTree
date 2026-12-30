@@ -73,6 +73,26 @@ describe('GEDCOM JSON-only import and export', () => {
     expect(databaseService.getDatabase).toHaveBeenCalledWith('01ARZ3NDEKTSV4RRFFQ69G5FAV');
   });
 
+  it('serves imported sources from JSON, once after a replacing import', async () => {
+    const app = createApp({ env: { HOST: 'localhost' } });
+    const content = gedcom
+      .replace('1 SEX F\n', '1 SEX F\n1 SOUR Family Bible\n2 PAGE Entry 4\n1 BIRT\n2 DATE 1800\n2 SOUR @S1@\n3 PAGE 12\n')
+      .replace('0 TRLR', '0 @S1@ SOUR\n1 TITL Parish Register\n0 TRLR');
+    const importTree = () => request(app).post('/api/gedcom/import')
+      .send({ dbName: 'Sourced Tree', content, replace: true }).expect(200);
+
+    await importTree();
+    await importTree();
+
+    const response = await request(app).get('/api/persons/sourced-tree/2/family').expect(200);
+    expect(response.body.data.person.sources).toEqual([
+      { title: 'Family Bible', page: 'Entry 4' },
+      { fact: 'birth', title: 'Parish Register', page: '12' },
+    ]);
+    const parent = await request(app).get('/api/persons/sourced-tree/1/family').expect(200);
+    expect(parent.body.data.person).not.toHaveProperty('sources');
+  });
+
   it('rejects an existing JSON tree by normalized ID unless replacement is explicitly true', async () => {
     const app = createApp({ env: { HOST: 'localhost' } });
     const importTree = (body: object) => request(app).post('/api/gedcom/import').send(body);

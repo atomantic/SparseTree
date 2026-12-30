@@ -65,6 +65,7 @@ vi.mock('../../hooks/usePersonFamily', async () => {
           person: {
             id: 'person-1', name, lifespan: '1900-', living: mocks.living, parents: [], spouses: [], children: [], gender: 'unknown',
             birth: { date: birthDate },
+            sources: [{ fact: 'birth', title: 'Parish Register', page: '12' }],
           },
           relatives: {}, photos: { primary: null },
         },
@@ -84,6 +85,22 @@ afterEach(() => {
   mocks.personName = 'Test Person';
   mocks.birthDate = '1900-01-01';
   mocks.living = undefined;
+});
+
+describe('PersonDetail sources', () => {
+  it('shows the sources loaded with the person', async () => {
+    getPersonOverrides.mockResolvedValue({ personOverrides: [], eventOverrides: [] });
+    getPersonClaims.mockResolvedValue([]);
+
+    render(
+      <MemoryRouter initialEntries={['/person/db-1/person-1']}>
+        <Routes><Route path="/person/:dbId/:personId" element={<PersonDetail />} /></Routes>
+      </MemoryRouter>,
+    );
+
+    const sources = await screen.findByRole('list', { name: 'Birth sources' });
+    expect(sources.textContent).toBe('Parish RegisterPage: 12');
+  });
 });
 
 describe('PersonDetail claim saving', () => {

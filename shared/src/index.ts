@@ -31,6 +31,16 @@ export interface LocalOverride {
   updatedAt?: string;
 }
 
+/** A source for a person, or for one of their vital events. */
+export interface SourceCitation {
+  fact?: 'birth' | 'death' | 'burial'; // The event it supports; absent when it covers the person
+  title?: string;
+  author?: string;
+  publisher?: string;
+  repository?: string;         // Archive or library that holds the source
+  page?: string;               // Place within the source, such as a page or entry number
+}
+
 // Person data stored in graph database
 export interface Person {
   // Identity
@@ -54,6 +64,7 @@ export interface Person {
   occupations?: string[];      // Multiple occupations/titles
   religion?: string;
   bio?: string;                // FamilySearch life sketch
+  sources?: SourceCitation[];  // In file order; only GEDCOM imports provide them
 
   // Relationships (FamilySearch IDs or canonical ULIDs)
   parents: (string | null)[];  // [fatherId, motherId] convention
@@ -186,6 +197,7 @@ export interface GedcomPerson {
   familyChildIds?: string[];  // FAM IDs where this person is a child
   familySpouseIds?: string[]; // FAM IDs where this person is a spouse
   notes?: string;
+  sources?: SourceCitation[];
 }
 
 export interface GedcomFamily {
