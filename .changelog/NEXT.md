@@ -407,3 +407,4 @@
 - **[issue-519] Faster On This Day on large trees** — The home dashboard now filters birth and death dates by month and day in the database before loading people and photos, so each load reads far fewer rows.
 
 - **[issue-521] Faster, bounded person tree requests** — The person tree endpoint loads relatives one generation at a time, stops at looping parent/child links, and limits depth to 15. An unrecognized `direction` now returns an error.
+- **[issue-520] Faster database listing and person reads** — The sidebar and dashboard load the database list in two queries instead of one per database, and person pages and searches run their lookups in parallel. Importing many ancestors also updates each database's timestamp once instead of once per person.

@@ -100,6 +100,61 @@ describePostgres('core reads from a rebuilt PostgreSQL store', () => {
     expect((await service.getPersonsBatch([mother, 'MISSING', root, father])).map(person => person.id)).toEqual([mother, root, father]);
   });
 
+  it('lists several databases in at most two queries with the same identities as getDatabaseInfo', async () => {
+    const other = await createPostgresWriter(store).rebuildDatabase({
+      rootExternalId: 'OTHER-001',
+      database: { 'OTHER-001': { name: 'Other Root', gender: 'male', living: false, parents: [], children: [] } },
+    });
+    await store.run('DELETE FROM external_identity WHERE person_id = @other', { other: other.rootPersonId });
+    await store.run(`UPDATE database_info SET updated_at = '2001-01-01T00:00:00Z' WHERE db_id = @root`, { root });
+    await store.run(`UPDATE database_info SET updated_at = '2002-01-01T00:00:00Z' WHERE db_id = @other`, { other: other.rootPersonId });
+    await store.run(`INSERT INTO external_identity (person_id, source, external_id, confidence) VALUES
+      (@root, 'wikitree', 'Example-1', 0.5), (@root, 'familysearch', 'ROOT-ALT', 0.1)`, { root });
+    const database = createPostgresDatabase(store);
+    const queryAll = vi.spyOn(store, 'queryAll');
+    const queryOne = vi.spyOn(store, 'queryOne');
+
+    const listed = await database.listDatabases();
+
+    expect(queryAll.mock.calls.length + queryOne.mock.calls.length).toBeLessThanOrEqual(2);
+    expect(listed.map(info => info.id)).toEqual([other.rootPersonId, root]);
+    expect(listed).toEqual([await database.getDatabaseInfo(other.rootPersonId), await database.getDatabaseInfo(root)]);
+    expect(listed[1].externalIds).toEqual({ familysearch: 'ROOT-001', wikitree: 'Example-1' });
+    expect(listed[0].externalIds).toBeUndefined();
+  });
+
+  it('lists no databases without querying identities', async () => {
+    await store.run('TRUNCATE database_info CASCADE');
+    const queryAll = vi.spyOn(store, 'queryAll');
+    expect(await createPostgresDatabase(store).listDatabases()).toEqual([]);
+    expect(queryAll).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs the independent person batch queries concurrently', async () => {
+    const queryAll = store.queryAll;
+    let inFlight = 0;
+    let peak = 0;
+    vi.spyOn(store, 'queryAll').mockImplementation(async (sql, params) => {
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await new Promise(resolve => setTimeout(resolve, 5));
+      try { return await queryAll(sql, params); } finally { inFlight -= 1; }
+    });
+    const persons = await createPostgresDatabase(store).getPersonsBatch([root]);
+    expect(persons.map(person => person.id)).toEqual([root]);
+    expect(peak).toBe(6);
+  });
+
+  it('rejects once when one of the concurrent person reads fails', async () => {
+    const queryAll = store.queryAll;
+    const failure = new Error('connection lost');
+    vi.spyOn(store, 'queryAll').mockImplementation(async (sql, params) => {
+      if (sql.includes('vital_event_effective')) throw failure;
+      return queryAll(sql, params);
+    });
+    await expect(createPostgresDatabase(store).getPersonsBatch([root])).rejects.toBe(failure);
+  });
+
   it('reserves explicit parent roles before filling vacancies with additional parents', async () => {
     await store.run("DELETE FROM parent_edge WHERE child_id = @root AND parent_role = 'father'", { root });
     expect((await service.getPerson(root, root))?.parents).toEqual([null, mother]);

@@ -86,6 +86,28 @@ describePostgres('PostgreSQL schema baseline', () => {
     ]);
   });
 
+  it('touches each affected database once per membership statement and only those databases', async () => {
+    await pool.query(`INSERT INTO person (person_id, display_name) VALUES ('touch-a', 'A'), ('touch-b', 'B'),
+      ('touch-1', 'One'), ('touch-2', 'Two'), ('touch-3', 'Three'), ('touch-4', 'Four')`);
+    await pool.query(`INSERT INTO database_info (db_id, root_id, updated_at) VALUES
+      ('touch-db-a', 'touch-a', '2001-01-01T00:00:00Z'), ('touch-db-b', 'touch-b', '2001-01-01T00:00:00Z')`);
+    await pool.query(`INSERT INTO database_membership (db_id, person_id) VALUES
+      ('touch-db-a', 'touch-1'), ('touch-db-a', 'touch-2'), ('touch-db-a', 'touch-3')`);
+    const touched = await pool.query<{ db_id: string; updated: boolean }>(
+      `SELECT db_id, updated_at > '2001-01-01T00:00:00Z'::timestamptz AS updated
+       FROM database_info WHERE db_id LIKE 'touch-db-%' ORDER BY db_id`,
+    );
+    expect(touched.rows).toEqual([{ db_id: 'touch-db-a', updated: true }, { db_id: 'touch-db-b', updated: false }]);
+  });
+
+  it('defines the membership touch trigger as a statement-level trigger', async () => {
+    const trigger = await pool.query<{ row_level: number }>(
+      `SELECT tgtype & 1 AS row_level FROM pg_trigger
+       WHERE tgname = 'trg_database_membership_insert' AND tgrelid = 'database_membership'::regclass`,
+    );
+    expect(trigger.rows).toEqual([{ row_level: 0 }]);
+  });
+
   it('uses PostgreSQL-native booleans, timestamps, JSON, and indexed tsvectors', async () => {
     const columns = await pool.query<{ table_name: string; column_name: string; data_type: string }>(
       `SELECT table_name, column_name, data_type
