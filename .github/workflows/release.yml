@@ -133,10 +133,8 @@ jobs:
           REMAINDER=""
           if [ -f .changelog/NEXT.md ]; then
             MAIN_NEXT=$(cat .changelog/NEXT.md)
-            if [ "$MAIN_NEXT" = "$RELEASED" ]; then
-              REMAINDER=""
-            elif [[ "$MAIN_NEXT" == "$RELEASED"* ]]; then
-              # main has entries added after the release: keep them in NEXT.md
+            if [[ "$MAIN_NEXT" == "$RELEASED"* ]]; then
+              # Entries added after the release, without leading blank lines: keep them in NEXT.md
               REMAINDER="${MAIN_NEXT#"$RELEASED"}"
               REMAINDER="${REMAINDER#"${REMAINDER%%[![:space:]]*}"}"
             else
@@ -146,7 +144,7 @@ jobs:
           fi
 
           cp "$RUNNER_TEMP/release-notes.md" "$VERSIONED_FILE"
-          if [ -n "$(printf '%s' "$REMAINDER" | tr -d '[:space:]')" ]; then
+          if [ -n "$REMAINDER" ]; then
             printf '# Unreleased Changes\n\n%s\n' "$REMAINDER" > .changelog/NEXT.md
           elif [ -f .changelog/NEXT.md ]; then
             git rm -q .changelog/NEXT.md
