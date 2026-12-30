@@ -419,3 +419,5 @@
 - **[issue-526] Keep release and browser test setup in step with NEXT.md** — The release workflow reads `.changelog/NEXT.md` when it is pushed without `/release`, and archives it on `main` without losing later entries. Browser tests no longer fail when `SPARSETREE_API_TOKEN` is set, `playwright-report/` stays out of `git status`, and a stray `test.only` fails the browser CI run.
 
 - **[issue-527] Browser launch works on Linux and follows your port settings** — The browser start script finds Chrome or Chromium on macOS and Linux (or uses `CHROME`) and says why when it cannot. The server honors `CDP_PORT` and `SHARED_CDP_PORTS`, and launching from the web UI no longer opens a second app tab.
+
+- **[issue-528] Stopping a test run stops all of it** — Stop and server shutdown now end the whole test process tree instead of leaving Vitest workers running, and the unit test type runs only the unit suite.
