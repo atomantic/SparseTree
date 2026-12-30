@@ -8,10 +8,10 @@ export default defineConfig({
     exclude: ['tests/scraper/**', 'node_modules/**'],
     coverage: {
       provider: 'v8',
-      include: ['lib/**/*.js', 'server/src/**/*.ts'],
+      include: ['server/src/**/*.ts'],
       exclude: ['**/*.spec.ts', '**/*.test.ts', '**/node_modules/**'],
       reporter: ['text', 'html', 'lcov', 'json-summary'],
-      reportsDirectory: './client/public/code-coverage',
+      reportsDirectory: './coverage',
     },
     testTimeout: 30000,
     hookTimeout: 30000,
