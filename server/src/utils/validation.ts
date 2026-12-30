@@ -77,3 +77,9 @@ export function pickFields<T extends Record<string, unknown>>(
   }
   return result;
 }
+
+/** Parse a `depth` query value, using the default when absent and clamping it to 1..max. */
+export function parseDepth(value: unknown, fallback: number, max: number): number {
+  const depth = parseInt(value as string, 10);
+  return Number.isNaN(depth) ? fallback : Math.min(Math.max(depth, 1), max);
+}

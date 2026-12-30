@@ -1,14 +1,9 @@
 import { createRouter } from '../lib/http.ts';
 import { ancestryTreeService } from '../services/ancestry-tree.service.ts';
+import { parseDepth } from '../utils/validation.ts';
 import type { ExpandAncestryRequest } from '@fsf/shared';
 
 export const ancestryTreeRouter = createRouter();
-
-/** Parse a `depth` query value, using the default when absent and clamping it to 1..max. */
-function parseDepth(value: unknown, fallback: number, max: number): number {
-  const depth = parseInt(value as string, 10);
-  return Number.isNaN(depth) ? fallback : Math.min(Math.max(depth, 1), max);
-}
 
 // GET /api/ancestry-tree/:dbId/:personId - Get ancestry tree for a person
 // Query params: depth (default 4, 1..15)
