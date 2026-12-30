@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   processAncestryHints: vi.fn(),
   refreshFromProvider: vi.fn(),
   toastError: vi.fn(),
+  living: undefined as boolean | undefined,
   reload: vi.fn().mockResolvedValue(undefined),
   personName: 'Test Person',
   birthDate: '1900-01-01',
@@ -62,7 +63,7 @@ vi.mock('../../hooks/usePersonFamily', async () => {
       return {
         family: {
           person: {
-            id: 'person-1', name, lifespan: '1900-1980', parents: [], spouses: [], children: [], gender: 'unknown',
+            id: 'person-1', name, lifespan: '1900-', living: mocks.living, parents: [], spouses: [], children: [], gender: 'unknown',
             birth: { date: birthDate },
           },
           relatives: {}, photos: { primary: null },
@@ -82,6 +83,7 @@ afterEach(() => {
   vi.clearAllMocks();
   mocks.personName = 'Test Person';
   mocks.birthDate = '1900-01-01';
+  mocks.living = undefined;
 });
 
 describe('PersonDetail claim saving', () => {
@@ -234,4 +236,26 @@ it('reports the provider error when the refresh after processing hints fails', a
   ));
   expect(mocks.refreshFromProvider).toHaveBeenCalledWith('tree-1', 'person-1', 'ancestry');
   expect((processHints as HTMLButtonElement).disabled).toBe(false);
+});
+
+describe('PersonDetail death label', () => {
+  it.each([
+    [false, 'Unknown'],
+    [true, 'Living'],
+  ] as const)('labels a missing death date for living=%s as %s', async (living, label) => {
+    mocks.living = living;
+    getPersonOverrides.mockResolvedValue({ personOverrides: [], eventOverrides: [] });
+    getPersonClaims.mockResolvedValue([]);
+
+    render(
+      <MemoryRouter initialEntries={['/person/db-1/person-1']}>
+        <Routes><Route path="/person/:dbId/:personId" element={<PersonDetail />} /></Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText('Test Person');
+    expect(screen.getByText(`1900-${label}`)).toBeTruthy();
+    expect(screen.getAllByText(label).length).toBeGreaterThan(0);
+    expect(screen.queryByText(label === 'Living' ? 'Unknown' : 'Living')).toBeNull();
+  });
 });
