@@ -61,7 +61,8 @@ module.exports = {
         UI_PORT: PORTS.UI,
         // CDP ports of externally-managed browsers to reuse (e.g. PortOS on
         // 5556). When one is up, start.sh skips launching our own Chrome.
-        SHARED_CDP_PORTS: '5556'
+        // The server reads the same variable; empty means no shared browsers.
+        SHARED_CDP_PORTS: process.env.SHARED_CDP_PORTS ?? '5556'
       }
     }
   ]

@@ -48,10 +48,12 @@ For server-only development with file watching, run `npm run dev -w server`
 after building the shared package. The workspace build checks the server, shared
 package, and CLI scripts for TypeScript syntax that requires transformation.
 
-To restart after config changes:
+To apply changes to `ecosystem.config.cjs` (script, args, interpreter, env), recreate the processes.
+`pm2 restart` keeps the values the process was first registered with:
 
 ```bash
-pm2 restart ecosystem.config.cjs
+pm2 delete ecosystem.config.cjs --silent
+pm2 start ecosystem.config.cjs
 ```
 
 **Note:** Don't use `pm2 kill` or `pm2 delete all` as this server may have multiple PM2 apps running.
@@ -236,6 +238,13 @@ CDP_PORT=9920 ./.browser/start.sh
 
 The browser profile is stored in `.browser/data/` to persist logins.
 
+The script finds Chrome or Chromium on macOS and Linux. These environment variables change its behavior:
+
+- `CHROME`: path or command name of the browser to launch
+- `CDP_PORT`: port for the browser SparseTree launches (default `9920`)
+- `SHARED_CDP_PORTS`: ports of already-running browsers to reuse, separated by spaces or commas (default `5556`; empty for none)
+- `OPEN_APP_TAB=0`: do not open the web UI in a tab
+
 ### Connect via Web UI
 
 1. Navigate to `/settings/browser`
@@ -245,7 +254,8 @@ The browser profile is stored in `.browser/data/` to persist logins.
 ### CDP Configuration
 
 - Default port: `9920`
-- Config file: `data/browser-config.json`
+- The server takes its defaults from `CDP_PORT` and `SHARED_CDP_PORTS`
+- Config file: `data/browser-config.json` (saved values override the environment)
 - Auto-connect: Can be enabled to connect on server start
 
 ## Git Workflow
@@ -267,26 +277,22 @@ git pull --rebase --autostash && git push
 
 ```bash
 # 1. Bump version in package.json
-# 2. Ensure .changelog/v{major}.{minor}.x.md is up to date
+# 2. Rename .changelog/NEXT.md to .changelog/v{version}.md (/release does steps 1 and 2)
 # 3. Push to main, then trigger release:
 git push origin main:release
 ```
 
-The release workflow will create a GitHub Release, archive the changelog on `main`, and fast-forward the `release` branch to match.
+The release workflow creates a GitHub Release from those notes. If `NEXT.md` was not renamed, the workflow releases its contents and archives them on `main`.
 
 ### Commit Guidelines
 
 - Create commits after each feature or bug fix
 - Run lint before committing
-- Update `.changelog/v{major}.{minor}.x.md` with changes
+- Add an entry to `.changelog/NEXT.md` for each change
 
 ### Release Changelog
 
-All release notes are maintained in `.changelog/v{major}.{minor}.x.md` files:
-
-1. Add entries under appropriate emoji sections during development
-2. Keep version as `0.3.x` (CI replaces with actual version on release)
-3. Final review before pushing to `release`
+Unreleased changes accumulate in `.changelog/NEXT.md`. Each release keeps its notes in `.changelog/v{version}.md`.
 
 See `.changelog/README.md` for detailed format.
 

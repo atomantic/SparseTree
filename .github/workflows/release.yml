@@ -10,6 +10,7 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     # Skip version bump commits
     if: "!contains(github.event.head_commit.message, '[skip ci]')"
 
@@ -31,62 +32,69 @@ jobs:
 
       - name: Get version from package.json
         id: package-version
-        run: echo "version=$(node -p "require('./package.json').version")" >> $GITHUB_OUTPUT
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
 
       - name: Check if tag exists
         id: tag-check
         run: |
           if git rev-parse "v${{ steps.package-version.outputs.version }}" >/dev/null 2>&1; then
-            echo "exists=true" >> $GITHUB_OUTPUT
+            echo "exists=true" >> "$GITHUB_OUTPUT"
           else
-            echo "exists=false" >> $GITHUB_OUTPUT
+            echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Generate changelog
         id: changelog
         if: steps.tag-check.outputs.exists == 'false'
+        env:
+          VERSION: ${{ steps.package-version.outputs.version }}
         run: |
-          VERSION="${{ steps.package-version.outputs.version }}"
-          MAJOR_MINOR=$(echo $VERSION | cut -d. -f1-2)
+          set -euo pipefail
+          EXACT_FILE=".changelog/v${VERSION}.md"
+          NEXT_FILE=".changelog/NEXT.md"
+          NOTES="$RUNNER_TEMP/release-notes.md"
 
-          # Try exact version first (e.g., v0.10.5.md), then minor.x pattern (e.g., v0.10.x.md)
-          CHANGELOG_FILE_EXACT=".changelog/v${VERSION}.md"
-          CHANGELOG_FILE_PATTERN=".changelog/v${MAJOR_MINOR}.x.md"
-
-          if [ -f "$CHANGELOG_FILE_EXACT" ]; then
-            # Use exact version changelog
-            CHANGELOG=$(cat "$CHANGELOG_FILE_EXACT")
-          elif [ -f "$CHANGELOG_FILE_PATTERN" ]; then
-            # Use minor version pattern changelog (e.g., v0.10.x.md)
-            CHANGELOG=$(cat "$CHANGELOG_FILE_PATTERN")
-            # Replace version placeholder with actual version
-            CHANGELOG=$(echo "$CHANGELOG" | sed "s/v${MAJOR_MINOR}.x/v${VERSION}/g" | sed "s/${MAJOR_MINOR}.x/${VERSION}/g")
+          if [ -f "$EXACT_FILE" ]; then
+            # Finalized changelog for this exact version (written by /release)
+            SOURCE=exact
+            cp "$EXACT_FILE" "$NOTES"
+          elif [ -f "$NEXT_FILE" ]; then
+            # Unreleased notes pushed without /release: finalize the heading here.
+            # The raw copy is kept so the archive step can split off later entries.
+            SOURCE=next
+            cp "$NEXT_FILE" "$RUNNER_TEMP/released-next.md"
+            sed "1s/^# Unreleased Changes$/# Release v${VERSION}\n\nReleased: $(date +%Y-%m-%d)/" "$NEXT_FILE" > "$NOTES"
           else
             # Fallback: Generate changelog from commits (exclude [skip ci] commits)
+            SOURCE=git-log
             PREV_TAG=$(git describe --tags --abbrev=0 2>/dev/null || git rev-list --max-parents=0 HEAD)
-            COMMIT_LOG=$(git log $PREV_TAG..HEAD --pretty=format:"- %s" --no-merges | grep -v "\[skip ci\]" | head -50)
+            COMMIT_LOG=$(git log "$PREV_TAG..HEAD" --pretty=format:"- %s" --no-merges | grep -v "\[skip ci\]" | head -50 || true)
 
-            # Create a basic changelog structure
-            CHANGELOG="# Release v${VERSION}
-
-          ## Changes
-
-          ${COMMIT_LOG}
-
-          ## Installation
-
-          \`\`\`bash
-          git clone https://github.com/atomantic/SparseTree.git
-          cd SparseTree
-          npm run install:all
-          pm2 start ecosystem.config.cjs
-          \`\`\`"
+            printf '%s\n' \
+              "# Release v${VERSION}" \
+              "" \
+              "## Changes" \
+              "" \
+              "${COMMIT_LOG}" \
+              "" \
+              "## Installation" \
+              "" \
+              '```bash' \
+              'git clone https://github.com/atomantic/SparseTree.git' \
+              'cd SparseTree' \
+              'npm install && npm run build' \
+              'pm2 start ecosystem.config.cjs' \
+              '```' > "$NOTES"
           fi
 
-          # Handle multiline output
-          echo "changelog<<EOF" >> $GITHUB_OUTPUT
-          echo "$CHANGELOG" >> $GITHUB_OUTPUT
-          echo "EOF" >> $GITHUB_OUTPUT
+          # Random delimiter so changelog text can never close the output block early
+          DELIM="EOF_$(openssl rand -hex 16)"
+          {
+            printf 'changelog<<%s\n' "$DELIM"
+            cat "$NOTES"
+            printf '\n%s\n' "$DELIM"
+          } >> "$GITHUB_OUTPUT"
+          printf 'source=%s\n' "$SOURCE" >> "$GITHUB_OUTPUT"
 
       - name: Create Release
         if: steps.tag-check.outputs.exists == 'false'
@@ -101,29 +109,55 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Archive changelog on main
-        if: steps.tag-check.outputs.exists == 'false'
+        if: steps.tag-check.outputs.exists == 'false' && steps.changelog.outputs.source == 'next'
+        env:
+          VERSION: ${{ steps.package-version.outputs.version }}
+          RELEASED_SHA: ${{ github.sha }}
         run: |
-          CURRENT_VERSION=${{ steps.package-version.outputs.version }}
-          MAJOR=$(echo $CURRENT_VERSION | cut -d. -f1)
-          MINOR=$(echo $CURRENT_VERSION | cut -d. -f2)
-          MAJOR_MINOR="$MAJOR.$MINOR"
+          set -euo pipefail
+          VERSIONED_FILE=".changelog/v${VERSION}.md"
 
-          PATTERN_FILE=".changelog/v${MAJOR_MINOR}.x.md"
-          VERSIONED_FILE=".changelog/v${CURRENT_VERSION}.md"
+          git fetch origin main
+          MAIN_MOVED=true
+          if [ "$(git rev-parse origin/main)" = "$RELEASED_SHA" ]; then
+            MAIN_MOVED=false
+          fi
+          git checkout -B main origin/main
 
-          if [ -f "$PATTERN_FILE" ]; then
-            # Archive directly on main so release never diverges
-            git fetch origin main
-            git checkout main
+          if git cat-file -e "origin/main:${VERSIONED_FILE}" 2>/dev/null; then
+            echo "${VERSIONED_FILE} already exists on main; skipping archive"
+            exit 0
+          fi
 
-            git mv "$PATTERN_FILE" "$VERSIONED_FILE"
-            sed -i.bak "s/v${MAJOR_MINOR}\.x/v${CURRENT_VERSION}/g; s/${MAJOR_MINOR}\.x/${CURRENT_VERSION}/g; s/YYYY-MM-DD/$(date +%Y-%m-%d)/g" "$VERSIONED_FILE"
-            rm "${VERSIONED_FILE}.bak"
+          RELEASED=$(cat "$RUNNER_TEMP/released-next.md")
+          REMAINDER=""
+          if [ -f .changelog/NEXT.md ]; then
+            MAIN_NEXT=$(cat .changelog/NEXT.md)
+            if [[ "$MAIN_NEXT" == "$RELEASED"* ]]; then
+              # Entries added after the release, without leading blank lines: keep them in NEXT.md
+              REMAINDER="${MAIN_NEXT#"$RELEASED"}"
+              REMAINDER="${REMAINDER#"${REMAINDER%%[![:space:]]*}"}"
+            else
+              echo "::warning::main's NEXT.md does not start with the released notes; skipping archive so no entries are lost"
+              exit 0
+            fi
+          fi
 
-            git add "$VERSIONED_FILE"
-            git commit -m "docs: archive changelog for v${CURRENT_VERSION} [skip ci]"
-            git push origin main
+          cp "$RUNNER_TEMP/release-notes.md" "$VERSIONED_FILE"
+          if [ -n "$REMAINDER" ]; then
+            printf '# Unreleased Changes\n\n%s\n' "$REMAINDER" > .changelog/NEXT.md
+          elif [ -f .changelog/NEXT.md ]; then
+            git rm -q .changelog/NEXT.md
+          fi
 
-            # Fast-forward release to match main
+          git add -A .changelog
+          git commit -m "docs: archive changelog for v${VERSION} [skip ci]"
+          git push origin main
+
+          # Fast-forward release only when main was still at the released commit,
+          # so release never gets commits that were not part of this release.
+          if [ "$MAIN_MOVED" = true ]; then
+            echo "main moved past the released commit; leaving release branch unchanged"
+          else
             git push origin main:release
           fi

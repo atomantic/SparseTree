@@ -60,11 +60,13 @@ A brief summary of the release.
 
 ## Workflow Integration
 
-The GitHub Actions release workflow (`.github/workflows/release.yml`) automatically:
+The GitHub Actions release workflow (`.github/workflows/release.yml`) runs when a commit is pushed to `release`, and uses the first changelog source it finds:
 
-1. Checks for a changelog file matching the version in `package.json`
-2. If found, uses it as the GitHub release description
-3. If not found, falls back to generating a simple changelog from git commits
+1. `.changelog/v{version}.md` for the version in `package.json` (written by `/release`)
+2. `.changelog/NEXT.md`, if it exists. The workflow changes its `# Unreleased Changes` heading to `# Release v{version}` and adds a `Released:` date
+3. Otherwise, a simple changelog generated from git commits since the previous tag
+
+When the source is `NEXT.md`, the workflow also archives the released notes to `.changelog/v{version}.md` on `main`, unless that file already exists there. Entries added to `main`'s `NEXT.md` after the release stay in `NEXT.md`. If `main` is still at the released commit, `release` is then fast-forwarded to include the archive commit; otherwise `release` is left alone so it never picks up unreleased work.
 
 ## Development Workflow
 

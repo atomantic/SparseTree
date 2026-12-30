@@ -52,6 +52,16 @@ interface RootRow {
   person_count: number;
 }
 
+interface IdentityRow {
+  person_id: string;
+  source: string;
+  external_id: string;
+}
+
+const rootSelect = `SELECT d.db_id, d.root_id, COALESCE(p.display_name, d.root_name) AS root_name,
+  d.source_provider, d.max_generations, d.is_sample, d.person_count
+  FROM database_info d LEFT JOIN person_effective p ON p.person_id = d.root_id`;
+
 export function createPostgresDatabase(
   store: PostgresStore,
   hasPhoto: (id: string) => boolean = () => false,
@@ -77,19 +87,14 @@ export function createPostgresDatabase(
     return row?.db_id ?? null;
   };
 
-  const getDatabaseInfo = async (id: string): Promise<DatabaseInfo> => {
-    const dbId = await resolveDbId(id);
-    const row = await store.queryOne<RootRow>(
-      `SELECT d.db_id, d.root_id, COALESCE(p.display_name, d.root_name) AS root_name,
-              d.source_provider, d.max_generations, d.is_sample, d.person_count
-       FROM database_info d LEFT JOIN person_effective p ON p.person_id = d.root_id
-       WHERE d.db_id = @dbId`, { dbId },
-    );
-    if (!row) throw new DatabaseNotFoundError(`Database ${id} not found`);
-    const identities = await store.queryAll<{ source: string; external_id: string }>(
-      'SELECT source, external_id FROM external_identity WHERE person_id = @personId ORDER BY source, confidence ASC',
-      { personId: row.root_id },
-    );
+  // Ordered by confidence, so the last identity per source wins in toDatabaseInfo.
+  const rootIdentities = (rootIds: string[]) => store.queryAll<IdentityRow>(
+    'SELECT person_id, source, external_id FROM external_identity WHERE person_id = ANY(@rootIds::text[]) ORDER BY source, confidence ASC',
+    { rootIds },
+  );
+
+  const toDatabaseInfo = (row: RootRow, allIdentities: IdentityRow[]): DatabaseInfo => {
+    const identities = allIdentities.filter(identity => identity.person_id === row.root_id);
     const externalIds = Object.fromEntries(identities.map(identity => [identity.source, identity.external_id]));
     return {
       id: row.root_id, filename: `root-${row.root_id}.json`, rootId: row.root_id,
@@ -100,6 +105,13 @@ export function createPostgresDatabase(
       sourceProvider: row.source_provider ?? undefined, isSample: row.is_sample,
       hasPhoto: hasPhoto(row.root_id),
     };
+  };
+
+  const getDatabaseInfo = async (id: string): Promise<DatabaseInfo> => {
+    const dbId = await resolveDbId(id);
+    const row = await store.queryOne<RootRow>(`${rootSelect} WHERE d.db_id = @dbId`, { dbId });
+    if (!row) throw new DatabaseNotFoundError(`Database ${id} not found`);
+    return toDatabaseInfo(row, await rootIdentities([row.root_id]));
   };
 
   const ancestorIds = async (rootId: string, depth: number): Promise<string[]> => {
@@ -117,48 +129,51 @@ export function createPostgresDatabase(
     // One array parameter also supports graphs larger than PostgreSQL's bind limit.
     const params = { personIds };
 
-    // Batch: Base person info
-    const persons = await store.queryAll<{
-      person_id: string;
-      display_name: string;
-      birth_name: string | null;
-      gender: string | null;
-      living: boolean;
-      bio: string | null;
-    }>(`SELECT person_id, display_name, birth_name, gender, living, bio FROM person_effective WHERE person_id = ANY(@personIds::text[])`, params);
+    // The six reads are independent, so they run concurrently on the pool.
+    const [persons, vitalEvents, parentMap, childEdges, spouseEdges, claims] = await Promise.all([
+      // Base person info
+      store.queryAll<{
+        person_id: string;
+        display_name: string;
+        birth_name: string | null;
+        gender: string | null;
+        living: boolean;
+        bio: string | null;
+      }>(`SELECT person_id, display_name, birth_name, gender, living, bio FROM person_effective WHERE person_id = ANY(@personIds::text[])`, params),
 
-    // Batch: Vital events
-    const vitalEvents = await store.queryAll<{
-      person_id: string;
-      event_type: string;
-      date_original: string | null;
-      date_year: number | null;
-      date_formal: string | null;
-      place: string | null;
-      place_id: string | null;
-    }>(`SELECT person_id, event_type, date_original, date_year, date_formal, place, place_id FROM vital_event_effective WHERE person_id = ANY(@personIds::text[])`, params);
+      // Vital events
+      store.queryAll<{
+        person_id: string;
+        event_type: string;
+        date_original: string | null;
+        date_year: number | null;
+        date_formal: string | null;
+        place: string | null;
+        place_id: string | null;
+      }>(`SELECT person_id, event_type, date_original, date_year, date_formal, place, place_id FROM vital_event_effective WHERE person_id = ANY(@personIds::text[])`, params),
 
-    const parentMap = await loadParentSlots(store, personIds);
+      loadParentSlots(store, personIds),
 
-    // Batch: Child edges
-    const childEdges = await store.queryAll<{
-      parent_id: string;
-      child_id: string;
-    }>(`SELECT parent_id, child_id FROM parent_edge WHERE parent_id = ANY(@personIds::text[])`, params);
+      // Child edges
+      store.queryAll<{
+        parent_id: string;
+        child_id: string;
+      }>(`SELECT parent_id, child_id FROM parent_edge WHERE parent_id = ANY(@personIds::text[])`, params),
 
-    // Batch: Spouse edges
-    const spouseEdges = await store.queryAll<{
-      person1_id: string;
-      person2_id: string;
-    }>(`SELECT person1_id, person2_id FROM spouse_edge WHERE person1_id = ANY(@personIds::text[]) OR person2_id = ANY(@personIds::text[])`, params);
+      // Spouse edges
+      store.queryAll<{
+        person1_id: string;
+        person2_id: string;
+      }>(`SELECT person1_id, person2_id FROM spouse_edge WHERE person1_id = ANY(@personIds::text[]) OR person2_id = ANY(@personIds::text[])`, params),
 
-    // Batch: Claims
-    const claims = await store.queryAll<{
-      person_id: string;
-      predicate: string;
-      value_text: string | null;
-    }>(`SELECT c.person_id, c.predicate, c.value_text FROM claim_effective c
-       WHERE c.person_id = ANY(@personIds::text[])`, params);
+      // Claims
+      store.queryAll<{
+        person_id: string;
+        predicate: string;
+        value_text: string | null;
+      }>(`SELECT c.person_id, c.predicate, c.value_text FROM claim_effective c
+       WHERE c.person_id = ANY(@personIds::text[])`, params),
+    ]);
 
     // Build lookup maps
     const childMap = new Map<string, string[]>();
@@ -300,10 +315,10 @@ export function createPostgresDatabase(
   return {
     resolveDbId,
     async listDatabases(): Promise<DatabaseInfo[]> {
-      const rows = await store.queryAll<{ db_id: string }>('SELECT db_id FROM database_info ORDER BY updated_at DESC');
-      const result: DatabaseInfo[] = [];
-      for (const row of rows) result.push(await getDatabaseInfo(row.db_id));
-      return result;
+      const rows = await store.queryAll<RootRow>(`${rootSelect} ORDER BY d.updated_at DESC`);
+      if (!rows.length) return [];
+      const identities = await rootIdentities(rows.map(row => row.root_id));
+      return rows.map(row => toDatabaseInfo(row, identities));
     },
     getDatabaseInfo,
     getDatabase,

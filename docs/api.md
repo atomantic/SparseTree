@@ -268,6 +268,7 @@ canonical person also clears decisions about that person and their links.
 |--------|------|-------------|
 | GET | `/api/test-runner/status` | Get the current test run status |
 | GET | `/api/test-runner/reports` | Check which test reports exist |
+| GET | `/api/test-runner/reports/code-coverage/index.html` | Generated HTML coverage report from `coverage/` (403 in production, like all test-runner routes) |
 | POST | `/api/test-runner/run/:type` | Start a `unit` or `code-coverage` test run |
 | POST | `/api/test-runner/stop` | Stop the current test run |
 | GET | `/api/test-runner/events` | SSE: Test output and progress |

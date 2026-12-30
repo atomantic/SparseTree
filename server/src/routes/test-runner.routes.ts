@@ -1,5 +1,5 @@
-import { createRouter } from '../lib/http.ts';
-import { testRunnerService } from '../services/test-runner.service.ts';
+import { createRouter, staticFiles } from '../lib/http.ts';
+import { COVERAGE_DIR, testRunnerService } from '../services/test-runner.service.ts';
 import { logger } from '../lib/logger.ts';
 
 export const testRunnerRouter = createRouter();
@@ -12,6 +12,9 @@ testRunnerRouter.use((_req, res, next) => {
   }
   next();
 });
+
+// GET /api/test-runner/reports/code-coverage/* - The generated HTML coverage report
+testRunnerRouter.use('/reports/code-coverage', staticFiles(COVERAGE_DIR));
 
 // GET /api/test-runner/status - Get current test run status
 testRunnerRouter.get('/status', (_req, res) => {
