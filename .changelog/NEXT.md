@@ -403,3 +403,5 @@
 - **[issue-517] Faster browsing without PostgreSQL** — Tree files are now read in the background and kept in memory until they change, so the dashboard and tree views no longer re-read them on every request.
 
 - **[issue-518] Faster filtered search** — Location and birth-year filters now read vital events only for the people being searched, instead of everyone in every tree.
+
+- **[issue-519] Faster On This Day on large trees** — The home dashboard now filters birth and death dates by month and day in the database before loading people and photos, so each load reads far fewer rows.
