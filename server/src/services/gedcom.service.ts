@@ -11,6 +11,12 @@ import { isPossiblyLiving } from '../utils/isPossiblyLiving.ts';
 import { DATA_DIR, resolveInside } from '../utils/paths.ts';
 import { databaseService } from './database.service.ts';
 
+/** A note being collected; CONT and CONC lines one level below it extend it. */
+type Note = { level: number; text: string };
+
+/** Line breaks in exported text. A JS `.` also stops at U+2028 and U+2029. */
+const LINE_BREAK = /\r\n|[\r\n\u2028\u2029]/;
+
 function existingTreeError(dbId: string): Error {
   return Object.assign(new Error(`A tree named "${dbId}" already exists.`), { status: 409 });
 }
@@ -74,10 +80,10 @@ export const gedcomService = {
       if (redacted) {
         lines.push('1 NAME Living //');
       } else if (person.name) {
-        const nameParts = parseNameParts(person.name);
-        lines.push(`1 NAME ${nameParts.given || ''} /${nameParts.surname || ''}/`);
-        if (nameParts.given) lines.push(`2 GIVN ${nameParts.given}`);
-        if (nameParts.surname) lines.push(`2 SURN ${nameParts.surname}`);
+        // The preferred name goes first
+        for (const name of new Set([person.name, ...(person.aliases ?? [])])) {
+          lines.push(...nameLines(name));
+        }
       }
 
       // Gender
@@ -87,44 +93,21 @@ export const gedcomService = {
       }
 
       if (!redacted) {
-        // Birth
-        if (person.birth) {
-          lines.push('1 BIRT');
-          if (person.birth.date) lines.push(`2 DATE ${person.birth.date}`);
-          if (person.birth.place) lines.push(`2 PLAC ${person.birth.place}`);
+        const events = [['BIRT', person.birth], ['DEAT', person.death], ['BURI', person.burial]] as const;
+        for (const [tag, event] of events) {
+          if (!event) continue;
+          lines.push(`1 ${tag}`);
+          if (event.date) lines.push(`2 DATE ${singleLine(event.date)}`);
+          if (event.place) lines.push(`2 PLAC ${singleLine(event.place)}`);
         }
 
-        // Death
-        if (person.death) {
-          lines.push('1 DEAT');
-          if (person.death.date) lines.push(`2 DATE ${person.death.date}`);
-          if (person.death.place) lines.push(`2 PLAC ${person.death.place}`);
-        }
-
-        // Burial
-        if (person.burial) {
-          lines.push('1 BURI');
-          if (person.burial.date) lines.push(`2 DATE ${person.burial.date}`);
-          if (person.burial.place) lines.push(`2 PLAC ${person.burial.place}`);
-        }
-
-        // Occupation
-        if (person.occupation) {
-          lines.push(`1 OCCU ${person.occupation}`);
+        const occupations = person.occupations?.length ? person.occupations : [person.occupation];
+        for (const occupation of occupations) {
+          if (occupation) lines.push(`1 OCCU ${singleLine(occupation)}`);
         }
 
         // Note (bio)
-        if (person.bio) {
-          lines.push('1 NOTE');
-          const bioLines = splitLongText(person.bio, 70);
-          for (let i = 0; i < bioLines.length; i++) {
-            if (i === 0) {
-              lines.push(`2 CONT ${bioLines[i]}`);
-            } else {
-              lines.push(`2 CONC ${bioLines[i]}`);
-            }
-          }
-        }
+        if (person.bio) lines.push(...noteLines(person.bio));
       }
 
       // Family links as child
@@ -173,16 +156,30 @@ export const gedcomService = {
 
     let currentRecord: { type: string; id?: string; data: Record<string, unknown> } | null = null;
     let currentEvent: { type: string; data: Record<string, string> } | null = null;
-    let currentNote = '';
+    let isPreferredName = false;
+    let openNote: Note | null = null;
+    // `0 @N1@ NOTE` records may follow the people who point to them
+    const noteRecords = new Map<string, Note>();
+    const personNotes = new Map<string, Array<Note | string>>();
 
     for (const line of lines) {
-      const match = line.match(/^(\d+)\s+(@[^@]+@\s+)?(\S+)(.*)$/);
+      const match = line.match(/^(\d+)\s+(@[^@]+@\s+)?(\S+)(.*)$/s);
       if (!match) continue;
 
       const level = parseInt(match[1], 10);
       const idPart = match[2]?.trim();
       const tag = match[3].trim();
       const value = match[4]?.trim() || '';
+      // Note text keeps its spaces; only the delimiter after the tag is removed
+      const text = match[4].replace(/^[ \t]/, '');
+
+      if (tag === 'CONT' || tag === 'CONC') {
+        if (openNote && level === openNote.level + 1) {
+          openNote.text += tag === 'CONT' ? `\n${text}` : text;
+        }
+        continue;
+      }
+      if (openNote && level <= openNote.level) openNote = null;
 
       // Level 0 starts new record
       if (level === 0) {
@@ -198,6 +195,9 @@ export const gedcomService = {
         } else if (tag === 'FAM') {
           const id = idPart?.replace(/@/g, '') || '';
           currentRecord = { type: 'FAM', id, data: {} };
+        } else if (tag === 'NOTE') {
+          openNote = { level, text };
+          noteRecords.set(idPart?.replace(/@/g, '') || '', openNote);
         }
         continue;
       }
@@ -212,26 +212,38 @@ export const gedcomService = {
       } else if (currentRecord.type === 'INDI') {
         if (level === 1) {
           currentEvent = null;
+          isPreferredName = false;
 
           if (tag === 'NAME') {
-            currentRecord.data.name = value;
-            // Parse given/surname from GEDCOM format: Given /Surname/
-            const nameMatch = value.match(/^([^/]*)\s*\/([^/]*)\/?\s*$/);
-            if (nameMatch) {
-              currentRecord.data.givenName = nameMatch[1].trim();
-              currentRecord.data.surname = nameMatch[2].trim();
+            // GEDCOM marks the surname as /Surname/; the first NAME is the preferred one
+            const name = value.replace(/\//g, ' ').replace(/\s+/g, ' ').trim();
+            if (currentRecord.data.name === undefined) {
+              isPreferredName = true;
+              currentRecord.data.name = name;
+              // Parse given/surname from GEDCOM format: Given /Surname/
+              const nameMatch = value.match(/^([^/]*)\s*\/([^/]*)\/?\s*$/);
+              if (nameMatch) {
+                currentRecord.data.givenName = nameMatch[1].trim();
+                currentRecord.data.surname = nameMatch[2].trim();
+              }
+            } else if (name) {
+              const aliases = (currentRecord.data.aliases as string[]) || [];
+              currentRecord.data.aliases = [...aliases, name];
             }
           } else if (tag === 'SEX') {
             currentRecord.data.gender = value;
-          } else if (tag === 'BIRT') {
-            currentEvent = { type: 'birth', data: {} };
-            currentRecord.data.birth = currentEvent.data;
-          } else if (tag === 'DEAT') {
-            currentEvent = { type: 'death', data: {} };
-            currentRecord.data.death = currentEvent.data;
-          } else if (tag === 'BURI') {
-            currentEvent = { type: 'burial', data: {} };
-            currentRecord.data.burial = currentEvent.data;
+          } else if (tag === 'BIRT' || tag === 'DEAT' || tag === 'BURI') {
+            // Only the first of each event counts
+            const type = tag === 'BIRT' ? 'birth' : tag === 'DEAT' ? 'death' : 'burial';
+            if (!currentRecord.data[type]) {
+              currentEvent = { type, data: {} };
+              currentRecord.data[type] = currentEvent.data;
+            }
+          } else if (tag === 'OCCU') {
+            if (value) {
+              const occupations = (currentRecord.data.occupations as string[]) || [];
+              currentRecord.data.occupations = [...occupations, value];
+            }
           } else if (tag === 'FAMC') {
             const famId = value.replace(/@/g, '');
             const existing = (currentRecord.data.familyChildIds as string[]) || [];
@@ -243,17 +255,17 @@ export const gedcomService = {
             existing.push(famId);
             currentRecord.data.familySpouseIds = existing;
           } else if (tag === 'NOTE') {
-            currentNote = value;
-            currentRecord.data.notes = value;
+            const pointer = value.match(/^@([^@]+)@$/)?.[1];
+            if (!pointer) openNote = { level, text };
+            const id = currentRecord.id!.replace(/^I/, '');
+            personNotes.set(id, [...(personNotes.get(id) ?? []), pointer ?? openNote!]);
           }
         } else if (level === 2 && currentEvent) {
           if (tag === 'DATE') currentEvent.data.date = value;
           if (tag === 'PLAC') currentEvent.data.place = value;
-        } else if (level === 2) {
+        } else if (level === 2 && isPreferredName) {
           if (tag === 'GIVN') currentRecord.data.givenName = value;
           if (tag === 'SURN') currentRecord.data.surname = value;
-          if (tag === 'CONT') currentNote += '\n' + value;
-          if (tag === 'CONC') currentNote += value;
         }
       } else if (currentRecord.type === 'FAM') {
         if (tag === 'HUSB') {
@@ -276,6 +288,16 @@ export const gedcomService = {
 
     // Save last record
     saveCurrentRecord(result, currentRecord);
+
+    for (const [id, notes] of personNotes) {
+      const joined = notes
+        .map(note => (typeof note === 'string' ? noteRecords.get(note)?.text : note.text))
+        // Older SparseTree exports left the NOTE line empty and began with CONT
+        .map(text => text?.replace(/^\n+/, ''))
+        .filter(text => text?.trim())
+        .join('\n\n');
+      if (joined && result.individuals[id]) result.individuals[id].notes = joined;
+    }
 
     return result;
   },
@@ -460,6 +482,12 @@ export const gedcomService = {
       };
     }
 
+    if (gedPerson.aliases) person.aliases = gedPerson.aliases;
+    if (gedPerson.occupations) {
+      person.occupations = gedPerson.occupations;
+      person.occupation = gedPerson.occupations[0];
+    }
+
     // Compute lifespan
     const birthYear = extractYear(gedPerson.birth?.date);
     const deathYear = extractYear(gedPerson.death?.date);
@@ -491,9 +519,14 @@ function saveCurrentRecord(
 
   if (record.type === 'INDI') {
     const id = record.id.replace(/^I/, '');
+    const name = record.data.name as string || 'Unknown';
+    const aliases = [...new Set(record.data.aliases as string[] | undefined)].filter(alias => alias !== name);
+    const occupations = record.data.occupations as string[] | undefined;
     result.individuals[id] = {
       id,
-      name: record.data.name as string || 'Unknown',
+      name,
+      aliases: aliases.length ? aliases : undefined,
+      occupations: occupations && [...new Set(occupations)],
       givenName: record.data.givenName as string,
       surname: record.data.surname as string,
       gender: record.data.gender as 'M' | 'F' | 'U',
@@ -501,8 +534,7 @@ function saveCurrentRecord(
       death: record.data.death as { date?: string; place?: string },
       burial: record.data.burial as { date?: string; place?: string },
       familyChildIds: record.data.familyChildIds as string[],
-      familySpouseIds: record.data.familySpouseIds as string[],
-      notes: record.data.notes as string
+      familySpouseIds: record.data.familySpouseIds as string[]
     };
   } else if (record.type === 'FAM') {
     result.families[record.id] = {
@@ -563,6 +595,31 @@ function formatGedcomDate(date: Date): string {
   return `${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
 }
 
+/** Helper: GEDCOM values end at the line break */
+function singleLine(value: string): string {
+  return value.split(LINE_BREAK).filter(Boolean).join(' ');
+}
+
+/** Helper: NAME record with its given/surname parts */
+function nameLines(name: string): string[] {
+  // Slashes delimit the surname, so a stored name must not add its own
+  const { given, surname } = parseNameParts(name.replace(/\//g, ' '));
+  const lines = [`1 NAME ${given || ''} /${surname || ''}/`];
+  if (given) lines.push(`2 GIVN ${given}`);
+  if (surname) lines.push(`2 SURN ${surname}`);
+  return lines;
+}
+
+/** Helper: NOTE record with CONT for line breaks and CONC for long lines */
+function noteLines(text: string): string[] {
+  return text.split(LINE_BREAK).flatMap((paragraph, i) =>
+    splitLongText(paragraph, 70).map((chunk, j) => {
+      const prefix = j > 0 ? '2 CONC' : i > 0 ? '2 CONT' : '1 NOTE';
+      return chunk ? `${prefix} ${chunk}` : prefix;
+    }),
+  );
+}
+
 /**
  * Helper: Parse name into given/surname parts
  */
@@ -604,25 +661,28 @@ function sanitizeId(id: string): string {
 }
 
 /**
- * Helper: Split long text into chunks
+ * Helper: Split a line into chunks that concatenate back to it.
+ * Breaks inside a word, because many readers drop spaces at either end of a CONC.
  */
 function splitLongText(text: string, maxLength: number): string[] {
   const result: string[] = [];
   let remaining = text;
 
-  while (remaining.length > 0) {
-    if (remaining.length <= maxLength) {
-      result.push(remaining);
-      break;
-    }
-
-    // Find a good break point
-    let breakPoint = remaining.lastIndexOf(' ', maxLength);
-    if (breakPoint <= 0) breakPoint = maxLength;
+  while (remaining.length > maxLength) {
+    // With the `u` flag a surrogate pair is one character, so no pattern splits it
+    const findBreak = (neighbours: RegExp) => {
+      for (let i = maxLength; i > 0; i--) {
+        if (neighbours.test(remaining.slice(i - 1, i + 1))) return i;
+      }
+      return undefined;
+    };
+    // Without a break inside a word, leave the space before the break rather than after it
+    const breakPoint = findBreak(/^\S\S$/u) ?? findBreak(/^\s\S$/u) ?? maxLength;
 
     result.push(remaining.slice(0, breakPoint));
-    remaining = remaining.slice(breakPoint).trim();
+    remaining = remaining.slice(breakPoint);
   }
 
+  result.push(remaining);
   return result;
 }

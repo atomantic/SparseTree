@@ -246,6 +246,37 @@ describePostgres('GEDCOM import and export against PostgreSQL', () => {
     expect(new Set(identities.map(row => row.person_id)).size).toBe(2);
   });
 
+  it('returns aliases, occupations and biography after a PostgreSQL round trip', async () => {
+    const bio = `${'She kept the whole ledger for the valley school. '.repeat(4)}\n\nThen she farmed.`;
+    const first = await gedcomService.importGedcom(`0 HEAD
+1 CHAR UTF-8
+0 @I1@ INDI
+1 NAME Ada /Example/
+1 NAME Ada /Married/
+1 OCCU Teacher
+1 OCCU Farmer
+1 DEAT
+2 DATE 1900
+1 NOTE @N1@
+0 @N1@ NOTE ${bio.split('\n')[0]}
+1 CONT
+1 CONT Then she farmed.
+0 TRLR
+`, 'Round Trip Tree');
+    const expected = { name: 'Ada Example', aliases: ['Ada Married'], occupation: 'Teacher', bio };
+    const readPerson = async (rootId: string) => {
+      const stored = (await service.getDatabase(rootId))[rootId];
+      expect(stored).toMatchObject(expected);
+      expect(stored.occupations).toEqual(['Teacher', 'Farmer']);
+    };
+    await readPerson(first.rootId);
+
+    const exported = await gedcomService.exportToGedcom(first.rootId);
+    const second = await gedcomService.importGedcom(exported, 'Round Trip Copy');
+
+    await readPerson(second.rootId);
+  });
+
   it('preserves GEDCOM fact identities and overrides across the source migration and reimport', async () => {
     const gedcom = aliceGedcom.replace('1 SEX F', '1 SEX F\n1 BIRT\n2 DATE 1900');
     const importTree = () => gedcomService.importGedcom(gedcom, 'Fact Source Tree', true);
@@ -334,7 +365,7 @@ describePostgres('GEDCOM import and export against PostgreSQL', () => {
     expect(byRoot).toEqual(byStoredId);
     expect(byRoot.items).toEqual([expect.objectContaining({
       personId: imported.rootId,
-      displayName: 'Alice /One/',
+      displayName: 'Alice One',
       cause: 'Accident',
     })]);
 

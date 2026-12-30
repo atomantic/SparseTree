@@ -177,6 +177,8 @@ export interface GedcomPerson {
   name: string;
   givenName?: string;
   surname?: string;
+  aliases?: string[];         // NAME values after the first (preferred) one
+  occupations?: string[];
   gender?: 'M' | 'F' | 'U';
   birth?: { date?: string; place?: string };
   death?: { date?: string; place?: string };
