@@ -259,9 +259,9 @@ export function RelationshipModal({ open, dbId, personId, initialType, onClose, 
                       className="w-full flex items-center gap-3 px-3 py-2 rounded hover:bg-app-hover transition-colors text-left disabled:opacity-50"
                     >
                       <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs shrink-0 ${
-                        r.gender === 'male' ? 'bg-blue-500/20 text-blue-400' :
-                        r.gender === 'female' ? 'bg-pink-500/20 text-pink-400' :
-                        'bg-gray-500/20 text-gray-400'
+                        r.gender === 'male' ? 'bg-app-male-subtle text-app-male' :
+                        r.gender === 'female' ? 'bg-app-female-subtle text-app-female' :
+                        'bg-app-hover text-app-text-muted'
                       }`}>
                         {r.gender === 'male' ? '♂' : r.gender === 'female' ? '♀' : '?'}
                       </div>
@@ -321,9 +321,9 @@ export function RelationshipModal({ open, dbId, personId, initialType, onClose, 
                       aria-pressed={newGender === g}
                       className={`flex-1 py-1.5 text-xs rounded transition-colors ${
                         newGender === g
-                          ? g === 'male' ? 'bg-blue-500/20 text-blue-400 border border-blue-500/40'
-                            : g === 'female' ? 'bg-pink-500/20 text-pink-400 border border-pink-500/40'
-                            : 'bg-gray-500/20 text-gray-400 border border-gray-500/40'
+                          ? g === 'male' ? 'bg-app-male-subtle text-app-male border border-app-male'
+                            : g === 'female' ? 'bg-app-female-subtle text-app-female border border-app-female'
+                            : 'bg-app-hover text-app-text-muted border border-app-text-muted'
                           : 'bg-app-bg text-app-text-muted border border-app-border hover:bg-app-hover'
                       }`}
                     >

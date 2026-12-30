@@ -162,7 +162,7 @@ export function UploadToFamilySearchDialog({ dbId, personId, onClose, onPhotoSyn
             aria-label="Close"
             disabled={uploading}
             onClick={onClose}
-            className="text-app-text-muted hover:text-app-text transition-colors"
+            className="p-2 -mr-2 rounded text-app-text-muted hover:text-app-text hover:bg-app-hover transition-colors"
           >
             <X size={20} />
           </button>
@@ -171,7 +171,7 @@ export function UploadToFamilySearchDialog({ dbId, personId, onClose, onPhotoSyn
         {/* Content */}
         <div className="flex-1 overflow-y-auto px-6 py-4">
           {/* Refresh button at top */}
-          <div className="flex items-center justify-between mb-4 pb-4 border-b border-app-border">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4 pb-4 border-b border-app-border">
             <span className="text-sm text-app-text-muted">
               Refresh to get latest data from FamilySearch
             </span>
@@ -332,13 +332,13 @@ export function UploadToFamilySearchDialog({ dbId, personId, onClose, onPhotoSyn
                         </span>
 
                         {/* Values comparison */}
-                        <span className="flex items-center gap-2 text-sm">
-                          <span className="flex-1">
+                        <span className="flex flex-col sm:flex-row sm:items-center gap-2 text-sm">
+                          <span className="flex-1 min-w-0 break-words">
                             <span className="text-app-text-subtle">Local: </span>
                             <span className="text-app-success">{formatValue(diff.localValue)}</span>
                           </span>
-                          <ArrowRight size={16} className="text-app-text-subtle flex-shrink-0" />
-                          <span className="flex-1">
+                          <ArrowRight size={16} className="text-app-text-subtle flex-shrink-0 rotate-90 sm:rotate-0" />
+                          <span className="flex-1 min-w-0 break-words">
                             <span className="text-app-text-subtle">FamilySearch: </span>
                             <span className="text-app-text-muted">{formatValue(diff.fsValue)}</span>
                           </span>
