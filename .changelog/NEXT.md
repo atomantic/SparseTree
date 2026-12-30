@@ -439,3 +439,5 @@
 - **[issue-534] Person detail panels read better in light mode and on narrow screens** — Audit issue, gender, and upload dialog colors and layout were tightened for light mode, the audit panel no longer flashes a loading card, close buttons are easier to hit, and the Ancestry comparison can be retried after an error.
 
 - **[issue-535] Unknown pages explain themselves and GEDCOM and Statistics are in the sidebar** — Unknown addresses now show a "Page not found" page with a link back to the Dashboard instead of a blank screen. GEDCOM Tools is in the Settings section, and Statistics is in each database's menu. The Remove button in the Dashboard confirmation is readable in light mode.
+
+- **[issue-544] Keep names, notes and occupations intact in GEDCOM files** — Imported names no longer show slashes, the first name, birth, death and burial in a record win, and later names are kept as aliases. Multi-line notes, shared note records and every occupation are imported, and exports can be read back without losing names, aliases, occupations or biography. To correct a tree that was already imported, import the file again with "replace".
