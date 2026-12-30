@@ -425,3 +425,5 @@
 - **[issue-538] Correct setup, API, and storage docs** — The API reference lists only routes that exist and includes the audit counts endpoint. Setup, test, and changelog steps use the repo scripts, and the storage layout shows the current photo, AI, and augmentation folders.
 
 - **[issue-539] Point error messages at the right Settings pages** — Sign-in, browser, and AI provider errors now name Genealogy Providers, AI Providers, and Browser Settings, matching the sidebar labels.
+
+- **[issue-532] Show provider data as cards until the table fits** — Tablets and narrow windows keep the provider cards, so the Mother, Status, and Actions columns are no longer cut off. Cards gain the Ancestry Hints action, the table shows difference counts for FamilySearch and WikiTree, and action buttons are larger and named for screen readers.
