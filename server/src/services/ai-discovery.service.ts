@@ -25,7 +25,7 @@ function safeJsonParse(str: string): unknown {
 
 async function getDiscoveryProvider(): Promise<AiProvider> {
   const provider = await aiProvidersService.getActive();
-  if (!provider) throw new Error('No active AI provider configured. Please configure one in Settings > AI.');
+  if (!provider) throw new Error('No active AI provider configured. Please configure one in Settings > AI Providers.');
   if (!provider.enabled) throw new Error(`AI provider "${provider.name}" is disabled.`);
   return provider;
 }

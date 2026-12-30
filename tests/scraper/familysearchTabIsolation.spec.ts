@@ -167,10 +167,10 @@ isolationTest('closes download and upload tabs when navigation fails', async () 
   await expect(upload(failureId)).rejects.toThrow();
 });
 
-isolationTest('closes signed-out tabs and directs the user to the Providers page', async () => {
-  await expect(scraperService.scrapePerson(loginId)).rejects.toThrow('Log in on the Providers page.');
+isolationTest('closes signed-out tabs and directs the user to the Genealogy Providers page', async () => {
+  await expect(scraperService.scrapePerson(loginId)).rejects.toThrow('Log in on the Genealogy Providers page.');
   await expect(upload(loginId)).resolves.toMatchObject({
     success: false,
-    errors: [{ field: '*', error: 'Not logged in to FamilySearch. Log in on the Providers page.' }],
+    errors: [{ field: '*', error: 'Not logged in to FamilySearch. Log in on the Genealogy Providers page.' }],
   });
 });

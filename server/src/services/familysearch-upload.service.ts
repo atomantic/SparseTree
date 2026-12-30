@@ -456,7 +456,7 @@ export const familySearchUploadService = {
       logger.browser('upload', `Final URL check: ${urlForLog(currentUrl)}`);
       if (isFamilySearchAuthUrl(currentUrl) || currentUrl.includes('/identity/login')) {
         logger.error('upload', `Still on login page: ${urlForLog(currentUrl)}`);
-        result.errors.push({ field: '*', error: 'Not logged in to FamilySearch. Log in on the Providers page.' });
+        result.errors.push({ field: '*', error: 'Not logged in to FamilySearch. Log in on the Genealogy Providers page.' });
         return result;
       }
       logger.ok('upload', 'Authenticated, ready to upload fields');
@@ -649,7 +649,7 @@ export const familySearchUploadService = {
     logger.photo('upload', `Final URL check: ${urlForLog(currentUrl)}`);
     if (isFamilySearchAuthUrl(currentUrl) || currentUrl.includes('/identity/login')) {
       logger.error('upload', `Still on login page: ${urlForLog(currentUrl)}`);
-      return { success: false, error: 'Not logged in to FamilySearch. Log in on the Providers page.' };
+      return { success: false, error: 'Not logged in to FamilySearch. Log in on the Genealogy Providers page.' };
     }
     logger.photo('upload', 'Authenticated, ready to upload photo');
 

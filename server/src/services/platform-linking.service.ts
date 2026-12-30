@@ -138,7 +138,7 @@ async function ensureAncestryLoggedIn(page: Page, targetUrl: string): Promise<vo
   const credentials = credentialsService.getCredentials('ancestry');
   if (!credentials?.password) {
     await page.close();
-    throw new Error('Not authenticated to Ancestry. Please save your Ancestry credentials in Settings > Providers, or log in manually in the browser.');
+    throw new Error('Not authenticated to Ancestry. Please save your Ancestry credentials in Settings > Genealogy Providers, or log in manually in the browser.');
   }
 
   const username = credentials.email || credentials.username || '';
