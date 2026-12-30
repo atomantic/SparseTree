@@ -277,26 +277,22 @@ git pull --rebase --autostash && git push
 
 ```bash
 # 1. Bump version in package.json
-# 2. Ensure .changelog/v{major}.{minor}.x.md is up to date
+# 2. Rename .changelog/NEXT.md to .changelog/v{version}.md (/release does steps 1 and 2)
 # 3. Push to main, then trigger release:
 git push origin main:release
 ```
 
-The release workflow will create a GitHub Release, archive the changelog on `main`, and fast-forward the `release` branch to match.
+The release workflow creates a GitHub Release from those notes. If `NEXT.md` was not renamed, the workflow releases its contents and archives them on `main`.
 
 ### Commit Guidelines
 
 - Create commits after each feature or bug fix
 - Run lint before committing
-- Update `.changelog/v{major}.{minor}.x.md` with changes
+- Add an entry to `.changelog/NEXT.md` for each change
 
 ### Release Changelog
 
-All release notes are maintained in `.changelog/v{major}.{minor}.x.md` files:
-
-1. Add entries under appropriate emoji sections during development
-2. Keep version as `0.3.x` (CI replaces with actual version on release)
-3. Final review before pushing to `release`
+Unreleased changes accumulate in `.changelog/NEXT.md`. Each release keeps its notes in `.changelog/v{version}.md`.
 
 See `.changelog/README.md` for detailed format.
 
