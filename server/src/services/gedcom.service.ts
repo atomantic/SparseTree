@@ -4,15 +4,26 @@ import type {
   Database,
   GedcomPerson,
   GedcomFamily,
-  GedcomFile
+  GedcomFile,
+  SourceCitation
 } from '@fsf/shared';
 import { postgresWriter } from '../lib/postgres-writer.ts';
 import { isPossiblyLiving } from '../utils/isPossiblyLiving.ts';
 import { DATA_DIR, resolveInside } from '../utils/paths.ts';
 import { databaseService } from './database.service.ts';
 
-/** A note being collected; CONT and CONC lines one level below it extend it. */
-type Note = { level: number; text: string };
+/** Text being collected; CONT and CONC lines one level below it extend it. */
+type LongText = { level: number; text: string };
+
+/** A `0 @S1@ SOUR` record. Its repository is a name or a pointer to a `0 @R1@ REPO` record. */
+type SourceRecord = { title?: LongText; author?: LongText; publisher?: LongText; repository?: LongText };
+
+/** A SOUR line below a person or event: a pointer to a source record, or the source as text. */
+type Citation = { level: number; fact: SourceCitation['fact']; source: LongText; page?: LongText };
+
+const SOURCE_TAGS = new Map<string, keyof SourceRecord>([
+  ['TITL', 'title'], ['AUTH', 'author'], ['PUBL', 'publisher'], ['REPO', 'repository'],
+]);
 
 /** Line breaks in exported text. A JS `.` also stops at U+2028 and U+2029. */
 const LINE_BREAK = /\r\n|[\r\n\u2028\u2029]/;
@@ -71,6 +82,8 @@ export const gedcomService = {
       }
     }
 
+    const sourceWriter = createSourceWriter();
+
     // Individual records
     for (const [personId, person] of Object.entries(db)) {
       lines.push(`0 @I${sanitizeId(personId)}@ INDI`);
@@ -93,12 +106,17 @@ export const gedcomService = {
       }
 
       if (!redacted) {
-        const events = [['BIRT', person.birth], ['DEAT', person.death], ['BURI', person.burial]] as const;
-        for (const [tag, event] of events) {
+        const citationLines = (level: number, fact?: SourceCitation['fact']) => (person.sources ?? [])
+          .filter(source => source.fact === fact)
+          .flatMap(source => sourceWriter.cite(level, source));
+
+        for (const [tag, fact] of [['BIRT', 'birth'], ['DEAT', 'death'], ['BURI', 'burial']] as const) {
+          const event = person[fact];
           if (!event) continue;
           lines.push(`1 ${tag}`);
           if (event.date) lines.push(`2 DATE ${singleLine(event.date)}`);
           if (event.place) lines.push(`2 PLAC ${singleLine(event.place)}`);
+          lines.push(...citationLines(2, fact));
         }
 
         const occupations = person.occupations?.length ? person.occupations : [person.occupation];
@@ -107,7 +125,9 @@ export const gedcomService = {
         }
 
         // Note (bio)
-        if (person.bio) lines.push(...noteLines(person.bio));
+        if (person.bio) lines.push(...textLines(1, 'NOTE', person.bio, 70));
+
+        lines.push(...citationLines(1));
       }
 
       // Family links as child
@@ -137,6 +157,8 @@ export const gedcomService = {
       }
     }
 
+    lines.push(...sourceWriter.records);
+
     // Trailer
     lines.push('0 TRLR');
 
@@ -157,10 +179,14 @@ export const gedcomService = {
     let currentRecord: { type: string; id?: string; data: Record<string, unknown> } | null = null;
     let currentEvent: { type: string; data: Record<string, string> } | null = null;
     let isPreferredName = false;
-    let openNote: Note | null = null;
-    // `0 @N1@ NOTE` records may follow the people who point to them
-    const noteRecords = new Map<string, Note>();
-    const personNotes = new Map<string, Array<Note | string>>();
+    let openText: LongText | null = null;
+    // `0 @N1@ NOTE`, SOUR and REPO records may follow the people who point to them
+    const noteRecords = new Map<string, LongText>();
+    const personNotes = new Map<string, Array<LongText | string>>();
+    const sourceRecords = new Map<string, SourceRecord>();
+    const repositoryNames = new Map<string, LongText>();
+    const personCitations = new Map<string, Citation[]>();
+    let openCitation: Citation | null = null;
 
     for (const line of lines) {
       const match = line.match(/^(\d+)\s+(@[^@]+@\s+)?(\S+)(.*)$/s);
@@ -170,16 +196,17 @@ export const gedcomService = {
       const idPart = match[2]?.trim();
       const tag = match[3].trim();
       const value = match[4]?.trim() || '';
-      // Note text keeps its spaces; only the delimiter after the tag is removed
+      // Long text keeps its spaces; only the delimiter after the tag is removed
       const text = match[4].replace(/^[ \t]/, '');
 
       if (tag === 'CONT' || tag === 'CONC') {
-        if (openNote && level === openNote.level + 1) {
-          openNote.text += tag === 'CONT' ? `\n${text}` : text;
+        if (openText && level === openText.level + 1) {
+          openText.text += tag === 'CONT' ? `\n${text}` : text;
         }
         continue;
       }
-      if (openNote && level <= openNote.level) openNote = null;
+      if (openText && level <= openText.level) openText = null;
+      if (openCitation && level <= openCitation.level) openCitation = null;
 
       // Level 0 starts new record
       if (level === 0) {
@@ -187,17 +214,15 @@ export const gedcomService = {
         currentRecord = null;
         currentEvent = null;
 
+        const id = idPart?.replace(/@/g, '') || '';
         if (tag === 'HEAD') {
           currentRecord = { type: 'HEAD', data: {} };
-        } else if (tag === 'INDI') {
-          const id = idPart?.replace(/@/g, '') || '';
-          currentRecord = { type: 'INDI', id, data: {} };
-        } else if (tag === 'FAM') {
-          const id = idPart?.replace(/@/g, '') || '';
-          currentRecord = { type: 'FAM', id, data: {} };
+        } else if (['INDI', 'FAM', 'SOUR', 'REPO'].includes(tag)) {
+          currentRecord = { type: tag, id, data: {} };
+          if (tag === 'SOUR') sourceRecords.set(id, currentRecord.data);
         } else if (tag === 'NOTE') {
-          openNote = { level, text };
-          noteRecords.set(idPart?.replace(/@/g, '') || '', openNote);
+          openText = { level, text };
+          noteRecords.set(id, openText);
         }
         continue;
       }
@@ -209,7 +234,29 @@ export const gedcomService = {
         if (tag === 'SOUR') result.header.source = value;
         if (tag === 'VERS') result.header.version = value;
         if (tag === 'CHAR') result.header.charset = value;
+      } else if (currentRecord.type === 'SOUR') {
+        const field = SOURCE_TAGS.get(tag);
+        if (level === 1 && field && !currentRecord.data[field]) {
+          openText = { level, text };
+          currentRecord.data[field] = openText;
+        }
+      } else if (currentRecord.type === 'REPO') {
+        if (level === 1 && tag === 'NAME') {
+          openText = { level, text };
+          repositoryNames.set(currentRecord.id!, openText);
+        }
       } else if (currentRecord.type === 'INDI') {
+        if (tag === 'SOUR' && (level === 1 || (level === 2 && currentEvent))) {
+          const source = { level, text };
+          if (!pointerId(value)) openText = source;
+          openCitation = { level, source, fact: level === 2 ? currentEvent!.type as SourceCitation['fact'] : undefined };
+          const id = currentRecord.id!.replace(/^I/, '');
+          personCitations.set(id, [...(personCitations.get(id) ?? []), openCitation]);
+        } else if (tag === 'PAGE' && openCitation && level === openCitation.level + 1) {
+          openText = { level, text };
+          openCitation.page = openText;
+        }
+
         if (level === 1) {
           currentEvent = null;
           isPreferredName = false;
@@ -255,10 +302,10 @@ export const gedcomService = {
             existing.push(famId);
             currentRecord.data.familySpouseIds = existing;
           } else if (tag === 'NOTE') {
-            const pointer = value.match(/^@([^@]+)@$/)?.[1];
-            if (!pointer) openNote = { level, text };
+            const pointer = pointerId(value);
+            if (!pointer) openText = { level, text };
             const id = currentRecord.id!.replace(/^I/, '');
-            personNotes.set(id, [...(personNotes.get(id) ?? []), pointer ?? openNote!]);
+            personNotes.set(id, [...(personNotes.get(id) ?? []), pointer ?? openText!]);
           }
         } else if (level === 2 && currentEvent) {
           if (tag === 'DATE') currentEvent.data.date = value;
@@ -297,6 +344,25 @@ export const gedcomService = {
         .filter(text => text?.trim())
         .join('\n\n');
       if (joined && result.individuals[id]) result.individuals[id].notes = joined;
+    }
+
+    for (const [id, citations] of personCitations) {
+      const sources = new Map<string, SourceCitation>();
+      for (const { fact, source, page } of citations) {
+        const pointer = pointerId(source.text.trim());
+        const record = pointer ? sourceRecords.get(pointer) : { title: source };
+        const repository = trimmedText(record?.repository);
+        const repositoryPointer = repository && pointerId(repository);
+        const citation = {
+          title: trimmedText(record?.title),
+          author: trimmedText(record?.author),
+          publisher: trimmedText(record?.publisher),
+          repository: repositoryPointer ? trimmedText(repositoryNames.get(repositoryPointer)) : repository,
+          page: trimmedText(page),
+        };
+        if (Object.values(citation).some(Boolean)) sources.set(JSON.stringify([fact, citation]), { fact, ...citation });
+      }
+      if (sources.size && result.individuals[id]) result.individuals[id].sources = [...sources.values()];
     }
 
     return result;
@@ -502,6 +568,7 @@ export const gedcomService = {
     if (gedPerson.notes) {
       person.bio = gedPerson.notes;
     }
+    if (gedPerson.sources) person.sources = gedPerson.sources;
 
     return person;
   },
@@ -610,14 +677,65 @@ function nameLines(name: string): string[] {
   return lines;
 }
 
-/** Helper: NOTE record with CONT for line breaks and CONC for long lines */
-function noteLines(text: string): string[] {
+/** Helper: a line with CONT for line breaks and CONC for long text. GEDCOM allows 255 characters per line. */
+function textLines(level: number, tag: string, text: string, maxLength = 240): string[] {
   return text.split(LINE_BREAK).flatMap((paragraph, i) =>
-    splitLongText(paragraph, 70).map((chunk, j) => {
-      const prefix = j > 0 ? '2 CONC' : i > 0 ? '2 CONT' : '1 NOTE';
+    splitLongText(paragraph, maxLength).map((chunk, j) => {
+      const prefix = j > 0 ? `${level + 1} CONC` : i > 0 ? `${level + 1} CONT` : `${level} ${tag}`;
       return chunk ? `${prefix} ${chunk}` : prefix;
     }),
   );
+}
+
+/** Helper: id in a value such as `@S1@`, which points to another record */
+function pointerId(value: string): string | undefined {
+  return value.match(/^@([^@]+)@$/)?.[1];
+}
+
+/** Helper: collected text, or undefined when it is blank */
+function trimmedText(text: LongText | undefined): string | undefined {
+  return text?.text.trim() || undefined;
+}
+
+/** Helper: writes citations and collects the source and repository records they point to */
+function createSourceWriter() {
+  const records: string[] = [];
+  const sourceIds = new Map<string, string>();
+  const repositoryIds = new Map<string, string>();
+
+  const repositoryId = (name: string): string => {
+    const known = repositoryIds.get(name);
+    if (known) return known;
+    const id = `R${repositoryIds.size + 1}`;
+    repositoryIds.set(name, id);
+    records.push(`0 @${id}@ REPO`, ...textLines(1, 'NAME', name));
+    return id;
+  };
+
+  const sourceId = ({ title, author, publisher, repository }: SourceCitation): string => {
+    const key = JSON.stringify([title, author, publisher, repository]);
+    const known = sourceIds.get(key);
+    if (known) return known;
+    const id = `S${sourceIds.size + 1}`;
+    sourceIds.set(key, id);
+    const repositoryLine = repository ? [`1 REPO @${repositoryId(repository)}@`] : [];
+    records.push(
+      `0 @${id}@ SOUR`,
+      ...(title ? textLines(1, 'TITL', title) : []),
+      ...(author ? textLines(1, 'AUTH', author) : []),
+      ...(publisher ? textLines(1, 'PUBL', publisher) : []),
+      ...repositoryLine,
+    );
+    return id;
+  };
+
+  return {
+    records,
+    cite: (level: number, source: SourceCitation): string[] => [
+      `${level} SOUR @${sourceId(source)}@`,
+      ...(source.page ? textLines(level + 1, 'PAGE', source.page) : []),
+    ],
+  };
 }
 
 /**

@@ -2,6 +2,7 @@ import type { Database, DatabaseInfo, OnThisDayEvent, PersonWithId } from '@fsf/
 import type { createPostgresService } from '../db/postgres.service.ts';
 import { buildLifespan } from '../utils/lifespan.ts';
 import { loadParentSlots } from './postgres-parent-slots.ts';
+import { loadSourceCitations } from './postgres-source-citations.ts';
 import { getPostgresTreeStats } from './postgres-database-stats.ts';
 import { anniversaryPattern, matchesAnniversary, sortAnniversaries } from './database-stats.ts';
 
@@ -129,8 +130,8 @@ export function createPostgresDatabase(
     // One array parameter also supports graphs larger than PostgreSQL's bind limit.
     const params = { personIds };
 
-    // The six reads are independent, so they run concurrently on the pool.
-    const [persons, vitalEvents, parentMap, childEdges, spouseEdges, claims] = await Promise.all([
+    // The reads are independent, so they run concurrently on the pool.
+    const [persons, vitalEvents, parentMap, sourceMap, childEdges, spouseEdges, claims] = await Promise.all([
       // Base person info
       store.queryAll<{
         person_id: string;
@@ -153,6 +154,7 @@ export function createPostgresDatabase(
       }>(`SELECT person_id, event_type, date_original, date_year, date_formal, place, place_id FROM vital_event_effective WHERE person_id = ANY(@personIds::text[])`, params),
 
       loadParentSlots(store, personIds),
+      loadSourceCitations(store, personIds),
 
       // Child edges
       store.queryAll<{
@@ -263,6 +265,7 @@ export function createPostgresDatabase(
         occupations: occupations.length > 0 ? occupations : undefined,
         religion: religion ?? undefined,
         bio: row.bio ?? undefined,
+        sources: sourceMap.get(pid),
         parents,
         children,
         spouses: spouses.length > 0 ? spouses : undefined,

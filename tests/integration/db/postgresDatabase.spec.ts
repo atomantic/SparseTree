@@ -142,7 +142,7 @@ describePostgres('core reads from a rebuilt PostgreSQL store', () => {
     });
     const persons = await createPostgresDatabase(store).getPersonsBatch([root]);
     expect(persons.map(person => person.id)).toEqual([root]);
-    expect(peak).toBe(6);
+    expect(peak).toBe(7);
   });
 
   it('rejects once when one of the concurrent person reads fails', async () => {

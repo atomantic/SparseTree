@@ -114,6 +114,12 @@ Navigate to `/tools/gedcom` for:
 2. Optionally check "Include details of living people" (off by default)
 3. Download as `.ged` file
 
-Unless that box is checked, anyone who may be living (marked living, or born within the last 110 years with no death or burial record) is exported as "Living" with only sex and family links. People with no birth year and no living mark are exported in full.
+### Sources
+
+Sources cited on a person or on their birth, death or burial are imported with their title, author, publisher, repository and page. They appear under "Sources" on the person page and are written back on export. Sources cited anywhere else in the file, such as on a name, an occupation or a marriage, are not imported.
+
+### Living people
+
+Unless that box is checked, anyone who may be living (marked living, or born within the last 110 years with no death or burial record) is exported as "Living" with only sex and family links, and their sources are left out. People with no birth year and no living mark are exported in full.
 
 Supports GEDCOM 5.5.1 format.

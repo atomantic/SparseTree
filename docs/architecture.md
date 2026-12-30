@@ -80,7 +80,7 @@ Core query tables in PostgreSQL:
 | `note` | Life sketches, stories, research notes |
 | `local_override` | User edits that survive re-sync |
 | `claim` | Extensible facts with provenance |
-| `source_citation` | Source references for facts |
+| `source_citation` | Sources from GEDCOM imports: title, author, publisher, repository and page. Each row belongs to a birth, death or burial (`entity_type = 'vital_event'`) or to the person (`entity_type = 'person'`). Importing the tree again replaces its rows |
 | `database_info` | Root entries and metadata |
 | `database_membership` | Which persons belong to which trees |
 | `favorite` | Favorited persons with tags |
