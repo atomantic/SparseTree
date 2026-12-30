@@ -431,3 +431,5 @@
 - **[issue-529] Accessible desktop photo actions** — Missing provider photos now show a button named for the provider, such as "Fetch photo from Ancestry", in the desktop table, and the "Use as primary" control names its provider, is marked busy while loading, and is a proper button.
 
 - **[issue-531] Keep your text when an inline save fails** — If saving a name, date, biography or other inline field fails, the editor now stays open with what you typed so you can retry. The Edit, Save, Cancel and Revert buttons are also larger and easier to tap.
+
+- **[issue-533] Fix layout, place editing and error recovery on the person page** — Birth and death places can now be added, edited and reverted inline and are no longer cut off, the lifespan updates right after a save, cause of death sits below the vital events, the family "+ Add" buttons stay on one line on phones, and a failed load offers Retry and a link to the Dashboard.
