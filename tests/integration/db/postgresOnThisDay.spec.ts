@@ -131,9 +131,9 @@ describePostgres('PostgreSQL On This Day anniversaries', () => {
     const plan = await store.queryAll<{ 'QUERY PLAN': string }>(`EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, SUMMARY OFF) ${sql}`, params);
     const text = plan.map(row => row['QUERY PLAN']).join('\n');
     const candidates = DATES.filter(date => new RegExp(anniversaryPattern(1, 5), 'i').test(date)).length;
-    // The materialized date filter feeds the join, and the media probe runs once per matching row.
-    expect(text).toMatch(new RegExp(`CTE Scan on anniversaries a \\(actual rows=${candidates} loops=1\\)`));
-    expect(text).toMatch(new RegExp(`media(?: \\w+)? \\(actual rows=\\d+ loops=${candidates}\\)`));
+    // PostgreSQL 18 prints fractional row counts. The materialized date filter feeds the join, and the media probe runs once per matching row.
+    expect(text).toMatch(new RegExp(`CTE Scan on anniversaries a \\(actual rows=${candidates}(?:\\.0+)? loops=1\\)`));
+    expect(text).toMatch(new RegExp(`media(?: \\w+)? \\(actual rows=[\\d.]+ loops=${candidates}\\)`));
     expect(text).not.toMatch(/SubPlan/);
   });
 });
