@@ -100,6 +100,39 @@ it('saves an edited birth place and reloads', async () => {
   await waitFor(() => expect(api.getPersonFamily).toHaveBeenCalledTimes(2));
 });
 
+it.each([
+  ['birth place', 'birth_place', 'Leeds', 'York', 'Hull'],
+  ['birth date', 'birth_date', '1900', '1901', '1902'],
+])('keeps the first original value when an edited %s is edited again', async (label, fieldName, original, edited, next) => {
+  vi.mocked(api.getPersonFamily).mockResolvedValue({
+    ...family, person: { ...family.person, birth: { date: '1900', place: 'Leeds', [label.split(' ')[1]]: edited } },
+  });
+  vi.mocked(api.getPersonOverrides).mockResolvedValue({
+    personOverrides: [], claimOverrides: [],
+    eventOverrides: [{
+      overrideId: 'o', entityType: 'vital_event', entityId: 'e', fieldName, originalValue: original, overrideValue: edited,
+      createdAt: '2026-01-01', updatedAt: '2026-01-01',
+    }],
+  });
+  renderPerson();
+  await screen.findByRole('button', { name: `Revert ${label} to original` });
+  saveField(label, next);
+
+  await waitFor(() => expect(api.setPersonOverride).toHaveBeenCalledWith('tree', 'person', {
+    entityType: 'vital_event', fieldName, value: next, originalValue: original,
+  }));
+});
+
+it('does not ask for a death place while the person is living', async () => {
+  vi.mocked(api.getPersonFamily).mockResolvedValue({
+    ...family, person: { ...family.person, living: true, lifespan: '1900-', death: undefined },
+  });
+  renderPerson();
+
+  await screen.findByRole('button', { name: 'Edit birth place' });
+  expect(screen.queryByRole('button', { name: 'Edit death place' })).toBeNull();
+});
+
 it('offers to add a missing place without saving an empty one', async () => {
   renderPerson();
   await screen.findByText('Add place');
@@ -128,6 +161,8 @@ it.each(['birth date', 'name'])('closes the %s editor without a save error when 
 
   await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
   expect(toastError.mock.calls).toEqual([['Failed to refresh the person']]);
+  expect(screen.getByText('1900-1980')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
 });
 
 it.each([

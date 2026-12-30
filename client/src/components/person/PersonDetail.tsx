@@ -546,17 +546,22 @@ function PersonDetailPage({ dbId, personId, onRetry }: { dbId: string; personId:
   const nameOverride = getPersonOverride('display_name');
   const birthDateOverride = buildVitalEventOverrides('birth').date;
   const deathDateOverride = buildVitalEventOverrides('death').date;
+  // Once overridden, person data can hold the edited value, so the original comes from the override
+  const birthDateOriginal = birthDateOverride ? birthDateOverride.originalValue : person.birth?.date ?? null;
+  const deathDateOriginal = deathDateOverride ? deathDateOverride.originalValue : person.death?.date ?? null;
   const bioOverride = getPersonOverride('bio');
   const renderPlace = (eventType: 'birth' | 'death') => {
     const override = buildVitalEventOverrides(eventType).place;
     const recorded = person[eventType]?.place;
+    const original = override ? override.originalValue : recorded ?? null;
+    if (eventType === 'death' && person.living && !recorded && !override) return null;
     return (
       <EditableField
         label={`${eventType === 'birth' ? 'Birth' : 'Death'} place`}
         value={override?.value ?? recorded ?? ''}
-        originalValue={override ? override.originalValue : recorded}
+        originalValue={original}
         isOverridden={!!override}
-        onSave={(value) => handleSaveVitalEventField(eventType, 'place', value, recorded ?? null)}
+        onSave={(value) => handleSaveVitalEventField(eventType, 'place', value, original)}
         onRevert={() => handleRevertVitalEventField(eventType, 'place')}
         placeholder="Enter place..."
         emptyText="Add place"
@@ -761,9 +766,9 @@ function PersonDetailPage({ dbId, personId, onRetry }: { dbId: string; personId:
               <EditableDate
                 label="Birth date"
                 value={birthDateOverride?.value ?? person.birth?.date}
-                originalValue={birthDateOverride ? birthDateOverride.originalValue : person.birth?.date}
+                originalValue={birthDateOriginal}
                 isOverridden={birthDateOverride?.isOverridden ?? false}
-                onSave={(value) => handleSaveVitalEventField('birth', 'date', value, person.birth?.date ?? null)}
+                onSave={(value) => handleSaveVitalEventField('birth', 'date', value, birthDateOriginal)}
                 onRevert={() => handleRevertVitalEventField('birth', 'date')}
                 emptyText="—"
                 compact
@@ -778,9 +783,9 @@ function PersonDetailPage({ dbId, personId, onRetry }: { dbId: string; personId:
               <EditableDate
                 label="Death date"
                 value={deathDateOverride?.value ?? person.death?.date}
-                originalValue={deathDateOverride ? deathDateOverride.originalValue : person.death?.date}
+                originalValue={deathDateOriginal}
                 isOverridden={deathDateOverride?.isOverridden ?? false}
-                onSave={(value) => handleSaveVitalEventField('death', 'date', value, person.death?.date ?? null)}
+                onSave={(value) => handleSaveVitalEventField('death', 'date', value, deathDateOriginal)}
                 onRevert={() => handleRevertVitalEventField('death', 'date')}
                 emptyText={person.living ? 'Living' : 'Unknown'}
                 compact
