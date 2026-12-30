@@ -226,7 +226,7 @@ canonical person also clears decisions about that person and their links.
 | POST | `/api/browser/navigate` | Navigate the connected browser to a URL |
 | POST | `/api/browser/login` | Open the provider login page in the browser |
 | POST | `/api/browser/scrape/:personId` | Download the FamilySearch portrait and return its local path if available |
-| GET | `/api/browser/photos/:personId` | Stream the person's locally saved photo as the image binary (`image/jpeg` or `image/png`); returns a JSON 404 when none exists |
+| GET | `/api/browser/photos/:personId` | Stream the person's locally saved photo as image data (JPEG, PNG, GIF, or WebP); returns a JSON 404 when none exists |
 
 ## Additional Augmentation Endpoints
 
