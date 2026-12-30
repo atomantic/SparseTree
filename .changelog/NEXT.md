@@ -405,3 +405,5 @@
 - **[issue-518] Faster filtered search** — Location and birth-year filters now read vital events only for the people being searched, instead of everyone in every tree.
 
 - **[issue-519] Faster On This Day on large trees** — The home dashboard now filters birth and death dates by month and day in the database before loading people and photos, so each load reads far fewer rows.
+
+- **[issue-521] Faster, bounded person tree requests** — The person tree endpoint loads relatives one generation at a time, stops at looping parent/child links, and limits depth to 15. An unrecognized `direction` now returns an error.
