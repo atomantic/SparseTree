@@ -15,7 +15,7 @@ import { lockPostgresRebuild } from '../lib/postgres-writer.ts';
 import { BUILT_IN_PROVIDERS, type BuiltInProvider, type PersonFamily } from '@fsf/shared';
 import { BROWSER_PHOTO_SOURCES, findLocalPhoto, hasLocalPhoto, InvalidPathError, PHOTOS_DIR, removeOtherPhotoExtension, requireFileId, resolveInside } from '../utils/paths.ts';
 import { resolveCanonicalOrFail as resolveCanonicalWithService } from '../utils/resolveCanonical.ts';
-import { isCanonicalId } from '../utils/validation.ts';
+import { isCanonicalId, parseDepth } from '../utils/validation.ts';
 import { getCachedProviderData } from '../utils/providerCache.ts';
 import { providerPersonUrl } from '../utils/providerPersonUrl.ts';
 
@@ -172,11 +172,12 @@ export const createPersonRoutes = (services: PersonRouteServices = {}) => {
 
   // GET /api/persons/:dbId/:personId/tree - Get tree data for D3
   personRoutes.get('/:dbId/:personId/tree', async (req, res) => {
-    const depth = parseInt(req.query.depth as string) || 5;
-    const direction = (req.query.direction as string) || 'ancestors';
-    const result = await personService.getPersonTree(
-      req.params.dbId, req.params.personId, depth, direction as 'ancestors' | 'descendants'
-    );
+    const depth = parseDepth(req.query.depth, 5, 15);
+    const direction = req.query.direction || 'ancestors';
+    if (direction !== 'ancestors' && direction !== 'descendants') {
+      return res.status(400).json({ success: false, error: "direction must be 'ancestors' or 'descendants'" });
+    }
+    const result = await personService.getPersonTree(req.params.dbId, req.params.personId, depth, direction);
     if (result === null) return res.status(404).json({ success: false, error: 'Person not found' });
     res.json({ success: true, data: result });
   });

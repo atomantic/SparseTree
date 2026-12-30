@@ -102,6 +102,15 @@ export function matchesAnniversary(date: string, month: number, day: number): bo
   return Boolean(match && Number(match[1]) === day && MONTHS.indexOf(match[2].slice(0, 3).toLowerCase()) + 1 === month);
 }
 
+/**
+ * PostgreSQL case-insensitive regex that pre-filters dates before matchesAnniversary runs in JS.
+ * It must stay a superset: every date matchesAnniversary accepts must match it. It has no left
+ * boundary, and it treats any non-alphanumeric run (including NBSP) as the separator the JS regex's \s+ allows.
+ */
+export function anniversaryPattern(month: number, day: number): string {
+  return `${day}[^0-9A-Za-z]+${MONTHS[month - 1]}`;
+}
+
 export function sortAnniversaries(events: OnThisDayEvent[]): OnThisDayEvent[] {
   return events.sort((a, b) => a.eventType === b.eventType ? (a.year ?? 0) - (b.year ?? 0) : a.eventType === 'birth' ? -1 : 1);
 }

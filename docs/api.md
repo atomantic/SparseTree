@@ -19,7 +19,7 @@ Backend runs on port 6374 by default. SparseTree JSON endpoints use the envelope
 | GET | `/api/persons/:dbId` | List persons (paginated) |
 | GET | `/api/persons/:dbId/:personId` | Get person details |
 | GET | `/api/persons/:dbId/:personId/family` | Get person details, available relatives keyed by relationship ID, and local photo availability |
-| GET | `/api/persons/:dbId/:personId/tree` | Get tree data for D3 |
+| GET | `/api/persons/:dbId/:personId/tree` | Get tree data for D3. `depth` is clamped to 1-15 (default 5); `direction` is `ancestors` (default) or `descendants`, anything else returns 400 |
 | GET | `/api/persons/:dbId/:personId/identities` | Get external IDs |
 | POST | `/api/persons/:dbId/:personId/link` | Link external identity |
 
@@ -43,8 +43,8 @@ Backend runs on port 6374 by default. SparseTree JSON endpoints use the envelope
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/ancestry-tree/:dbId/:personId` | Get ancestry tree (4 gen default) |
-| POST | `/api/ancestry-tree/:dbId/expand` | Expand specific parents |
+| GET | `/api/ancestry-tree/:dbId/:personId` | Get ancestry tree; `?depth=` generations (default 4, clamped to 1-15) |
+| POST | `/api/ancestry-tree/:dbId/expand` | Expand specific parents; `?depth=` generations (default 2, clamped to 1-10) |
 
 ## Favorites
 

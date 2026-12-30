@@ -46,8 +46,7 @@ export function createPostgresSearch(store: PostgresStore, database: Pick<Return
         values[name] = year;
       }
     }
-    // Search both vitals once. The place may match the death even when the
-    // year bounds must match the birth.
+    // The place may match the death even when the year bounds must match the birth.
     const vitalConditions: string[] = [];
     if (location) {
       vitalConditions.push('BOOL_OR(ve.place ILIKE @location)');
@@ -55,13 +54,6 @@ export function createPostgresSearch(store: PostgresStore, database: Pick<Return
     }
     if (birthConditions.length) {
       vitalConditions.push(`BOOL_OR(ve.event_type = 'birth' AND ${birthConditions.join(' AND ')})`);
-    }
-    if (vitalConditions.length) {
-      conditions.push(`p.person_id IN (
-        SELECT ve.person_id FROM vital_event_effective ve
-        WHERE ve.event_type IN (${location ? "'birth', 'death'" : "'birth'"})
-        GROUP BY ve.person_id HAVING ${vitalConditions.join(' AND ')}
-      )`);
     }
     if (generationMin !== undefined) {
       conditions.push('dm.generation >= @generationMin');
@@ -73,12 +65,25 @@ export function createPostgresSearch(store: PostgresStore, database: Pick<Return
     }
     if (hasPhoto) conditions.push('EXISTS (SELECT 1 FROM media m WHERE m.person_id = p.person_id)');
     if (hasBio) conditions.push("p.bio IS NOT NULL AND p.bio != ''");
+    let matchesSql = `SELECT p.person_id, p.display_name
+         FROM person_effective p JOIN database_membership dm ON dm.person_id = p.person_id
+         WHERE ${conditions.join(' AND ')}`;
+    if (vitalConditions.length) {
+      // vital_event_effective is a GROUP BY view, so look it up one candidate at a
+      // time: the HAVING keeps PostgreSQL from turning EXISTS into a join that
+      // aggregates everyone, and OFFSET 0 keeps the lookup from running before
+      // the database and other filters have narrowed the candidates.
+      matchesSql = `SELECT p.person_id, p.display_name FROM (${matchesSql} OFFSET 0) p
+         WHERE EXISTS (
+           SELECT 1 FROM vital_event_effective ve
+           WHERE ve.person_id = p.person_id AND ve.event_type IN (${location ? "'birth', 'death'" : "'birth'"})
+           HAVING ${vitalConditions.join(' AND ')}
+         )`;
+    }
     // Compute effective fields and filters once, including for pages beyond the end.
     const matches = await store.queryOne<{ total: number; ids: string[] }>(
       `WITH matches AS (
-         SELECT p.person_id, p.display_name
-         FROM person_effective p JOIN database_membership dm ON dm.person_id = p.person_id
-         WHERE ${conditions.join(' AND ')}
+         ${matchesSql}
        )
        SELECT COUNT(*)::int AS total, ARRAY(
          SELECT person_id FROM matches
@@ -100,11 +105,15 @@ export function createPostgresSearch(store: PostgresStore, database: Pick<Return
     if (!internalId) return [];
     const rows = await store.queryAll<{
       person_id: string; display_name: string; gender: string; birth_name: string | null; birth_year: number | null;
-    }>(`SELECT p.person_id, p.display_name, p.gender, p.birth_name,
-        (SELECT date_year FROM vital_event_effective WHERE person_id = p.person_id AND event_type = 'birth') AS birth_year
-      FROM person_effective p JOIN database_membership dm ON dm.person_id = p.person_id
-      WHERE dm.db_id = @dbId AND ${PERSON_SEARCH_MATCH}
-      ORDER BY p.display_name COLLATE "C", p.person_id COLLATE "C" LIMIT 20`, { dbId: internalId, query });
+    }>(`SELECT top.*,
+        (SELECT date_year FROM vital_event_effective WHERE person_id = top.person_id AND event_type = 'birth') AS birth_year
+      FROM (
+        SELECT p.person_id, p.display_name, p.gender, p.birth_name
+        FROM person_effective p JOIN database_membership dm ON dm.person_id = p.person_id
+        WHERE dm.db_id = @dbId AND ${PERSON_SEARCH_MATCH}
+        ORDER BY p.display_name COLLATE "C", p.person_id COLLATE "C" LIMIT 20
+      ) top
+      ORDER BY top.display_name COLLATE "C", top.person_id COLLATE "C"`, { dbId: internalId, query });
     return rows.map(row => ({ personId: row.person_id, displayName: row.display_name, gender: row.gender,
       birthName: row.birth_name, birthYear: row.birth_year }));
   }

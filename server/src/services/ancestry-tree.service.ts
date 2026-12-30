@@ -6,21 +6,56 @@ import type {
   Person
 } from '@fsf/shared';
 import { databaseService } from './database.service.ts';
-import { scraperService } from './scraper.service.ts';
 import { logger } from '../lib/logger.ts';
-import { findLocalPhoto, localPhotoRoute, PHOTOS_DIR } from '../utils/paths.ts';
+import {
+  BROWSER_PHOTO_SOURCES,
+  findLocalPhoto,
+  localPhotoRoute,
+  PHOTOS_DIR,
+  readPhotoIndex,
+  type PhotoExists,
+} from '../utils/paths.ts';
+
+const TREE_PHOTO_SOURCES = ['ancestry', 'wikitree', 'wiki', 'generic'] as const;
+const LEGACY_PHOTO_SOURCES = BROWSER_PHOTO_SOURCES.filter(
+  source => !(TREE_PHOTO_SOURCES as readonly string[]).includes(source),
+);
 
 /**
  * Resolve the best photo URL for a person
  * Priority: 1. Ancestry photo, 2. WikiTree photo, 3. Wikipedia photo, 4. Scraped FamilySearch photo
  */
-export function resolvePhotoUrl(personId: string, photosDir = PHOTOS_DIR): string | undefined {
-  const photo = findLocalPhoto(personId, ['ancestry', 'wikitree', 'wiki', 'generic'], photosDir);
+export function resolvePhotoUrl(
+  personId: string,
+  photosDir = PHOTOS_DIR,
+  exists?: PhotoExists,
+): string | undefined {
+  const photo = findLocalPhoto(personId, TREE_PHOTO_SOURCES, photosDir, exists);
   if (photo) return localPhotoRoute(personId, photo.source);
 
-  // Preserve the scraper fallback for legacy provider-suffixed files that are
-  // not part of the tree's explicit display priority.
-  return scraperService.hasPhoto(personId) ? localPhotoRoute(personId, 'generic') : undefined;
+  // Legacy provider-suffixed files outside the display priority are served by the generic route.
+  return findLocalPhoto(personId, LEGACY_PHOTO_SOURCES, photosDir, exists)
+    ? localPhotoRoute(personId, 'generic')
+    : undefined;
+}
+
+type ResolvePhoto = (personId: string) => string | undefined;
+
+/** Scan the photo directory once for a request and remember each person's result. */
+async function createPhotoResolver(): Promise<ResolvePhoto> {
+  const exists = await readPhotoIndex(PHOTOS_DIR);
+  const urls = new Map<string, string | undefined>();
+  return personId => {
+    if (!urls.has(personId)) urls.set(personId, resolvePhotoUrl(personId, PHOTOS_DIR, exists));
+    return urls.get(personId);
+  };
+}
+
+/** Whether a person has a known parent who would not repeat someone on this lineage. */
+function hasNewAncestors(id: string, person: Person, db: Database, descendants: ReadonlySet<string>): boolean {
+  return !descendants.has(id) && (person.parents || []).some(
+    parentId => parentId && db[parentId] && parentId !== id && !descendants.has(parentId),
+  );
 }
 
 /**
@@ -29,7 +64,9 @@ export function resolvePhotoUrl(personId: string, photosDir = PHOTOS_DIR): strin
 function buildPersonCard(
   id: string,
   person: Person | undefined,
-  db: Database
+  db: Database,
+  resolvePhoto: ResolvePhoto,
+  descendants: ReadonlySet<string> = new Set()
 ): AncestryPersonCard {
   if (!person) {
     return {
@@ -41,16 +78,13 @@ function buildPersonCard(
     };
   }
 
-  // Determine if this person has more ancestors to load
-  const hasMoreAncestors = (person.parents || []).some(parentId => parentId && db[parentId]);
-
   return {
     id,
     name: person.name,
     lifespan: person.lifespan,
     gender: person.gender || 'unknown',
-    photoUrl: resolvePhotoUrl(id),
-    hasMoreAncestors,
+    photoUrl: resolvePhoto(id),
+    hasMoreAncestors: hasNewAncestors(id, person, db, descendants),
     // Extended fields
     birthPlace: person.birth?.place,
     deathPlace: person.death?.place,
@@ -59,14 +93,19 @@ function buildPersonCard(
 }
 
 /**
- * Build a family unit from two parent IDs
+ * Build a family unit from two parent IDs.
+ * `descendants` holds the lineage from the starting person down to these parents' child. A parent
+ * already on it closes a cycle and is shown without its own ancestors. Each branch gets its own
+ * copy, so an ancestor shared between branches still renders on both.
  */
 function buildFamilyUnit(
   fatherId: string | null | undefined,
   motherId: string | null | undefined,
   db: Database,
   generation: number,
-  maxDepth: number
+  maxDepth: number,
+  resolvePhoto: ResolvePhoto,
+  descendants: ReadonlySet<string>
 ): AncestryFamilyUnit | undefined {
   const father = fatherId ? db[fatherId] : undefined;
   const mother = motherId ? db[motherId] : undefined;
@@ -82,57 +121,45 @@ function buildFamilyUnit(
   const unit: AncestryFamilyUnit = {
     id: unitId,
     generation,
-    father: fatherId && father ? buildPersonCard(fatherId, father, db) : undefined,
-    mother: motherId && mother ? buildPersonCard(motherId, mother, db) : undefined
+    father: fatherId && father ? buildPersonCard(fatherId, father, db, resolvePhoto, descendants) : undefined,
+    mother: motherId && mother ? buildPersonCard(motherId, mother, db, resolvePhoto, descendants) : undefined
   };
 
   // If we haven't reached max depth, recursively build parent units
   if (generation < maxDepth) {
-    // Father's parents - stored separately
-    if (father && father.parents && father.parents.length > 0) {
-      const [fathersFather, fathersMother] = father.parents;
-      const fathersParentUnit = buildFamilyUnit(
-        fathersFather,
-        fathersMother,
+    const buildParentUnit = (id: string | null | undefined, person: Person | undefined) => {
+      if (!id || !person?.parents?.length || descendants.has(id)) return undefined;
+      const [parentFatherId, parentMotherId] = person.parents;
+      return buildFamilyUnit(
+        parentFatherId,
+        parentMotherId,
         db,
         generation + 1,
-        maxDepth
+        maxDepth,
+        resolvePhoto,
+        new Set(descendants).add(id)
       );
-      if (fathersParentUnit) {
-        unit.fatherParentUnits = [fathersParentUnit];
-        // Mark father as NOT having more ancestors since we just loaded them
-        if (unit.father) {
-          unit.father.hasMoreAncestors = false;
-        }
+    };
+
+    // Father's parents - stored separately
+    const fathersParentUnit = buildParentUnit(fatherId, father);
+    if (fathersParentUnit) {
+      unit.fatherParentUnits = [fathersParentUnit];
+      // Mark father as NOT having more ancestors since we just loaded them
+      if (unit.father) {
+        unit.father.hasMoreAncestors = false;
       }
     }
 
     // Mother's parents - stored separately
-    if (mother && mother.parents && mother.parents.length > 0) {
-      const [mothersFather, mothersMother] = mother.parents;
-      const mothersParentUnit = buildFamilyUnit(
-        mothersFather,
-        mothersMother,
-        db,
-        generation + 1,
-        maxDepth
-      );
-      if (mothersParentUnit) {
-        unit.motherParentUnits = [mothersParentUnit];
-        // Mark mother as NOT having more ancestors since we just loaded them
-        if (unit.mother) {
-          unit.mother.hasMoreAncestors = false;
-        }
+    const mothersParentUnit = buildParentUnit(motherId, mother);
+    if (mothersParentUnit) {
+      unit.motherParentUnits = [mothersParentUnit];
+      // Mark mother as NOT having more ancestors since we just loaded them
+      if (unit.mother) {
+        unit.mother.hasMoreAncestors = false;
       }
     }
-  }
-
-  // At max depth OR when no parentUnits were created, check if more ancestors exist
-  if (!unit.fatherParentUnits && unit.father && father?.parents?.some(pid => pid && db[pid])) {
-    unit.father.hasMoreAncestors = true;
-  }
-  if (!unit.motherParentUnits && unit.mother && mother?.parents?.some(pid => pid && db[pid])) {
-    unit.mother.hasMoreAncestors = true;
   }
 
   return unit;
@@ -162,8 +189,9 @@ export const ancestryTreeService = {
       return null;
     }
 
+    const resolvePhoto = await createPhotoResolver();
     const result: AncestryTreeResult = {
-      rootPerson: buildPersonCard(personId, rootPerson, db),
+      rootPerson: buildPersonCard(personId, rootPerson, db, resolvePhoto),
       maxGenerationLoaded: 0
     };
 
@@ -172,7 +200,7 @@ export const ancestryTreeService = {
       const [fatherId, motherId] = rootPerson.parents;
       const parentUnits: AncestryFamilyUnit[] = [];
 
-      const rootParentUnit = buildFamilyUnit(fatherId, motherId, db, 1, depth);
+      const rootParentUnit = buildFamilyUnit(fatherId, motherId, db, 1, depth, resolvePhoto, new Set([personId]));
       if (rootParentUnit) {
         parentUnits.push(rootParentUnit);
         result.parentUnits = parentUnits;
@@ -237,7 +265,10 @@ export const ancestryTreeService = {
     const mother = personsMotherId ? db[personsMotherId] : undefined;
     logger.data('ancestry-tree', `Expand: ${personId}: father=${personsFatherId || 'none'}, mother=${personsMotherId || 'none'}`);
 
-    const unit = buildFamilyUnit(personsFatherId, personsMotherId, db, 1, depth);
+    const resolvePhoto = await createPhotoResolver();
+    const unit = buildFamilyUnit(
+      personsFatherId, personsMotherId, db, 1, depth, resolvePhoto, new Set([personId])
+    );
     return unit || null;
   }
 };

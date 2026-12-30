@@ -21,64 +21,53 @@ export const personService = {
     depth: number,
     direction: 'ancestors' | 'descendants'
   ): Promise<TreeNode | null> {
-    // Cache for loaded persons to avoid repeated lookups
-    const personCache = new Map<string, PersonWithId>();
+    // getPerson resolves external ids for the root; relatives are then loaded one batch per level.
+    const root = await databaseService.getPerson(dbId, personId);
+    if (!root) return null;
 
-    const loadPerson = async (id: string): Promise<PersonWithId | null> => {
-      if (personCache.has(id)) {
-        return personCache.get(id)!;
-      }
-      const person = await databaseService.getPerson(dbId, id);
-      if (person) {
-        personCache.set(id, person);
-        personCache.set(person.id, person); // Also cache by canonical ID
-      }
-      return person;
-    };
+    const relativeIds = (person: PersonWithId) =>
+      (direction === 'ancestors' ? person.parents : person.children) ?? [];
 
-    const person = await loadPerson(personId);
-    if (!person) return null;
+    const loaded = new Map<string, PersonWithId>([[root.id, root]]);
+    const requested = new Set([root.id]);
+    let frontier = [root];
+    for (let level = 0; level < depth && frontier.length > 0; level++) {
+      const ids = [...new Set(frontier.flatMap(relativeIds))]
+        .filter((id): id is string => Boolean(id) && !requested.has(id!));
+      ids.forEach(id => requested.add(id));
+      frontier = ids.length ? await databaseService.getPersonsBatch(ids, dbId) : [];
+      frontier.forEach(person => loaded.set(person.id, person));
+    }
 
-    const buildTree = async (id: string, currentDepth: number): Promise<TreeNode> => {
-      const p = await loadPerson(id);
-      if (!p) {
-        return { id, name: 'Unknown', lifespan: '' };
-      }
-
+    // `path` holds the current branch only, so a shared ancestor still appears on each branch.
+    const buildTree = (p: PersonWithId, currentDepth: number, path: ReadonlySet<string>): TreeNode => {
       const node: TreeNode = {
-        id: p.id, // Use canonical ID from the loaded person
+        id: p.id,
         name: p.name,
         lifespan: p.lifespan,
         location: p.location,
         occupation: p.occupation
       };
 
-      if (currentDepth < depth) {
-        const childIds = direction === 'ancestors' ? p.parents : p.children;
-        if (childIds && childIds.length > 0) {
-          const children: TreeNode[] = [];
-          for (const childId of childIds) {
-            if (!childId) continue;
-            const childNode = await buildTree(childId, currentDepth + 1);
-            if (childNode) {
-              children.push(childNode);
-            }
-          }
-          if (children.length > 0) {
-            node.children = children;
-          }
-        }
-      } else if (currentDepth === depth) {
-        // Mark as collapsed if there are more
-        const childIds = direction === 'ancestors' ? p.parents : p.children;
-        if (childIds && childIds.length > 0) {
-          node._collapsed = true;
-        }
+      const nextIds = relativeIds(p).filter((id): id is string => Boolean(id));
+      if (nextIds.length === 0) return node;
+
+      // A person already on this branch closes a cycle: show them once more, without expanding again.
+      // Different ids can name one person, so compare canonical ids.
+      const key = p.canonicalId ?? p.id;
+      if (currentDepth === depth || path.has(key)) {
+        node._collapsed = true;
+        return node;
       }
 
+      const branch = new Set(path).add(key);
+      node.children = nextIds.map(id => {
+        const relative = loaded.get(id);
+        return relative ? buildTree(relative, currentDepth + 1, branch) : { id, name: 'Unknown', lifespan: '' };
+      });
       return node;
     };
 
-    return buildTree(personId, 0);
+    return buildTree(root, 0, new Set());
   }
 };

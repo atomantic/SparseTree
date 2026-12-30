@@ -395,3 +395,15 @@
 - **Patch development tooling against new upstream advisories** — Updated the copies of `ws`, `js-yaml`, `fast-json-patch`, and `form-data` used by PM2 and the test tools. PM2 pins the first three to vulnerable versions, so `package.json` overrides them.
 
 - **[issue-514] Revert event edits when a person has several sources** — Reverting a birth, death, or burial field clears the edit wherever it is stored, and new edits replace the existing one instead of leaving an older value on the person page.
+
+- **[issue-515] Faster ancestry trees that stop at loops** — Large trees load without stalling the server on photo checks, a looping family line no longer repeats until the depth limit, and requested depth is now bounded.
+
+- **[issue-516] Faster Tree Stats on large trees** — The stats page runs fewer, parallel database queries, and the gender breakdown now counts everyone without a male or female value as unknown instead of dropping some of them.
+
+- **[issue-517] Faster browsing without PostgreSQL** — Tree files are now read in the background and kept in memory until they change, so the dashboard and tree views no longer re-read them on every request.
+
+- **[issue-518] Faster filtered search** — Location and birth-year filters now read vital events only for the people being searched, instead of everyone in every tree.
+
+- **[issue-519] Faster On This Day on large trees** — The home dashboard now filters birth and death dates by month and day in the database before loading people and photos, so each load reads far fewer rows.
+
+- **[issue-521] Faster, bounded person tree requests** — The person tree endpoint loads relatives one generation at a time, stops at looping parent/child links, and limits depth to 15. An unrecognized `direction` now returns an error.

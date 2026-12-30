@@ -144,7 +144,7 @@ export function createDatabaseService(
         // Remember the JSON alias before removing the query-store root.
         const info = await postgres.getDatabaseInfo(id);
         json.rememberInfo(info, id);
-        json.assertDeletable(id);
+        await json.assertDeletable(id);
         await postgres.deleteDatabase(id);
       }
       await json.deleteDatabase(id);
