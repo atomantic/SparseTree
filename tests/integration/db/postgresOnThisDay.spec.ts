@@ -111,7 +111,8 @@ describePostgres('PostgreSQL On This Day anniversaries', () => {
 
   it('reports hasPhoto from media for matching people only', async () => {
     await addPerson('with-photo', [{ type: 'birth', date: '5 Jan 1850' }], { photo: true });
-    await addPerson('without-photo', [{ type: 'birth', date: '5 Jan 1850' }]);
+    // Events sort by year, and ties have no defined order.
+    await addPerson('without-photo', [{ type: 'birth', date: '5 Jan 1851' }]);
     await addPerson('photo-non-match', [{ type: 'birth', date: '6 Jan 1850' }], { photo: true });
     const events = await db.getOnThisDay('tree', 1, 5);
     expect(events).toEqual([
