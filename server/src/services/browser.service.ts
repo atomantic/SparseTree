@@ -20,24 +20,41 @@ export interface BrowserConfig {
   autoConnect: boolean;
 }
 
+/** Valid, unique port numbers from a space- or comma-separated list. */
+function parsePorts(value: string): number[] {
+  const ports = value.split(/[\s,]+/)
+    .filter(entry => /^\d+$/.test(entry))
+    .map(Number)
+    .filter(port => port >= 1 && port <= 65535);
+  return [...new Set(ports)];
+}
+
+/** Shared ports from the environment; set-but-empty means no shared browsers. */
+function defaultSharedCdpPorts(value: string | undefined): number[] {
+  if (value !== undefined && !value.trim()) return [];
+  const ports = parsePorts(value ?? '');
+  return ports.length ? ports : [5556];
+}
+
 const DEFAULT_BROWSER_CONFIG: BrowserConfig = {
-  cdpPort: 9920,
-  sharedCdpPorts: [5556],
+  cdpPort: parsePorts(process.env.CDP_PORT ?? '')[0] ?? 9920,
+  sharedCdpPorts: defaultSharedCdpPorts(process.env.SHARED_CDP_PORTS),
   preferSharedBrowser: true,
   autoConnect: true
 };
 
-function loadBrowserConfig(): BrowserConfig {
-  if (fs.existsSync(BROWSER_CONFIG_FILE)) {
-    // Merge over defaults so configs written before shared-browser support
-    // pick up the new fields instead of leaving them undefined.
-    const stored = JSON.parse(fs.readFileSync(BROWSER_CONFIG_FILE, 'utf-8'));
-    return { ...DEFAULT_BROWSER_CONFIG, ...stored };
-  }
-  return { ...DEFAULT_BROWSER_CONFIG };
+function readStoredConfig(): Partial<BrowserConfig> {
+  if (!fs.existsSync(BROWSER_CONFIG_FILE)) return {};
+  return JSON.parse(fs.readFileSync(BROWSER_CONFIG_FILE, 'utf-8'));
 }
 
-function saveBrowserConfig(config: BrowserConfig): void {
+// Merge over defaults so configs written before shared-browser support pick up
+// the new fields instead of leaving them undefined.
+function loadBrowserConfig(): BrowserConfig {
+  return { ...DEFAULT_BROWSER_CONFIG, ...readStoredConfig() };
+}
+
+function saveBrowserConfig(config: Partial<BrowserConfig>): void {
   fs.writeFileSync(BROWSER_CONFIG_FILE, JSON.stringify(config, null, 2));
 }
 
@@ -365,7 +382,8 @@ export const browserService = {
 
   updateConfig(updates: Partial<BrowserConfig>): BrowserConfig {
     browserConfig = { ...browserConfig, ...updates };
-    saveBrowserConfig(browserConfig);
+    // Save only what was chosen, so environment defaults keep applying to the rest.
+    saveBrowserConfig({ ...readStoredConfig(), ...updates });
     return browserConfig;
   },
 
@@ -393,8 +411,18 @@ export const browserService = {
     const child = spawn(scriptPath, [], {
       detached: true,
       stdio: 'ignore',
-      env: { ...process.env, CDP_PORT: String(getCdpPort()) }
+      env: {
+        ...process.env,
+        CDP_PORT: String(getCdpPort()),
+        SHARED_CDP_PORTS: (browserConfig.sharedCdpPorts ?? []).join(' '),
+        // The caller is already using the app, and its UI may not even be running.
+        OPEN_APP_TAB: '0'
+      }
     });
+    // Without an 'error' listener a script that cannot be executed crashes the server.
+    let failure: string | undefined;
+    child.on('error', err => { failure = err.message; });
+    child.on('exit', code => { if (code) failure = `exit code ${code}`; });
     child.unref();
 
     // Wait a moment for browser to start
@@ -402,6 +430,13 @@ export const browserService = {
 
     const nowRunning = await checkBrowserProcessRunning();
     await broadcastStatusUpdate();
+    if (!nowRunning && failure) {
+      logger.error('browser', `Browser start script failed: ${failure}`);
+      return {
+        success: false,
+        message: `Browser start script failed (${failure}). Run ./.browser/start.sh to see why.`
+      };
+    }
     return {
       success: nowRunning,
       message: nowRunning ? 'Browser launched successfully' : 'Browser may still be starting...'
