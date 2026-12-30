@@ -423,3 +423,5 @@
 - **[issue-530] Label deceased people without a death date as Unknown** — People marked deceased with no recorded death date show Unknown instead of Living in the death field, lifespan, and SparseTree comparison table.
 
 - **[issue-538] Correct setup, API, and storage docs** — The API reference lists only routes that exist and includes the audit counts endpoint. Setup, test, and changelog steps use the repo scripts, and the storage layout shows the current photo, AI, and augmentation folders.
+
+- **[issue-539] Point error messages at the right Settings pages** — Sign-in, browser, and AI provider errors now name Genealogy Providers, AI Providers, and Browser Settings, matching the sidebar labels.

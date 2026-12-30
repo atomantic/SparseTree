@@ -163,7 +163,7 @@ export const scraperService = {
       if (isFamilySearchAuthUrl(page.url())) {
         const postLoginUrl = await handleLoginIfNeeded(page, url);
         if (postLoginUrl === null || isFamilySearchAuthUrl(page.url())) {
-          throw new Error('Not logged in to FamilySearch. Log in on the Providers page.');
+          throw new Error('Not logged in to FamilySearch. Log in on the Genealogy Providers page.');
         }
         await page.waitForTimeout(2000);
       }

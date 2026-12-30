@@ -121,7 +121,7 @@ export const providerService = {
 
   getAutoLoginError(provider: BuiltInProvider): string | undefined {
     if (this.getConfig(provider).autoLoginEnabled === true) return undefined;
-    return `Signed out of ${getProviderInfo(provider).displayName}. Log in on the Providers page, or turn on auto-login there.`;
+    return `Signed out of ${getProviderInfo(provider).displayName}. Log in on the Genealogy Providers page, or turn on auto-login there.`;
   },
 
   /**
@@ -180,7 +180,7 @@ export const providerService = {
       await browserService.connect().catch(() => null);
     }
     if (!browserService.isConnected()) {
-      return { authenticated: false, error: 'Browser not connected. Connect the browser via Settings > Browser.' };
+      return { authenticated: false, error: 'Browser not connected. Connect the browser via Settings > Browser Settings.' };
     }
 
     // 2. Check current session using worker page
@@ -229,7 +229,7 @@ export const providerService = {
 
       if (!clicked) {
         logger.warn('auth', `Could not find Google login button on ${urlForLog(page.url())}`);
-        return { authenticated: false, method: 'google', error: 'Could not find Google login button. Complete login manually in the browser via Settings > Providers.' };
+        return { authenticated: false, method: 'google', error: 'Could not find Google login button. Complete login manually in the browser via Settings > Genealogy Providers.' };
       }
 
       logger.data('auth', 'Clicked Google login button, waiting for OAuth redirects...');
@@ -254,13 +254,13 @@ export const providerService = {
       }
 
       logger.warn('auth', `Google SSO auto-login to ${provider} did not complete - manual login may be required`);
-      return { authenticated: false, method: 'google', error: 'Google SSO login did not complete. Complete login in the browser, or switch to credentials in Settings > Providers.' };
+      return { authenticated: false, method: 'google', error: 'Google SSO login did not complete. Complete login in the browser, or switch to credentials in Settings > Genealogy Providers.' };
     }
 
     // 5. Check for stored credentials
     const credentials = credentialsService.getCredentials(provider);
     if (!credentials?.password) {
-      return { authenticated: false, method: 'credentials', error: 'No credentials stored. Log in via Settings > Providers.' };
+      return { authenticated: false, method: 'credentials', error: 'No credentials stored. Log in via Settings > Genealogy Providers.' };
     }
 
     // 6. Attempt auto-login with credentials
