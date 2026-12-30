@@ -158,6 +158,82 @@ describePostgres('PostgreSQL person overrides', () => {
     }
   });
 
+  describe('with a second row for the same event', () => {
+    const birthFields = fields.filter(({ entityType }) => entityType === 'vital_event');
+    const values = { typed: '4 Apr 1904', used: '5 May 1905' };
+    let providerId: string;
+    let localId: string;
+
+    beforeEach(async () => {
+      providerId = String(await localOverrideService.getVitalEventId(personId, 'birth'));
+      localId = (await postgresService.queryOne<{ id: string }>(
+        `INSERT INTO vital_event (person_id, event_type, source) VALUES (@personId, 'birth', 'local') RETURNING id::text`,
+        { personId },
+      ))!.id;
+    });
+
+    const addOverride = (id: string, eventId: string, fieldName: string, value: string, updatedAt: string) =>
+      postgresService.run(
+        `INSERT INTO local_override (override_id, entity_type, entity_id, field_name, original_value, override_value, updated_at)
+         VALUES (@id, 'vital_event', @eventId, @fieldName, 'First original', @value, @updatedAt)`,
+        { id, eventId, fieldName, value, updatedAt },
+      );
+    const getEventOverrides = async () =>
+      (await request(app).get(`${personPath()}/overrides`).expect(200)).body.data.eventOverrides;
+    const getBirth = async () => (await request(app).get(personPath()).expect(200)).body.data.birth;
+
+    it.each(birthFields)('reverts $fieldName on every row, including the legacy $legacy spelling', async ({ field, fieldName, legacy }) => {
+      await addOverride('edit', localId, fieldName, 'Edited', '2020-01-03');
+      await addOverride('duplicate', providerId, fieldName, 'Older edit', '2020-01-02');
+      await addOverride('legacy', localId, legacy, 'Oldest edit', '2020-01-01');
+      const other = birthFields.find(candidate => candidate.field !== field)!;
+      await addOverride('unrelated', localId, other.fieldName, 'Keep me', '2020-01-01');
+
+      const revert = () => request(app).delete(`${personPath()}/override`)
+        .send({ entityType: 'vital_event', fieldName }).expect(200);
+      expect((await revert()).body.data).toEqual({ removed: true });
+
+      expect(await getEventOverrides()).toMatchObject([{ fieldName: other.fieldName, overrideValue: 'Keep me' }]);
+      expect((await getBirth())[legacy]).toBe(original[field]);
+      expect((await revert()).body.data).toEqual({ removed: false });
+    });
+
+    it.each([
+      { route: 'override', body: { entityType: 'vital_event', fieldName: 'birth_date', value: values.typed, originalValue: original.birthDate }, expected: values.typed },
+      { route: 'use-field', body: { fieldName: 'birthDate', provider: 'ancestry', value: values.used }, expected: values.used },
+    ])('updates the edit in place through $route', async ({ route, body, expected }) => {
+      await addOverride('edit', localId, 'birth_date', 'Edited', '2020-01-01');
+
+      await request(app).put(`${personPath()}/${route}`).send(body).expect(200);
+
+      expect(await getEventOverrides()).toMatchObject([
+        { overrideId: 'edit', entityId: localId, overrideValue: expected, originalValue: 'First original' },
+      ]);
+      expect((await getBirth()).date).toBe(expected);
+    });
+
+    it('updates and lists the newest of two competing edits first', async () => {
+      await addOverride('stale', providerId, 'birth_date', 'Stale', '2020-01-01');
+      await addOverride('current', localId, 'birth_date', 'Current', '2020-01-02');
+      expect((await getEventOverrides()).map((row: { overrideId: string }) => row.overrideId)).toEqual(['current', 'stale']);
+
+      await request(app).put(`${personPath()}/override`)
+        .send({ entityType: 'vital_event', fieldName: 'birth_date', value: values.typed }).expect(200);
+
+      expect(await getEventOverrides()).toMatchObject([
+        { overrideId: 'current', overrideValue: values.typed },
+        { overrideId: 'stale', overrideValue: 'Stale' },
+      ]);
+      expect((await getBirth()).date).toBe(values.typed);
+    });
+
+    it('chooses the most confident row, then the oldest, when nothing is edited', async () => {
+      expect(String(await localOverrideService.getVitalEventId(personId, 'birth'))).toBe(providerId);
+      await postgresService.run('UPDATE vital_event SET confidence = 0.5 WHERE id = @providerId', { providerId });
+      expect(String(await localOverrideService.getVitalEventId(personId, 'birth'))).toBe(localId);
+    });
+  });
+
   it('consolidates existing aliases once, preserving the latest row and its metadata', async () => {
     const birthId = String(await localOverrideService.getVitalEventId(personId, 'birth'));
     const deathId = String(await localOverrideService.ensureVitalEvent(personId, 'death'));
