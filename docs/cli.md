@@ -58,6 +58,7 @@ node scripts/find.ts ROOT_ID ANCESTOR_ID [options]
 | `--method=s` | Shortest path (default) |
 | `--method=l` | Longest path (useful for detecting cycles) |
 | `--method=r` | Random path |
+| `--max=N` | Read the tree saved with an N-generation limit (`data/db-ROOT_ID-N.json`) |
 
 **Examples:**
 ```bash

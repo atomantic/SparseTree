@@ -50,7 +50,7 @@ FS_ACCESS_TOKEN=YOUR_TOKEN node scripts/index.ts YOUR_PERSON_ID --max=10
 ### Start the Web UI
 
 ```bash
-pm2 start ecosystem.config.cjs
+npm run pm2:start
 ```
 
 - **Frontend**: http://localhost:6373
@@ -65,7 +65,7 @@ pm2 start ecosystem.config.cjs
 | Path Finding | Find shortest/longest/random paths between ancestors |
 | Data Export | TSV for spreadsheets, GEDCOM for other software |
 | Favorites | Tag and annotate interesting ancestors |
-| Sparse Tree | D3.js visualization of favorites only |
+| Sparse Tree | Interactive tree visualization of favorites only |
 | Ancestry View | FamilySearch-style expandable pedigree |
 
 ## Documentation

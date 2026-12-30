@@ -19,7 +19,7 @@ Backend runs on port 6374 by default. SparseTree JSON endpoints use the envelope
 | GET | `/api/persons/:dbId` | List persons (paginated) |
 | GET | `/api/persons/:dbId/:personId` | Get person details |
 | GET | `/api/persons/:dbId/:personId/family` | Get person details, available relatives keyed by relationship ID, and local photo availability |
-| GET | `/api/persons/:dbId/:personId/tree` | Get tree data for D3. `depth` is clamped to 1-15 (default 5); `direction` is `ancestors` (default) or `descendants`, anything else returns 400 |
+| GET | `/api/persons/:dbId/:personId/tree` | Get tree data for a person. `depth` is clamped to 1-15 (default 5); `direction` is `ancestors` (default) or `descendants`, anything else returns 400 |
 | GET | `/api/persons/:dbId/:personId/identities` | Get external IDs |
 | POST | `/api/persons/:dbId/:personId/link` | Link external identity |
 
@@ -29,7 +29,7 @@ Backend runs on port 6374 by default. SparseTree JSON endpoints use the envelope
 |--------|------|-------------|
 | GET | `/api/search/:dbId` | Search with filters |
 
-**Query params:** `q`, `location`, `occupation`, `birthAfter`, `birthBefore`, `page`, `limit`
+**Query params:** `q`, `location`, `occupation`, `birthAfter`, `birthBefore`, `generationMin`, `generationMax` (non-negative integers), `hasPhoto=true`, `hasBio=true` (restrict to people with a photo or biography), `page`, `limit` (default 50, max 100)
 
 ## Path Finding
 
@@ -122,11 +122,13 @@ Backend runs on port 6374 by default. SparseTree JSON endpoints use the envelope
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/gedcom/export/:dbId` | Download GEDCOM file; `?includeLiving=true` includes details of possibly living people |
-| POST | `/api/gedcom/import` | Import GEDCOM |
+| POST | `/api/gedcom/import` | Import GEDCOM into a new tree |
 | POST | `/api/gedcom/validate` | Validate GEDCOM |
 | POST | `/api/gedcom/preview` | Preview GEDCOM contents |
 
 The POST endpoints take the file as a JSON string and accept request bodies up to 50 MB.
+
+`POST /api/gedcom/import` takes a JSON body `{ content, dbName, replace? }`: `content` is the GEDCOM text and `dbName` names the new tree. Without `replace: true`, an existing tree with the same name returns HTTP 409. `replace: true` overwrites that tree.
 
 By default, the export writes each possibly living person as `Living` with only sex and family links. A person is possibly living if marked living, or born within the last 110 years with no death or burial record.
 
@@ -224,29 +226,18 @@ canonical person also clears decisions about that person and their links.
 | POST | `/api/browser/navigate` | Navigate the connected browser to a URL |
 | POST | `/api/browser/login` | Open the provider login page in the browser |
 | POST | `/api/browser/scrape/:personId` | Download the FamilySearch portrait and return its local path if available |
-| GET | `/api/browser/photos/:personId` | List locally saved browser photos for a person |
-| GET | `/api/browser/photos/:personId/exists` | Check whether a browser photo exists for a person |
+| GET | `/api/browser/photos/:personId` | Stream the person's locally saved photo as the image binary (`image/jpeg` or `image/png`); returns a JSON 404 when none exists |
 
 ## Additional Augmentation Endpoints
 
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/augment/:personId/wiki-photo` | Get the person's Wikipedia photo |
-| GET | `/api/augment/:personId/wiki-photo/exists` | Check whether the Wikipedia photo exists locally |
 | GET | `/api/augment/:personId/ancestry-photo` | Get the person's Ancestry photo |
-| GET | `/api/augment/:personId/ancestry-photo/exists` | Check whether the Ancestry photo exists locally |
 | GET | `/api/augment/:personId/wikitree-photo` | Get the person's WikiTree photo |
-| GET | `/api/augment/:personId/wikitree-photo/exists` | Check whether the WikiTree photo exists locally |
 | GET | `/api/augment/:personId/familysearch-photo` | Get the person's FamilySearch photo |
-| GET | `/api/augment/:personId/familysearch-photo/exists` | Check whether the FamilySearch photo exists locally |
 | POST | `/api/augment/:personId/linkedin` | Link or change LinkedIn |
 | GET | `/api/augment/:personId/linkedin-photo` | Get the person's LinkedIn photo |
-| GET | `/api/augment/:personId/linkedin-photo/exists` | Check whether the LinkedIn photo exists locally |
-
-## Additional Provider Endpoints
-
-| Method | Path | Description |
-|--------|------|-------------|
 
 ## Additional AI Discovery Endpoints
 
@@ -319,6 +310,7 @@ Test runner endpoints are disabled in production.
 | GET | `/api/audit/:dbId/events` | SSE: Audit progress |
 | POST | `/api/audit/:dbId/path-audit` | Start a path audit |
 | GET | `/api/audit/:dbId/issue-overlay` | Get audit issues keyed by person |
+| GET | `/api/audit/:dbId/counts` | Get authoritative summary counts for the whole tree |
 | GET | `/api/audit/:dbId/config` | Get audit configuration |
 | GET | `/api/audit/:dbId/runs` | List audit runs |
 | GET | `/api/audit/:dbId/issues` | List audit issues |
