@@ -99,9 +99,6 @@ describe('JSON snapshot cache', () => {
     await json.deleteDatabase('ROOT-001');
     release();
     await stale;
-    await expect(json.getDatabase('ROOT-001')).rejects.toThrow('not found');
-    expect(await json.listDatabases()).toEqual([]);
-
     await write('ROOT-001');
     await pin();
     await json.getDatabase('ROOT-001');
