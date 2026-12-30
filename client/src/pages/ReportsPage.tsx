@@ -28,6 +28,8 @@ interface TestRun {
 
 type TestType = 'unit' | 'code-coverage';
 
+const COVERAGE_URL = '/api/test-runner/reports/code-coverage/';
+
 export function ReportsPage() {
   const [status, setStatus] = useState<ReportStatus>({
     codeCoverage: false,
@@ -163,7 +165,7 @@ export function ReportsPage() {
         title="Code Coverage"
         description="Unit and integration test code coverage with line-by-line details"
         available={status.codeCoverage}
-        url="/code-coverage/index.html"
+        url={`${COVERAGE_URL}index.html`}
         testType="code-coverage"
         isRunning={runningType === 'code-coverage'}
         isAnyRunning={isRunning}
@@ -240,10 +242,10 @@ export function ReportsPage() {
       <div className="bg-app-card border border-app-border rounded-lg p-3 sm:p-4 md:p-6">
         <h2 className="text-base sm:text-lg font-semibold text-app-text mb-4">Report Status</h2>
         <div className="space-y-2">
-          <StatusRow label="Code Coverage" available={status.codeCoverage} path="/code-coverage/" />
+          <StatusRow label="Code Coverage" available={status.codeCoverage} path={COVERAGE_URL} />
         </div>
         <p className="text-xs text-app-text-subtle mt-4">
-          Reports are generated into <code className="text-app-accent">client/public/</code> and served by Vite during development.
+          Reports are generated into <code className="text-app-accent">coverage/</code> and served by the API outside production.
         </p>
       </div>
     </div>
@@ -373,7 +375,7 @@ function StatusRow({ label, available, path }: StatusRowProps) {
     <div className="flex items-center justify-between gap-2">
       <span className="text-app-text-muted text-sm">{label}</span>
       <div className="flex items-center gap-2">
-        <span className="text-xs text-app-text-subtle font-mono">{path}</span>
+        <span className="text-xs text-app-text-subtle font-mono break-all">{path}</span>
         {available ? (
           <CheckCircle2 size={16} className="text-app-success shrink-0" />
         ) : (

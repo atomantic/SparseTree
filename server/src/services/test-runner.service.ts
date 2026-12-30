@@ -8,6 +8,8 @@ import { createSseManager } from '../utils/createSseManager.ts';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PROJECT_ROOT = path.resolve(__dirname, '../../..');
+/** Where vitest.config.ts and the dashboard script write the coverage report. */
+export const COVERAGE_DIR = path.join(PROJECT_ROOT, 'coverage');
 
 type TestType = 'unit' | 'code-coverage';
 
@@ -145,14 +147,9 @@ export const testRunnerService = {
     return true;
   },
 
-  checkReportExists(reportPath: string): boolean {
-    const fullPath = path.join(PROJECT_ROOT, 'client/public', reportPath, 'index.html');
-    return fs.existsSync(fullPath);
-  },
-
   getReportStatus(): { codeCoverage: boolean } {
     return {
-      codeCoverage: this.checkReportExists('code-coverage'),
+      codeCoverage: fs.existsSync(path.join(COVERAGE_DIR, 'index.html')),
     };
   },
 };

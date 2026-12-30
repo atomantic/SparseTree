@@ -395,3 +395,5 @@
 - **Patch development tooling against new upstream advisories** — Updated the copies of `ws`, `js-yaml`, `fast-json-patch`, and `form-data` used by PM2 and the test tools. PM2 pins the first three to vulnerable versions, so `package.json` overrides them.
 
 - **[issue-514] Revert event edits when a person has several sources** — Reverting a birth, death, or burial field clears the edit wherever it is stored, and new edits replace the existing one instead of leaving an older value on the person page.
+
+- **[issue-525] Keep coverage reports out of the built app** — Coverage reports are now written to `coverage/` and served by the API outside production, so `npm run build` no longer bundles them into `client/dist`. If you have an old report, delete the `client/public/code-coverage` folder and rebuild.

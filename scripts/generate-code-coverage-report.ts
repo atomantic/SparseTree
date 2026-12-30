@@ -11,7 +11,7 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const OUTPUT_DIR = path.resolve(__dirname, '../client/public/code-coverage');
+const OUTPUT_DIR = path.resolve(__dirname, '../coverage');
 
 interface CoverageSummary {
   total: number;
