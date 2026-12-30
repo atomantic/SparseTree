@@ -427,3 +427,15 @@
 - **[issue-539] Point error messages at the right Settings pages** — Sign-in, browser, and AI provider errors now name Genealogy Providers, AI Providers, and Browser Settings, matching the sidebar labels.
 
 - **[issue-532] Show provider data as cards until the table fits** — Tablets and narrow windows keep the provider cards, so the Mother, Status, and Actions columns are no longer cut off. Cards gain the Ancestry Hints action, the table shows difference counts for FamilySearch and WikiTree, and action buttons are larger and named for screen readers.
+
+- **[issue-528] Stopping a test run stops all of it** — Stop and server shutdown now end the whole test process tree instead of leaving Vitest workers running, and the unit test type runs only the unit suite.
+
+- **[issue-529] Accessible desktop photo actions** — Missing provider photos now show a button named for the provider, such as "Fetch photo from Ancestry", in the desktop table, and the "Use as primary" control names its provider, is marked busy while loading, and is a proper button.
+
+- **[issue-531] Keep your text when an inline save fails** — If saving a name, date, biography or other inline field fails, the editor now stays open with what you typed so you can retry. The Edit, Save, Cancel and Revert buttons are also larger and easier to tap.
+
+- **[issue-533] Fix layout, place editing and error recovery on the person page** — Birth and death places can now be added, edited and reverted inline and are no longer cut off, the lifespan updates right after a save, cause of death sits below the vital events, the family "+ Add" buttons stay on one line on phones, and a failed load offers Retry and a link to the Dashboard.
+
+- **[issue-534] Person detail panels read better in light mode and on narrow screens** — Audit issue, gender, and upload dialog colors and layout were tightened for light mode, the audit panel no longer flashes a loading card, close buttons are easier to hit, and the Ancestry comparison can be retried after an error.
+
+- **[issue-535] Unknown pages explain themselves and GEDCOM and Statistics are in the sidebar** — Unknown addresses now show a "Page not found" page with a link back to the Dashboard instead of a blank screen. GEDCOM Tools is in the Settings section, and Statistics is in each database's menu. The Remove button in the Dashboard confirmation is readable in light mode.

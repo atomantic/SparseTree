@@ -2,6 +2,7 @@ import { Fragment, lazy, Suspense, type ReactNode } from 'react';
 import { Routes, Route, Navigate, useParams } from './lib/router';
 import { Layout } from './components/layout/Layout';
 import { usePageTitle } from './hooks/usePageTitle';
+import { NotFoundPage } from './pages/NotFoundPage';
 
 const Dashboard = lazy(() => import('./components/Dashboard').then(m => ({ default: m.Dashboard })));
 const AncestryTreeView = lazy(() => import('./components/ancestry-tree/AncestryTreeView').then(m => ({ default: m.AncestryTreeView })));
@@ -82,6 +83,7 @@ function App() {
         <Route path="db/:dbId/audit" element={<RoutedPage title="Tree Auditor"><AuditPage /></RoutedPage>} />
         <Route path="db/:dbId/audit/:tab" element={<RoutedPage title="Tree Auditor"><AuditPage /></RoutedPage>} />
         <Route path="db/:dbId/ancestry-update" element={<RoutedPage title="Ancestry Update"><AncestryUpdatePage /></RoutedPage>} />
+        <Route path="*" element={<RoutedPage title="Page not found"><NotFoundPage /></RoutedPage>} />
       </Route>
     </Routes>
   );

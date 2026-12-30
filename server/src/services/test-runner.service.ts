@@ -22,11 +22,17 @@ interface TestRun {
   exitCode?: number;
 }
 
+/** How long a stopped process group gets to exit before it is SIGKILLed. */
+const KILL_GRACE_MS = 2000;
+const KILL_POLL_MS = 100;
+
 const sse = createSseManager('test-runner');
 
 // Current test run state
 let currentRun: TestRun | null = null;
 let currentProcess: ChildProcess | null = null;
+let shuttingDown = false;
+const terminations = new Set<Promise<void>>();
 
 function broadcast(event: string, data: object) {
   sse.broadcast(event, { data });
@@ -35,12 +41,52 @@ function broadcast(event: string, data: object) {
 function getTestCommand(type: TestType): { command: string; args: string[] } {
   switch (type) {
     case 'unit':
-      return { command: 'npm', args: ['run', 'test:ci'] };
+      return { command: 'npm', args: ['run', 'test:unit'] };
     case 'code-coverage':
       return { command: 'npm', args: ['run', 'test:coverage'] };
     default:
       throw new Error(`Unknown test type: ${type}`);
   }
+}
+
+/** Signal a POSIX process group (0 only probes). Returns false once the group is gone. */
+function signalGroup(pid: number, signal: NodeJS.Signals | 0): boolean {
+  try {
+    return process.kill(-pid, signal);
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    if (code === 'ESRCH') return false;
+    // macOS answers EPERM while the group holds only not-yet-reaped processes
+    if (code === 'EPERM') return true;
+    throw error;
+  }
+}
+
+/** Stop a test run's whole process tree; settles once it has exited or been killed. */
+function terminateTree(pid: number): Promise<void> {
+  if (process.platform === 'win32') {
+    return new Promise((resolve) => {
+      spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' })
+        .on('close', () => resolve())
+        .on('error', () => resolve());
+    });
+  }
+
+  if (!signalGroup(pid, 'SIGTERM')) return Promise.resolve();
+
+  return new Promise((resolve) => {
+    const deadline = Date.now() + KILL_GRACE_MS;
+    // The leader can exit before its children, so poll the group itself
+    const poll = setInterval(() => {
+      if (signalGroup(pid, 0)) {
+        if (Date.now() < deadline) return;
+        signalGroup(pid, 'SIGKILL');
+      }
+      clearInterval(poll);
+      resolve();
+    }, KILL_POLL_MS);
+    poll.unref();
+  });
 }
 
 export const testRunnerService = {
@@ -62,71 +108,64 @@ export const testRunnerService = {
   },
 
   async runTests(type: TestType): Promise<TestRun> {
+    if (shuttingDown) {
+      throw new Error('The server is shutting down');
+    }
     if (currentRun?.status === 'running') {
       throw new Error('A test run is already in progress');
     }
 
-    const runId = `test-${type}-${Date.now()}`;
-    currentRun = {
-      id: runId,
+    const run: TestRun = {
+      id: `test-${type}-${Date.now()}`,
       type,
       status: 'running',
       startTime: new Date(),
     };
+    currentRun = run;
 
-    broadcast('started', currentRun);
+    broadcast('started', run);
 
     const { command, args } = getTestCommand(type);
 
     return new Promise((resolve) => {
-      currentProcess = spawn(command, args, {
+      const child = spawn(command, args, {
         cwd: PROJECT_ROOT,
-        shell: true,
+        // Node only runs npm.cmd through a shell; the arguments are fixed constants
+        shell: process.platform === 'win32',
+        // Lead a process group so stopping reaches npm, vitest and its workers
+        detached: process.platform !== 'win32',
         env: {
           ...process.env,
           FORCE_COLOR: '1', // Enable colored output
         },
       });
+      currentProcess = child;
 
-      currentProcess.stdout?.on('data', (data: Buffer) => {
-        const lines = data.toString().split('\n');
-        for (const line of lines) {
+      const forwardOutput = (data: Buffer) => {
+        if (currentRun !== run) return;
+        for (const line of data.toString().split('\n')) {
           if (line.trim()) {
             broadcast('output', { line });
           }
         }
-      });
+      };
+      child.stdout?.on('data', forwardOutput);
+      child.stderr?.on('data', forwardOutput);
 
-      currentProcess.stderr?.on('data', (data: Buffer) => {
-        const lines = data.toString().split('\n');
-        for (const line of lines) {
-          if (line.trim()) {
-            broadcast('output', { line });
-          }
+      // A late event from a stopped run must not touch the run that replaced it
+      const finish = (exitCode?: number, error?: Error) => {
+        if (currentProcess === child) currentProcess = null;
+        if (run.status === 'running') {
+          run.status = exitCode === 0 ? 'completed' : 'failed';
+          run.endTime = new Date();
+          run.exitCode = exitCode;
+          if (error) broadcast('error', { message: error.message });
+          broadcast('completed', run);
         }
-      });
-
-      currentProcess.on('close', (code) => {
-        if (currentRun && currentRun.status !== 'stopped') {
-          currentRun.status = code === 0 ? 'completed' : 'failed';
-          currentRun.endTime = new Date();
-          currentRun.exitCode = code ?? undefined;
-          broadcast('completed', currentRun);
-        }
-        resolve(currentRun!);
-        currentProcess = null;
-      });
-
-      currentProcess.on('error', (err) => {
-        if (currentRun && currentRun.status !== 'stopped') {
-          currentRun.status = 'failed';
-          currentRun.endTime = new Date();
-          broadcast('error', { message: err.message });
-          broadcast('completed', currentRun);
-        }
-        resolve(currentRun!);
-        currentProcess = null;
-      });
+        resolve(run);
+      };
+      child.on('close', (code) => finish(code ?? undefined));
+      child.on('error', (err) => finish(undefined, err));
     });
   },
 
@@ -135,16 +174,26 @@ export const testRunnerService = {
       return false;
     }
 
-    currentProcess.kill('SIGTERM');
-
-    if (currentRun) {
-      currentRun.status = 'stopped';
-      currentRun.endTime = new Date();
-      broadcast('stopped', currentRun);
+    // No pid means the spawn failed and there is nothing to signal
+    if (currentProcess.pid) {
+      const termination = terminateTree(currentProcess.pid);
+      terminations.add(termination);
+      void termination.then(() => terminations.delete(termination));
     }
+
+    currentRun.status = 'stopped';
+    currentRun.endTime = new Date();
+    broadcast('stopped', currentRun);
 
     currentProcess = null;
     return true;
+  },
+
+  /** Refuse new runs, stop the active one, and wait for every stopped tree to die. */
+  async shutdown(): Promise<void> {
+    shuttingDown = true;
+    this.stopTests();
+    await Promise.all(terminations);
   },
 
   getReportStatus(): { codeCoverage: boolean } {

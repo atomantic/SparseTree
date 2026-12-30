@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { BrowserRouter, Link, MemoryRouter, Outlet, useParams } from './lib/router';
 import { useState } from 'react';
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import App from './App';
 vi.mock('./components/layout/Layout', () => ({ Layout: () => <Outlet /> }));
 vi.mock('./components/Dashboard', () => ({ Dashboard: () => <div>Dashboard</div> }));
@@ -26,6 +26,8 @@ vi.mock('./components/search/SearchPage', () => ({ SearchPage: () => {
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+afterEach(cleanup);
+
 describe('production browser routes', () => {
   it.each([
     ['/', 'Dashboard'],
@@ -43,6 +45,18 @@ describe('production browser routes', () => {
       await act(async () => root.unmount());
       container.remove();
     }
+  });
+
+  it.each(['/this-route-does-not-exist', '/tools/nope', '/db/family/nope'])('renders the not found page for %s', async (path) => {
+    render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Back to Dashboard' }).getAttribute('href')).toBe('/');
+  });
+
+  it('does not render the not found page for a known route', async () => {
+    render(<MemoryRouter initialEntries={['/person/family/ABC']}><App /></MemoryRouter>);
+    expect(await screen.findByText('Person family/ABC')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Page not found' })).toBeNull();
   });
 
   it('clears tree-scoped page state when Search switches trees', async () => {
