@@ -160,7 +160,7 @@ Replaced API-based system with browser scraping automation:
 
 ## Phase 14: SQLite Storage Layer ✅
 
-Major upgrade introducing SQLite as serving layer:
+PostgreSQL has since replaced SQLite ([#149](https://github.com/atomantic/SparseTree/issues/149)–[#155](https://github.com/atomantic/SparseTree/issues/155)). This phase introduced SQLite as the serving layer:
 
 - Canonical ULID-based identities
 - FTS5 full-text search
