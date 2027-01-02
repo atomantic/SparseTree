@@ -89,6 +89,31 @@ describe('local photo caller priorities', () => {
     expect(getFavoritePhotoUrl('person-1', undefined, photosDir)).toBeUndefined();
   });
 
+  it('resolves migrated canonical Wikipedia photos for favorites when augmentation localPath is stale', () => {
+    const canonicalId = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
+    createPhoto(canonicalId, '-wiki', 'jpg');
+
+    expect(getFavoritePhotoUrl(canonicalId, {
+      id: canonicalId,
+      platforms: [],
+      photos: [{
+        url: 'https://example.test/photo.jpg',
+        source: 'wikipedia',
+        localPath: path.join(photosDir, 'TEST-123-wiki.jpg'),
+      }],
+      descriptions: [],
+      updatedAt: '2026-09-27T00:00:00.000Z',
+    }, photosDir)).toBe(`/api/augment/${canonicalId}/wiki-photo`);
+
+    expect(getFavoritePhotoUrl(canonicalId, {
+      id: canonicalId,
+      platforms: [],
+      photos: [],
+      descriptions: [],
+      updatedAt: '2026-09-27T00:00:00.000Z',
+    }, photosDir)).toBeUndefined();
+  });
+
   it('keeps FamilySearch upload priority and generic-versus-suffixed photo detection', () => {
     createPhoto('person-1', '-wiki', 'jpg');
     createPhoto('person-1', '-ancestry', 'png');
