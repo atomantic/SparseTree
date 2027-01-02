@@ -219,6 +219,8 @@
 
 - **[issue-554] Keep surviving FamilySearch cache files when re-indexing merged people** — `scripts/index.ts` now loads FamilySearch aliases from PostgreSQL so cached re-indexing and refreshes read, fetch, and write the surviving profile instead of reverting to stale pre-merge cache files.
 
+- **[issue-553] Import saved JSON favorites from generation-limited trees into PostgreSQL** — Favorites saved in JSON-only mode under `data/favorites/<ROOT>-<N>/` are now imported into the rebuilt PostgreSQL tree without stripping digit-ending root IDs.
+
 - **[issue-333] Sort search results from the keyboard** — Column headers are buttons that report the sort direction, and screen readers hear the result count.
 
 - **[issue-423] Say when no connection is found** — Find Path shows a message in place of an empty "Path Found" list.
@@ -445,3 +447,5 @@
 - **[issue-544] Keep names, notes and occupations intact in GEDCOM files** — Imported names no longer show slashes, the first name, birth, death and burial in a record win, and later names are kept as aliases. Multi-line notes, shared note records and every occupation are imported, and exports can be read back without losing names, aliases, occupations or biography. To correct a tree that was already imported, import the file again with "replace".
 
 - **[issue-546] Keep source citations in GEDCOM files** — Sources cited on a person or on their birth, death or burial are now imported, shown in a Sources section on the person page, and written back when you export. Sources of people exported as "Living" are left out. To add sources to a tree that was already imported, import the file again with "replace".
+
+- **[issue-555] Show migrated Wikipedia photos on Favorites pages** — Favorites lists now fall back to canonical `<ULID>-wiki.<ext>` photos on disk when a person's Wikipedia augmentation still records the pre-migration filename.
