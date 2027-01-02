@@ -46,8 +46,27 @@ type PostgresFavoritePersonRow = PostgresFavoriteRow & {
 };
 
 const POSTGRES_FAVORITES_BACKFILL = 'postgres_003_favorites_backfill';
+const GENERATION_LIMITED_FOLDER = /^(.+)-(\d+)$/;
+const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/i;
 const finishedFavoriteFolders = new Set<string>();
 let postgresFavoriteScan: Promise<void> | undefined;
+
+function generationLimitedRootId(folder: string): string | null {
+  const match = folder.match(GENERATION_LIMITED_FOLDER);
+  if (!match) return null;
+  const prefix = match[1];
+  // Only strip a trailing generation limit when the prefix is a hyphenated ID
+  // (e.g. FamilySearch `KWZJ-VKB`, `ROOT-001`) or a 26-char ULID, so an
+  // un-rebuilt digit-ending ID like `ROOT-001` is never stripped to `ROOT`.
+  return prefix.includes('-') || ULID_PATTERN.test(prefix) ? prefix : null;
+}
+
+async function resolveFavoriteFolderDbId(folder: string): Promise<string | null> {
+  const exact = await databaseService.resolveDbId(folder);
+  if (exact) return exact;
+  const rootId = generationLimitedRootId(folder);
+  return rootId ? databaseService.resolveDbId(rootId) : null;
+}
 
 function favoriteTags(value: unknown): string[] {
   if (Array.isArray(value)) return value.filter((tag): tag is string => typeof tag === 'string');
@@ -132,7 +151,7 @@ async function scanPostgresFavoriteFolders(): Promise<void> {
   const foldersByTree = new Map<string, string[]>();
   for (const folder of fs.readdirSync(FAVORITES_DIR)) {
     if (finishedFavoriteFolders.has(folder) || !fs.statSync(path.join(FAVORITES_DIR, folder)).isDirectory()) continue;
-    const dbId = await databaseService.resolveDbId(folder);
+    const dbId = await resolveFavoriteFolderDbId(folder);
     // The tree may still be waiting for its first PostgreSQL rebuild.
     if (!dbId) continue;
     const folders = foldersByTree.get(dbId);

@@ -217,6 +217,8 @@
 
 ## Fixed
 
+- **[issue-553] Import saved JSON favorites from generation-limited trees into PostgreSQL** — Favorites saved in JSON-only mode under `data/favorites/<ROOT>-<N>/` are now imported into the rebuilt PostgreSQL tree without stripping digit-ending root IDs.
+
 - **[issue-333] Sort search results from the keyboard** — Column headers are buttons that report the sort direction, and screen readers hear the result count.
 
 - **[issue-423] Say when no connection is found** — Find Path shows a message in place of an empty "Path Found" list.
