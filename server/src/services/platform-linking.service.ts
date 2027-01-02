@@ -120,8 +120,8 @@ export async function scrapeWikipedia(url: string): Promise<WikipediaData> {
 
 /**
  * Ensure the page is logged in to Ancestry. If redirected to /signin, attempts
- * auto-login with stored credentials and re-navigates to `targetUrl`. Closes
- * the page and throws on any failure.
+ * auto-login with stored credentials and re-navigates to `targetUrl`. Throws on
+ * any failure; callers own closing the page.
  */
 async function ensureAncestryLoggedIn(page: Page, targetUrl: string): Promise<void> {
   let currentUrl = page.url();
@@ -129,7 +129,6 @@ async function ensureAncestryLoggedIn(page: Page, targetUrl: string): Promise<vo
 
   const autoLoginError = providerService.getAutoLoginError('ancestry');
   if (autoLoginError) {
-    await page.close();
     throw new Error(autoLoginError);
   }
 
@@ -137,7 +136,6 @@ async function ensureAncestryLoggedIn(page: Page, targetUrl: string): Promise<vo
 
   const credentials = credentialsService.getCredentials('ancestry');
   if (!credentials?.password) {
-    await page.close();
     throw new Error('Not authenticated to Ancestry. Please save your Ancestry credentials in Settings > Genealogy Providers, or log in manually in the browser.');
   }
 
@@ -152,7 +150,6 @@ async function ensureAncestryLoggedIn(page: Page, targetUrl: string): Promise<vo
     });
 
   if (!loginSuccess) {
-    await page.close();
     throw new Error('Auto-login failed. Please check your saved credentials or log in manually.');
   }
 
@@ -162,7 +159,6 @@ async function ensureAncestryLoggedIn(page: Page, targetUrl: string): Promise<vo
 
   currentUrl = page.url();
   if (currentUrl.includes('/signin') || currentUrl.includes('/login')) {
-    await page.close();
     throw new Error('Login requires additional verification. Please log in manually in the browser.');
   }
 }
@@ -196,14 +192,16 @@ export async function scrapeAncestryPhoto(ancestryUrl: string): Promise<string |
   await ensureBrowserConnected('augment');
 
   const page = await browserService.createPage(ancestryUrl);
-  await page.waitForTimeout(3000);
+  try {
+    await page.waitForTimeout(3000);
 
-  await ensureAncestryLoggedIn(page, ancestryUrl);
+    await ensureAncestryLoggedIn(page, ancestryUrl);
 
-  const rawPhotoUrl = await extractAncestryPhotoFromPage(page);
-  await page.close();
-
-  return rawPhotoUrl ? normalizePhotoUrl(rawPhotoUrl, 'ancestry') : undefined;
+    const rawPhotoUrl = await extractAncestryPhotoFromPage(page);
+    return rawPhotoUrl ? normalizePhotoUrl(rawPhotoUrl, 'ancestry') : undefined;
+  } finally {
+    await page.close()?.catch(() => {});
+  }
 }
 
 export async function scrapeLinkedIn(url: string): Promise<{ headline?: string; company?: string; photoUrl?: string; profileId: string }> {
@@ -215,36 +213,38 @@ export async function scrapeLinkedIn(url: string): Promise<{ headline?: string; 
   await ensureBrowserConnected('augment');
 
   const page = await browserService.createPage(url);
-  await page.waitForTimeout(3000);
+  try {
+    await page.waitForTimeout(3000);
 
-  // Extract headline (occupation) and photo
-  const data = await page.evaluate(() => {
-    const result: { headline?: string; company?: string; photoUrl?: string } = {};
+    // Extract headline (occupation) and photo
+    const data = await page.evaluate(() => {
+      const result: { headline?: string; company?: string; photoUrl?: string } = {};
 
-    // Headline (usually contains occupation/title)
-    const headlineEl = document.querySelector('.text-body-medium, [data-anonymize="headline"], .pv-text-details__left-panel h2');
-    if (headlineEl) {
-      result.headline = headlineEl.textContent?.trim();
-    }
+      // Headline (usually contains occupation/title)
+      const headlineEl = document.querySelector('.text-body-medium, [data-anonymize="headline"], .pv-text-details__left-panel h2');
+      if (headlineEl) {
+        result.headline = headlineEl.textContent?.trim();
+      }
 
-    // Current company
-    const companyEl = document.querySelector('[data-anonymize="company-name"], .pv-text-details__right-panel span');
-    if (companyEl) {
-      result.company = companyEl.textContent?.trim();
-    }
+      // Current company
+      const companyEl = document.querySelector('[data-anonymize="company-name"], .pv-text-details__right-panel span');
+      if (companyEl) {
+        result.company = companyEl.textContent?.trim();
+      }
 
-    // Profile photo
-    const photoEl = document.querySelector('.pv-top-card-profile-picture__image, .profile-photo-edit__preview, img.pv-top-card-profile-picture__image--show') as HTMLImageElement;
-    if (photoEl?.src && !photoEl.src.includes('ghost') && !photoEl.src.includes('default')) {
-      result.photoUrl = photoEl.src;
-    }
+      // Profile photo
+      const photoEl = document.querySelector('.pv-top-card-profile-picture__image, .profile-photo-edit__preview, img.pv-top-card-profile-picture__image--show') as HTMLImageElement;
+      if (photoEl?.src && !photoEl.src.includes('ghost') && !photoEl.src.includes('default')) {
+        result.photoUrl = photoEl.src;
+      }
 
-    return result;
-  }).catch((): { headline?: string; company?: string; photoUrl?: string } => ({}));
+      return result;
+    }).catch((): { headline?: string; company?: string; photoUrl?: string } => ({}));
 
-  await page.close();
-
-  return { ...data, profileId };
+    return { ...data, profileId };
+  } finally {
+    await page.close()?.catch(() => {});
+  }
 }
 
 export async function scrapeWikiTree(url: string): Promise<{ title: string; description: string; photoUrl?: string; wikiTreeId: string }> {
@@ -344,51 +344,55 @@ export async function linkAncestry(personId: string, ancestryUrl: string): Promi
 
   await ensureBrowserConnected('augment');
 
+  let photoUrl: string | null = null;
+  let parentData: { fatherId?: string; motherId?: string; fatherName?: string; motherName?: string } = {};
+
   const page = await browserService.createPage(ancestryUrl);
-  await page.waitForTimeout(3000); // Wait for page to load
+  try {
+    await page.waitForTimeout(3000); // Wait for page to load
 
-  await ensureAncestryLoggedIn(page, ancestryUrl);
+    await ensureAncestryLoggedIn(page, ancestryUrl);
 
-  let photoUrl: string | null = await extractAncestryPhotoFromPage(page);
-  if (photoUrl) logger.photo('augment', `Found Ancestry photo for ${personId}`);
+    photoUrl = await extractAncestryPhotoFromPage(page);
+    if (photoUrl) logger.photo('augment', `Found Ancestry photo for ${personId}`);
 
-  // Fallback selectors if primary didn't work
-  if (!photoUrl) {
-    const fallbackSelectors = [
-      '.personPhoto img',
-      '.person-photo img',
-      '[data-test="person-photo"] img',
-      '.profilePhoto img',
-      '.profile-photo img',
-      '.userCardImg img'
-    ];
+    // Fallback selectors if primary didn't work
+    if (!photoUrl) {
+      const fallbackSelectors = [
+        '.personPhoto img',
+        '.person-photo img',
+        '[data-test="person-photo"] img',
+        '.profilePhoto img',
+        '.profile-photo img',
+        '.userCardImg img'
+      ];
 
-    for (const selector of fallbackSelectors) {
-      const photoSrc = await page.$eval(selector, el => el.getAttribute('src')).catch(() => null);
-      if (photoSrc && !isPlaceholderImage(photoSrc)) {
-        photoUrl = photoSrc;
-        logger.photo('augment', `Found Ancestry photo via fallback for ${personId}`);
-        break;
+      for (const selector of fallbackSelectors) {
+        const photoSrc = await page.$eval(selector, el => el.getAttribute('src')).catch(() => null);
+        if (photoSrc && !isPlaceholderImage(photoSrc)) {
+          photoUrl = photoSrc;
+          logger.photo('augment', `Found Ancestry photo via fallback for ${personId}`);
+          break;
+        }
       }
     }
+
+    if (photoUrl) {
+      photoUrl = normalizePhotoUrl(photoUrl, 'ancestry');
+    }
+
+    const scraper = getScraper('ancestry');
+    if (scraper.extractParentIds) {
+      parentData = await scraper.extractParentIds(page, parsed.ancestryPersonId).catch(err => {
+        logger.warn('augment', `Failed to extract parent IDs: ${err.message}`);
+        return { fatherId: undefined, motherId: undefined, fatherName: undefined, motherName: undefined };
+      });
+    }
+
+    logger.data('augment', `Extracted parents for ${personId}: father=${parentData.fatherId ?? 'none'}, mother=${parentData.motherId ?? 'none'}`);
+  } finally {
+    await page.close()?.catch(() => {});
   }
-
-  if (photoUrl) {
-    photoUrl = normalizePhotoUrl(photoUrl, 'ancestry');
-  }
-
-  const scraper = getScraper('ancestry');
-  let parentData: { fatherId?: string; motherId?: string; fatherName?: string; motherName?: string } = {};
-  if (scraper.extractParentIds) {
-    parentData = await scraper.extractParentIds(page, parsed.ancestryPersonId).catch(err => {
-      logger.warn('augment', `Failed to extract parent IDs: ${err.message}`);
-      return { fatherId: undefined, motherId: undefined, fatherName: undefined, motherName: undefined };
-    });
-  }
-
-  logger.data('augment', `Extracted parents for ${personId}: father=${parentData.fatherId ?? 'none'}, mother=${parentData.motherId ?? 'none'}`);
-
-  await page.close();
 
   // Get the canonical ID for this person (must exist since we're linking to them)
   const canonicalId = await idMappingService.resolveId(personId, 'familysearch') || personId;

@@ -217,9 +217,11 @@
 
 ## Fixed
 
-- **[issue-552] Finish legacy SQLite import when unused FamilySearch people remain** — Unreferenced FamilySearch people left over from removed trees or changed parent links no longer block PostgreSQL local-data imports, while un-rebuilt FamilySearch people referenced by local data still abort and roll back the import.
+- **[issue-554] Keep surviving FamilySearch cache files when re-indexing merged people** — `scripts/index.ts` now loads FamilySearch aliases from PostgreSQL so cached re-indexing and refreshes read, fetch, and write the surviving profile instead of reverting to stale pre-merge cache files.
 
 - **[issue-553] Import saved JSON favorites from generation-limited trees into PostgreSQL** — Favorites saved in JSON-only mode under `data/favorites/<ROOT>-<N>/` are now imported into the rebuilt PostgreSQL tree without stripping digit-ending root IDs.
+
+- **[issue-552] Finish legacy SQLite import when unused FamilySearch people remain** — Unreferenced FamilySearch people left over from removed trees or changed parent links no longer block PostgreSQL local-data imports, while un-rebuilt FamilySearch people referenced by local data still abort and roll back the import.
 
 - **[issue-333] Sort search results from the keyboard** — Column headers are buttons that report the sort direction, and screen readers hear the result count.
 
@@ -449,3 +451,5 @@
 - **[issue-546] Keep source citations in GEDCOM files** — Sources cited on a person or on their birth, death or burial are now imported, shown in a Sources section on the person page, and written back when you export. Sources of people exported as "Living" are left out. To add sources to a tree that was already imported, import the file again with "replace".
 
 - **[issue-555] Show migrated Wikipedia photos on Favorites pages** — Favorites lists now fall back to canonical `<ULID>-wiki.<ext>` photos on disk when a person's Wikipedia augmentation still records the pre-migration filename.
+
+- **[issue-550] Close newly opened browser tabs on navigation or scraping errors** — Failed page navigations in `browserService.createPage` and errors during Ancestry upload or platform-linking scrapes now close their opened tab in a `finally` block instead of leaving orphaned tabs behind.
