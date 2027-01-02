@@ -148,6 +148,27 @@ describePostgres('PostgreSQL favorites and discovery parity', () => {
     await expect(favoritesService.getDbFavorite(DB_A, PERSON_C)).resolves.toBeNull();
   });
 
+  it('imports favorites from generation-limited folders without stripping digit-ending root IDs', async () => {
+    await store.run(
+      "INSERT INTO external_identity (person_id, source, external_id) VALUES (@personA, 'familysearch', 'ROOT-001'), (@personB, 'familysearch', 'ROOT')",
+      { personA: PERSON_A, personB: PERSON_B },
+    );
+    await writeFavoriteBackup('FS-A-10', 'FS-C');
+    await writeFavoriteBackup('ROOT-001-10', PERSON_B);
+    // A digit-ending FamilySearch ID whose own tree is not in PostgreSQL must not strip to ROOT.
+    await writeFavoriteBackup('ROOT-002', PERSON_C);
+
+    const dbA = await favoritesService.listDbFavorites(DB_A);
+    expect(dbA.favorites).toEqual(expect.arrayContaining([
+      expect.objectContaining({ personId: PERSON_B, favorite: legacyFavorite }),
+      expect.objectContaining({ personId: PERSON_C, favorite: legacyFavorite }),
+    ]));
+    expect(dbA.total).toBe(2);
+
+    const dbB = await favoritesService.listDbFavorites(DB_B);
+    expect(dbB.total).toBe(0);
+  });
+
   it('only imports trees created after the legacy global marker', async () => {
     await store.run(`INSERT INTO migration (name, applied_at) VALUES (@name, '2026-09-27T05:00:00Z')`, {
       name: LEGACY_BACKFILL_MARKER,
