@@ -231,6 +231,99 @@ describe('FamilySearch indexer CLI', () => {
     expect(await readFile(gedcom, 'utf8')).toBe(gedcomContents);
   }, 15_000);
 
+  it.skipIf(!connectionString)('uses surviving FamilySearch cache files and fetches the surviving ID after a redirect', async () => {
+    const survivingFatherId = 'FATH-NEW';
+    await seedTree();
+    await writeFile(join(cache, `${fatherId}.json`), JSON.stringify(
+      createFamilySearchResponse({ id: fatherId, name: 'Stale Pre-Merge Father', parents: [grandparentId] })
+    ));
+    await writeFile(join(cache, `${survivingFatherId}.json`), JSON.stringify(
+      createFamilySearchResponse({ id: survivingFatherId, name: 'Surviving Father', parents: [grandparentId] })
+    ));
+
+    const store = createPostgresService({ pool: new Pool({ connectionString: databaseUrl }) });
+    try {
+      const rootRow = await store.queryOne<{ person_id: string }>(
+        `SELECT person_id FROM external_identity WHERE source = 'familysearch' AND external_id = @id`,
+        { id: rootId },
+      );
+      const fatherRow = await store.queryOne<{ person_id: string }>(
+        `SELECT person_id FROM external_identity WHERE source = 'familysearch' AND external_id = @id`,
+        { id: fatherId },
+      );
+      const dbId = rootRow!.person_id;
+      const fatherPersonId = fatherRow!.person_id;
+
+      await store.transaction(async (tx) => {
+        await tx.run(
+          `UPDATE external_identity SET confidence = 0.5 WHERE source = 'familysearch' AND external_id = @id`,
+          { id: fatherId },
+        );
+        await tx.run(
+          `INSERT INTO external_identity (person_id, source, external_id, confidence, last_seen_at)
+           VALUES (@personId, 'familysearch', @externalId, 1.0, CURRENT_TIMESTAMP)`,
+          { personId: fatherPersonId, externalId: survivingFatherId },
+        );
+        await tx.run(
+          `UPDATE person SET display_name = 'Surviving Father' WHERE person_id = @personId`,
+          { personId: fatherPersonId },
+        );
+        await tx.run(
+          `INSERT INTO local_override (override_id, entity_type, entity_id, field_name, override_value)
+           VALUES ('override-554', 'person', @personId, 'bio', 'Local custom bio')`,
+          { personId: fatherPersonId },
+        );
+        await tx.run(
+          `INSERT INTO favorite (db_id, person_id, why_interesting)
+           VALUES (@dbId, @personId, 'Merged ancestor')`,
+          { dbId, personId: fatherPersonId },
+        );
+      });
+
+      expect(await run({}, { cacheMode: 'all' })).toMatchObject({ code: 0, requests: [] });
+
+      const cachedTree = JSON.parse(await readFile(tree, 'utf8'));
+      expect(cachedTree[fatherId].name).toBe('Surviving Father');
+      expect(await store.queryOne('SELECT display_name FROM person WHERE person_id = @personId', { personId: fatherPersonId }))
+        .toEqual({ display_name: 'Surviving Father' });
+      expect(await store.queryOne('SELECT override_value FROM local_override WHERE entity_id = @personId', { personId: fatherPersonId }))
+        .toEqual({ override_value: 'Local custom bio' });
+      expect(await store.queryOne('SELECT why_interesting FROM favorite WHERE db_id = @dbId AND person_id = @personId', { dbId, personId: fatherPersonId }))
+        .toEqual({ why_interesting: 'Merged ancestor' });
+      expect(await store.queryAll(
+        `SELECT external_id, confidence::float AS confidence FROM external_identity
+         WHERE person_id = @personId AND source = 'familysearch' ORDER BY external_id`,
+        { personId: fatherPersonId },
+      )).toEqual([
+        { external_id: fatherId, confidence: 0.5 },
+        { external_id: survivingFatherId, confidence: 1 },
+      ]);
+
+      const refreshedResult = await run({
+        [rootId]: initialResponses[rootId],
+        [survivingFatherId]: { body: createFamilySearchResponse({
+          id: survivingFatherId, name: 'Refreshed Surviving Father', parents: [grandparentId],
+        }) },
+        [grandparentId]: initialResponses[grandparentId],
+        [motherId]: initialResponses[motherId],
+      }, { cacheMode: 'none' });
+      expect(refreshedResult.code, refreshedResult.stderr).toBe(0);
+      expect(refreshedResult.requests).toContain(survivingFatherId);
+      expect(refreshedResult.requests).not.toContain(fatherId);
+
+      const refreshedTree = JSON.parse(await readFile(tree, 'utf8'));
+      expect(refreshedTree[fatherId].name).toBe('Refreshed Surviving Father');
+      expect(JSON.parse(await readFile(join(cache, `${survivingFatherId}.json`), 'utf8')).persons[0].display.name)
+        .toBe('Refreshed Surviving Father');
+      expect(JSON.parse(await readFile(join(cache, `${fatherId}.json`), 'utf8')).persons[0].display.name)
+        .toBe('Stale Pre-Merge Father');
+      expect(await store.queryOne('SELECT display_name FROM person WHERE person_id = @personId', { personId: fatherPersonId }))
+        .toEqual({ display_name: 'Refreshed Surviving Father' });
+    } finally {
+      await store.closeDb();
+    }
+  }, 15_000);
+
   it.skipIf(!connectionString)('prunes only cache files absent from both PostgreSQL and local trees', async () => {
     await seedTree();
     await writeFile(join(directory, 'data', 'db-local.json'), '{"LOCAL-001": {}}');

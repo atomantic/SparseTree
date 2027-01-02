@@ -23,6 +23,8 @@ import { config } from '../server/src/lib/config.ts';
 import { randInt } from '../server/src/utils/randInt.ts';
 import { postgresWriter } from '../server/src/lib/postgres-writer.ts';
 import { loadLegacyCanonicalIds } from '../server/src/lib/postgres-local-data-import.ts';
+import { idMappingService } from '../server/src/services/id-mapping.service.ts';
+import { requireFileId, resolveInside } from '../server/src/utils/paths.ts';
 import { logPerson } from './utils/logPerson.ts';
 import type { Database, Person } from '@fsf/shared';
 
@@ -89,6 +91,7 @@ const activity = {
 
 const db: Database = {};
 const nearestGeneration = new Map<string, number>();
+let aliases: ReadonlyMap<string, string> = new Map();
 const remoteRequests = new AbortController();
 const sessionExpiredMessage = 'FamilySearch session expired. Log in again and restart indexing.';
 let sessionExpired = false;
@@ -147,19 +150,25 @@ function readCachedPerson(file: string): Person | undefined {
 }
 
 async function indexPerson(id: string, generation: number): Promise<Person | undefined> {
-  const file = `${PROVIDER_CACHE_DIR}/${id}.json`;
-  const cached = fs.existsSync(file);
+  const preferredId = aliases.get(id);
+  const targetId = preferredId ?? id;
+  const targetFile = resolveInside(PROVIDER_CACHE_DIR, `${requireFileId(targetId)}.json`);
+  const fallbackFile = preferredId ? resolveInside(PROVIDER_CACHE_DIR, `${requireFileId(id)}.json`) : undefined;
+  const readFile = fs.existsSync(targetFile)
+    ? targetFile
+    : (fallbackFile && fs.existsSync(fallbackFile) ? fallbackFile : targetFile);
+  const cached = fs.existsSync(readFile);
   const refresh = !remoteRequests.signal.aborted && cacheMode === 'none';
-  let person = cached && !refresh ? readCachedPerson(file) : undefined;
+  let person = cached && !refresh ? readCachedPerson(readFile) : undefined;
   const missingParents = cacheMode === 'complete' && person?.parents.filter(Boolean).length !== 2;
   let icon = icons.cached;
 
   if (!remoteRequests.signal.aborted && (refresh || !person || missingParents)) {
-    const response = await fetchPerson(id);
+    const response = await fetchPerson(targetId);
     if (!remoteRequests.signal.aborted && response) {
       const fetchedPerson = json2person(response);
       if (fetchedPerson) {
-        fs.writeFileSync(file, JSON.stringify(response, null, 2));
+        fs.writeFileSync(targetFile, JSON.stringify(response, null, 2));
         person = fetchedPerson;
         icon = cached ? icons.refreshed : icons.new;
         await waitForNextRequest(randInt(minDelay, maxDelay));
@@ -169,7 +178,7 @@ async function indexPerson(id: string, generation: number): Promise<Person | und
     }
   }
 
-  if (!person && refresh && cached) person = readCachedPerson(file);
+  if (!person && refresh && cached) person = readCachedPerson(readFile);
   if (!person) {
     incomplete = true;
     console.log(`no person for ${id}`);
@@ -275,6 +284,10 @@ const saveDB = async (): Promise<void> => {
 process.on('SIGINT', useCacheOnly);
 
 void (async () => {
+  if (postgresWriter.isConfigured()) {
+    await postgresWriter.init();
+    aliases = await idMappingService.getFamilySearchAliases();
+  }
   await getPerson(selfID, 0);
   if (Object.keys(db).length > 0) {
     await saveDB();
