@@ -30,9 +30,13 @@ export function getPhotoUrl(
   augmentation?: PersonAugmentation,
   photosDir = PHOTOS_DIR,
 ): string | undefined {
-  // Priority 1: Wikipedia photo with local path
+  // Priority 1: Wikipedia photo with local path or migrated canonical file
   const wikiPhoto = augmentation?.photos?.find(p => p.source === 'wikipedia');
-  if (wikiPhoto?.localPath && fs.existsSync(wikiPhoto.localPath)) {
+  if (
+    wikiPhoto &&
+    ((wikiPhoto.localPath && fs.existsSync(wikiPhoto.localPath)) ||
+      findLocalPhoto(personId, ['wiki'], photosDir))
+  ) {
     return localPhotoRoute(personId, 'wiki');
   }
 
