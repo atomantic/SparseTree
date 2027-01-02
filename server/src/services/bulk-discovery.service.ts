@@ -26,11 +26,17 @@ async function* discoverAllMissingLinks(
   signal?: AbortSignal,
 ): AsyncGenerator<BulkDiscoveryProgress> {
   const operationId = tracker.generateId();
-  tracker.start(operationId);
+  const cancelSignal = tracker.start(operationId);
+  const combinedSignal = signal ? AbortSignal.any([signal, cancelSignal]) : cancelSignal;
+  let current = 0;
+  let total = 0;
+  let discovered = 0;
+  let skipped = 0;
+  let errors = 0;
   try {
     logger.start('bulk-discover', `Starting bulk discovery for ${provider} in db ${dbId}`);
 
-    signal?.throwIfAborted();
+    combinedSignal.throwIfAborted();
     yield {
       type: 'started',
       operationId,
@@ -44,11 +50,11 @@ async function* discoverAllMissingLinks(
     };
 
     // Pre-flight: ensure authenticated with provider
-    signal?.throwIfAborted();
+    combinedSignal.throwIfAborted();
     const authResult = await providerService.ensureAuthenticated(provider);
     if (!authResult.authenticated) {
       logger.error('bulk-discover', `Auth pre-flight failed for ${provider}: ${authResult.error}`);
-      signal?.throwIfAborted();
+      combinedSignal.throwIfAborted();
       yield {
         type: 'error',
         operationId,
@@ -68,12 +74,12 @@ async function* discoverAllMissingLinks(
 
     // Deduplicate by childId - one scrape discovers both parents
     const uniqueChildIds = [...new Set(gaps.map(g => g.childId))];
-    const total = uniqueChildIds.length;
+    total = uniqueChildIds.length;
 
     logger.data('bulk-discover', `Found ${total} unique children needing parent discovery for ${provider}`);
 
     if (total === 0) {
-      signal?.throwIfAborted();
+      combinedSignal.throwIfAborted();
       yield {
         type: 'completed',
         operationId,
@@ -88,11 +94,7 @@ async function* discoverAllMissingLinks(
       return;
     }
 
-    let current = 0;
     const delays = providerService.getConfig(provider).rateLimit;
-    let discovered = 0;
-    let skipped = 0;
-    let errors = 0;
     const nameMismatches: NonNullable<BulkDiscoveryProgress['nameMismatches']> = [];
 
     for (const childId of uniqueChildIds) {
@@ -120,7 +122,7 @@ async function* discoverAllMissingLinks(
       const gap = gaps.find(g => g.childId === childId);
       const childName = gap?.childName || childId;
 
-      signal?.throwIfAborted();
+      combinedSignal.throwIfAborted();
       yield {
         type: 'progress',
         operationId,
@@ -135,8 +137,8 @@ async function* discoverAllMissingLinks(
       };
 
       // Discover parent IDs for this child
-      signal?.throwIfAborted();
-      const result = await parentDiscoveryService.discoverParentIds(dbId, childId, provider, signal)
+      combinedSignal.throwIfAborted();
+      const result = await parentDiscoveryService.discoverParentIds(dbId, childId, provider, combinedSignal)
         .catch(err => ({
           personId: childId,
           provider,
@@ -144,6 +146,7 @@ async function* discoverAllMissingLinks(
           skipped: [],
           error: err.message,
         }));
+      combinedSignal.throwIfAborted();
 
       if (result.error && result.discovered.length === 0) {
         errors++;
@@ -166,14 +169,14 @@ async function* discoverAllMissingLinks(
       // Rate limiting between requests
       if (current < total) {
         const delay = delays.minDelayMs + Math.random() * (delays.maxDelayMs - delays.minDelayMs);
-        signal?.throwIfAborted();
-        await delayWithSignal(delay, undefined, { signal });
+        combinedSignal.throwIfAborted();
+        await delayWithSignal(delay, undefined, { signal: combinedSignal });
       }
     }
 
     logger.done('bulk-discover', `Bulk discovery complete: ${discovered} linked, ${skipped} skipped, ${errors} errors out of ${total} persons`);
 
-    signal?.throwIfAborted();
+    combinedSignal.throwIfAborted();
     yield {
       type: 'completed',
       operationId,
@@ -186,6 +189,23 @@ async function* discoverAllMissingLinks(
       nameMismatches,
       message: `Discovery complete. ${discovered} parent links discovered, ${skipped} skipped, ${errors} errors.`,
     };
+  } catch (error) {
+    if (tracker.isCancelled(operationId) && !signal?.aborted) {
+      logger.warn('bulk-discover', `Operation ${operationId} cancelled at ${current}/${total}`);
+      yield {
+        type: 'cancelled',
+        operationId,
+        provider,
+        current,
+        total,
+        discovered,
+        skipped,
+        errors,
+        message: `Cancelled after processing ${current} of ${total} persons.`,
+      };
+      return;
+    }
+    throw error;
   } finally {
     if (tracker.getActiveId() === operationId) {
       tracker.finish();

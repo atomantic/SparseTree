@@ -91,7 +91,7 @@ describe('saved provider rate limits', () => {
 
     const events = await Array.fromAsync(bulkDiscoveryService.discoverAllMissingLinks('db', 'ancestry'));
     expect(events.at(-1)).toMatchObject({ type: 'completed', total: 2 });
-    expect(wait).toHaveBeenCalledExactlyOnceWith(expectedDelay, undefined, { signal: undefined });
+    expect(wait).toHaveBeenCalledExactlyOnceWith(expectedDelay, undefined, { signal: expect.any(AbortSignal) });
 
     const result = await ancestryHintsService.processPersonHints('person');
     expect(result).toMatchObject({ hintsFound: 2, hintsSkipped: 1 });
@@ -180,5 +180,22 @@ describe('Ancestry hint cancellation', () => {
     expect(review.click).toHaveBeenCalledTimes(1);
     expect(save.click).toHaveBeenCalledTimes(boundary === 'save' ? 0 : 1);
     expect(goto).not.toHaveBeenCalled();
+  });
+
+  it('aborts an in-flight bulk discovery rate-limit wait on requestCancel and emits cancelled', async () => {
+    vi.spyOn(providerService, 'ensureAuthenticated').mockResolvedValue({ authenticated: true });
+    let capturedSignal: AbortSignal | undefined;
+    vi.mocked(wait).mockImplementationOnce((_ms: number, _val?: unknown, opts?: { signal?: AbortSignal }) => {
+      capturedSignal = opts?.signal;
+      return new Promise((_resolve, reject) => {
+        opts?.signal?.addEventListener('abort', () => reject(opts.signal?.reason ?? new Error('Aborted')), { once: true });
+        bulkDiscoveryService.requestCancel();
+      });
+    });
+
+    const events = await Array.fromAsync(bulkDiscoveryService.discoverAllMissingLinks('db', 'ancestry'));
+    expect(capturedSignal?.aborted).toBe(true);
+    expect(events.at(-1)).toMatchObject({ type: 'cancelled', current: 1, total: 2 });
+    expect(bulkDiscoveryService.isRunning()).toBe(false);
   });
 });

@@ -6,6 +6,7 @@
 export function createOperationTracker(prefix: string) {
   const cancelledOperations = new Set<string>();
   let activeOperationId: string | null = null;
+  let activeController: AbortController | null = null;
   let operationCounter = 0;
 
   return {
@@ -14,9 +15,11 @@ export function createOperationTracker(prefix: string) {
       return `${prefix}-${Date.now()}-${operationCounter}`;
     },
 
-    start(operationId: string): void {
+    start(operationId: string): AbortSignal {
       activeOperationId = operationId;
       cancelledOperations.delete(operationId);
+      activeController = new AbortController();
+      return activeController.signal;
     },
 
     finish(): void {
@@ -24,6 +27,7 @@ export function createOperationTracker(prefix: string) {
         cancelledOperations.delete(activeOperationId);
       }
       activeOperationId = null;
+      activeController = null;
     },
 
     isCancelled(operationId: string): boolean {
@@ -33,7 +37,12 @@ export function createOperationTracker(prefix: string) {
     requestCancel(): boolean {
       if (!activeOperationId) return false;
       cancelledOperations.add(activeOperationId);
+      activeController?.abort();
       return true;
+    },
+
+    getSignal(operationId: string): AbortSignal | undefined {
+      return activeOperationId === operationId ? activeController?.signal : undefined;
     },
 
     isRunning(): boolean {

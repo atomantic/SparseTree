@@ -91,7 +91,7 @@ it('stops after the first failed session check during the run', async () => {
 
   const events = await runUpdate();
   expect(mocks.ensureAuthenticated).toHaveBeenCalledTimes(3);
-  expect(mocks.processPersonHints).toHaveBeenCalledExactlyOnceWith('root', undefined, { sessionChecked: true });
+  expect(mocks.processPersonHints).toHaveBeenCalledExactlyOnceWith('root', expect.any(AbortSignal), { sessionChecked: true });
   expect(mocks.refreshFromProvider).toHaveBeenCalledTimes(1);
   expect(events.at(-1)).toMatchObject({
     type: 'error',
@@ -120,12 +120,67 @@ it('skips session checks in test mode and provider work for unlinked people', as
   expect(dryRunEvents.at(-1)).toMatchObject({ type: 'completed', stats: { errors: 0 } });
 });
 
-it('passes the update cancellation signal to each Ancestry refresh', async () => {
-  const { signal } = new AbortController();
+it('passes a combined cancellation signal to each Ancestry refresh', async () => {
+  const controller = new AbortController();
 
-  const events = await runUpdate(false, signal);
+  const events = await runUpdate(false, controller.signal);
 
-  expect(mocks.refreshFromProvider).toHaveBeenNthCalledWith(1, 'tree', 'root', 'ancestry', signal);
+  expect(mocks.refreshFromProvider).toHaveBeenNthCalledWith(1, 'tree', 'root', 'ancestry', expect.any(AbortSignal));
+  const passedSignal = mocks.refreshFromProvider.mock.calls[0][3] as AbortSignal;
+  expect(passedSignal.aborted).toBe(false);
+  controller.abort();
+  expect(passedSignal.aborted).toBe(true);
   expect(mocks.refreshFromProvider).toHaveBeenCalledTimes(3);
   expect(events.at(-1)).toMatchObject({ type: 'completed', stats: { dataDownloaded: 3, errors: 0 } });
+});
+
+it('aborts an in-flight refreshFromProvider immediately when requestCancel is called', async () => {
+  let capturedSignal: AbortSignal | undefined;
+  mocks.refreshFromProvider.mockImplementationOnce(
+    (_dbId: string, _personId: string, _provider: string, signal?: AbortSignal) => {
+      capturedSignal = signal;
+      return new Promise((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(signal.reason ?? new Error('Aborted')), { once: true });
+        ancestryUpdateService.requestCancel();
+      });
+    },
+  );
+
+  const events = await runUpdate();
+  expect(capturedSignal?.aborted).toBe(true);
+  expect(events.at(-1)).toMatchObject({ type: 'cancelled', processedCount: 0 });
+  expect(ancestryUpdateService.isRunning()).toBe(false);
+});
+
+it('aborts processPersonHints on requestCancel and skips downloadData', async () => {
+  let capturedSignal: AbortSignal | undefined;
+  mocks.processPersonHints.mockImplementationOnce(
+    (_personId: string, signal?: AbortSignal) => {
+      capturedSignal = signal;
+      return new Promise((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(signal.reason ?? new Error('Aborted')), { once: true });
+        ancestryUpdateService.requestCancel();
+      });
+    },
+  );
+
+  const events = await runUpdate();
+  expect(capturedSignal?.aborted).toBe(true);
+  expect(mocks.refreshFromProvider).not.toHaveBeenCalled();
+  expect(events.at(-1)).toMatchObject({ type: 'cancelled', processedCount: 0 });
+  expect(ancestryUpdateService.isRunning()).toBe(false);
+});
+
+it('aborts cleanly and clears isRunning when the external SSE signal aborts', async () => {
+  const controller = new AbortController();
+  mocks.refreshFromProvider.mockImplementationOnce(
+    (_dbId: string, _personId: string, _provider: string, signal?: AbortSignal) =>
+      new Promise((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(signal.reason ?? new Error('Aborted')), { once: true });
+        controller.abort();
+      }),
+  );
+
+  await expect(runUpdate(false, controller.signal)).rejects.toThrow();
+  expect(ancestryUpdateService.isRunning()).toBe(false);
 });
