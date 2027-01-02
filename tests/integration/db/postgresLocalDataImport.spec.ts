@@ -350,6 +350,39 @@ describePostgres('explicit SQLite local-data import into PostgreSQL', () => {
     expect(await store.queryOne('SELECT COUNT(*)::int AS count FROM favorite')).toEqual({ count: 1 });
   });
 
+  it('skips unreferenced un-rebuilt FamilySearch people while importing rebuilt and non-FamilySearch data', async () => {
+    modifyLegacy(`INSERT INTO person(person_id, display_name) VALUES ('removed-fs', 'Removed root ancestor'), ('standalone', 'Unlinked person');
+      INSERT INTO external_identity(person_id, source, external_id) VALUES ('removed-fs', 'familysearch', 'REMOVED-ROOT');`);
+
+    const result = await importPostgresLocalData(filename, { store });
+    expect(result.imported).toMatchObject({ person: 1, local_override: 6, favorite: 1, discovery_dismissed: 1, media: 1 });
+    expect(await store.queryOne("SELECT person_id FROM person WHERE person_id = 'removed-fs'")).toBeUndefined();
+    expect(await store.queryOne("SELECT display_name FROM person WHERE person_id = 'standalone'")).toEqual({ display_name: 'Unlinked person' });
+    expect(await store.queryOne('SELECT person_id FROM favorite')).toEqual({ person_id: 'new-person' });
+  });
+
+  it('aborts all writes when an un-rebuilt FamilySearch person is referenced by local data', async () => {
+    const cases: Array<[string, string]> = [
+      ['override', "INSERT INTO local_override(override_id, entity_type, entity_id, field_name, override_value) VALUES ('ov-removed', 'person', 'removed-fs', 'display_name', 'Edited');"],
+      ['favorite', "INSERT INTO favorite(db_id, person_id, why_interesting) VALUES ('old-db', 'removed-fs', 'Saved');"],
+      ['ancestry link', "INSERT INTO external_identity(person_id, source, external_id) VALUES ('removed-fs', 'ancestry', 'ANC-REMOVED');"],
+      ['manual relationship', "INSERT INTO parent_edge(child_id, parent_id, parent_role, source) VALUES ('old-person', 'removed-fs', 'father', 'local');"],
+      ['unusual-death flag', "UPDATE person SET is_unusual_death = 1 WHERE person_id = 'removed-fs';"],
+    ];
+
+    for (const [, referenceSql] of cases) {
+      await rm(filename, { force: true });
+      seedLegacy(filename);
+      modifyLegacy(`INSERT INTO person(person_id, display_name) VALUES ('removed-fs', 'Removed root ancestor'), ('standalone', 'Unlinked person');
+        INSERT INTO external_identity(person_id, source, external_id) VALUES ('removed-fs', 'familysearch', 'REMOVED-ROOT');
+        ${referenceSql}`);
+
+      await expect(importPostgresLocalData(filename, { store })).rejects.toThrow('unmapped or ambiguous person');
+      await assertRolledBack();
+      expect(await store.queryOne("SELECT person_id FROM person WHERE person_id = 'standalone'")).toBeUndefined();
+    }
+  });
+
   it('aborts all writes when a FamilySearch person was not rebuilt, even with the same person ID', async () => {
     modifyLegacy(`INSERT INTO person(person_id, display_name) VALUES ('standalone', 'Unlinked person');
       INSERT INTO external_identity(person_id, source, external_id) VALUES ('same-id', 'familysearch', 'MISSING');`);

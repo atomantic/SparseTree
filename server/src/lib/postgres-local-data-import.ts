@@ -194,7 +194,7 @@ export async function importPostgresLocalData(
     const createdPeople = new Set<string>();
     const importedAt = new Date().toISOString();
     for (const [oldId, row] of people) {
-      if (familySearchPeople.has(oldId) && !rebuiltPeople.has(oldId)) throw new LocalDataImportError(identityError);
+      if (familySearchPeople.has(oldId) && !rebuiltPeople.has(oldId)) continue;
       const target = identityTargets.get(oldId) ?? (existingPeople.has(oldId) ? oldId : undefined);
       if (target) {
         if (!existingPeople.has(target)) throw new LocalDataImportError(identityError);
@@ -214,8 +214,9 @@ export async function importPostgresLocalData(
     }
     const mapPerson = (oldId: string): string => {
       const target = mappedPeople.get(oldId);
-      if (!target) throw new LocalDataImportError('Local data references a person missing from the SQLite source; import aborted.');
-      return target;
+      if (target) return target;
+      if (people.has(oldId) && familySearchPeople.has(oldId)) throw new LocalDataImportError(identityError);
+      throw new LocalDataImportError('Local data references a person missing from the SQLite source; import aborted.');
     };
 
     const mappedDatabases = new Map<string, string>();
