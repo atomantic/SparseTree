@@ -217,6 +217,8 @@
 
 ## Fixed
 
+- **[issue-554] Keep surviving FamilySearch cache files when re-indexing merged people** — `scripts/index.ts` now loads FamilySearch aliases from PostgreSQL so cached re-indexing and refreshes read, fetch, and write the surviving profile instead of reverting to stale pre-merge cache files.
+
 - **[issue-553] Import saved JSON favorites from generation-limited trees into PostgreSQL** — Favorites saved in JSON-only mode under `data/favorites/<ROOT>-<N>/` are now imported into the rebuilt PostgreSQL tree without stripping digit-ending root IDs.
 
 - **[issue-333] Sort search results from the keyboard** — Column headers are buttons that report the sort direction, and screen readers hear the result count.
