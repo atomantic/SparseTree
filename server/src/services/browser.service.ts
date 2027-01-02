@@ -311,7 +311,12 @@ export const browserService = {
     const page = await context.newPage();
 
     if (url) {
-      await page.goto(url, { waitUntil: 'domcontentloaded' });
+      try {
+        await page.goto(url, { waitUntil: 'domcontentloaded' });
+      } catch (err) {
+        await page.close()?.catch(() => {});
+        throw err;
+      }
     }
 
     return page;
