@@ -298,72 +298,73 @@ export const ancestryUploadService = {
     const factsUrl = `https://www.ancestry.com/family-tree/person/tree/${profile.treeId}/person/${profile.ancestryPersonId}/facts`;
     logger.browser('ancestry-upload', `Navigating to facts page: ${factsUrl}`);
     const page = await browserService.createPage(factsUrl);
-    await page.waitForTimeout(3000);
+    try {
+      await page.waitForTimeout(3000);
 
-    // Handle login if redirected
-    const loggedIn = await this.handleLoginIfNeeded(page, factsUrl);
-    if (loggedIn === false) {
-      await page.close();
-      result.errors.push({ field: '*', error: 'Not logged in to Ancestry. Please log in via the browser or save credentials.' });
-      return result;
-    }
-
-    // Separate photo from vital info fields
-    const vitalFields = fields.filter(f => f !== 'photo');
-    const hasPhoto = fields.includes('photo');
-
-    // Upload vital info fields via Quick Edit
-    if (vitalFields.length > 0) {
-      const vitalResult = await this.uploadVitalInfo(
-        page,
-        profile.treeId,
-        profile.ancestryPersonId,
-        vitalFields,
-        comparison.localData
-      ).catch(err => ({ success: false, uploaded: [], errors: [{ field: '*', error: err.message }] }));
-
-      result.uploaded.push(...vitalResult.uploaded);
-      result.errors.push(...vitalResult.errors);
-      if (vitalResult.uploaded.length > 0) {
-        try {
-          cacheUploadedVitalData(canonical, profile, vitalResult.uploaded, comparison.localData);
-        } catch (err) {
-          logger.error('ancestry-upload', `Could not update comparison cache: ${err}`);
-          result.errors.push({ field: '*', error: 'Ancestry saved the changes, but the local comparison could not be updated.' });
-        }
+      // Handle login if redirected
+      const loggedIn = await this.handleLoginIfNeeded(page, factsUrl);
+      if (loggedIn === false) {
+        result.errors.push({ field: '*', error: 'Not logged in to Ancestry. Please log in via the browser or save credentials.' });
+        return result;
       }
-    }
 
-    // Upload photo if requested
-    if (hasPhoto) {
-      const localPhoto = resolveAncestryUploadPhoto(canonical);
-      if (!localPhoto) {
-        result.errors.push({ field: 'photo', error: 'No local photo found' });
-      } else {
-        const photoResult = await this.uploadPhoto(
+      // Separate photo from vital info fields
+      const vitalFields = fields.filter(f => f !== 'photo');
+      const hasPhoto = fields.includes('photo');
+
+      // Upload vital info fields via Quick Edit
+      if (vitalFields.length > 0) {
+        const vitalResult = await this.uploadVitalInfo(
           page,
           profile.treeId,
           profile.ancestryPersonId,
-          localPhoto.path
-        ).catch(err => ({ success: false, error: err.message }));
+          vitalFields,
+          comparison.localData
+        ).catch(err => ({ success: false, uploaded: [], errors: [{ field: '*', error: err.message }] }));
 
-        if (photoResult.success) {
-          result.uploaded.push('photo');
-          if (!localPhoto.isFromAncestry) {
-            try {
-              cacheUploadedPhoto(canonical, localPhoto.path);
-            } catch (err) {
-              logger.error('ancestry-upload', `Could not cache the uploaded photo: ${err}`);
-              result.errors.push({ field: 'photo', error: 'Ancestry received the photo, but the local copy could not be saved.' });
-            }
+        result.uploaded.push(...vitalResult.uploaded);
+        result.errors.push(...vitalResult.errors);
+        if (vitalResult.uploaded.length > 0) {
+          try {
+            cacheUploadedVitalData(canonical, profile, vitalResult.uploaded, comparison.localData);
+          } catch (err) {
+            logger.error('ancestry-upload', `Could not update comparison cache: ${err}`);
+            result.errors.push({ field: '*', error: 'Ancestry saved the changes, but the local comparison could not be updated.' });
           }
-        } else {
-          result.errors.push({ field: 'photo', error: photoResult.error || 'Unknown error' });
         }
       }
-    }
 
-    await page.close();
+      // Upload photo if requested
+      if (hasPhoto) {
+        const localPhoto = resolveAncestryUploadPhoto(canonical);
+        if (!localPhoto) {
+          result.errors.push({ field: 'photo', error: 'No local photo found' });
+        } else {
+          const photoResult = await this.uploadPhoto(
+            page,
+            profile.treeId,
+            profile.ancestryPersonId,
+            localPhoto.path
+          ).catch(err => ({ success: false, error: err.message }));
+
+          if (photoResult.success) {
+            result.uploaded.push('photo');
+            if (!localPhoto.isFromAncestry) {
+              try {
+                cacheUploadedPhoto(canonical, localPhoto.path);
+              } catch (err) {
+                logger.error('ancestry-upload', `Could not cache the uploaded photo: ${err}`);
+                result.errors.push({ field: 'photo', error: 'Ancestry received the photo, but the local copy could not be saved.' });
+              }
+            }
+          } else {
+            result.errors.push({ field: 'photo', error: photoResult.error || 'Unknown error' });
+          }
+        }
+      }
+    } finally {
+      await page.close()?.catch(() => {});
+    }
 
     result.success = result.errors.length === 0 && result.uploaded.length > 0;
     return result;
