@@ -117,7 +117,7 @@ describe('platform-linking tab cleanup', () => {
       close: vi.fn().mockResolvedValue(undefined),
     } as unknown as Page;
 
-    vi.spyOn(browserService, 'isConnected').mockReturnValue(true);
+    vi.spyOn(browserService, 'verifyAndReconnect').mockResolvedValue(true);
     vi.spyOn(browserService, 'createPage').mockResolvedValue(page);
 
     await expect(
@@ -133,7 +133,7 @@ describe('platform-linking tab cleanup', () => {
       close: vi.fn().mockResolvedValue(undefined),
     } as unknown as Page;
 
-    vi.spyOn(browserService, 'isConnected').mockReturnValue(true);
+    vi.spyOn(browserService, 'verifyAndReconnect').mockResolvedValue(true);
     vi.spyOn(browserService, 'createPage').mockResolvedValue(page);
 
     await expect(scrapeLinkedIn('https://www.linkedin.com/in/example-person')).rejects.toThrow(err);
@@ -147,7 +147,7 @@ describe('platform-linking tab cleanup', () => {
       close: vi.fn().mockResolvedValue(undefined),
     } as unknown as Page;
 
-    vi.spyOn(browserService, 'isConnected').mockReturnValue(true);
+    vi.spyOn(browserService, 'verifyAndReconnect').mockResolvedValue(true);
     vi.spyOn(browserService, 'createPage').mockResolvedValue(page);
 
     await expect(
